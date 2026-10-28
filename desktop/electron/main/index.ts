@@ -22,6 +22,8 @@ import { watchLibrary } from '../services/filesystem/watch.ts';
 import { z } from 'zod';
 import { Repository, copyLibrary } from '../services/storage/repository.ts';
 import { SettingsService } from '../services/storage/settings.ts';
+import { DataUpgradeService, startupLibraryPath } from '../services/update/data-upgrade.ts';
+import { ReleaseService } from '../services/update/releases.ts';
 import { WebsiteBrowser } from '../services/website/browser.ts';
 import { ChatService } from '../services/ai/chat.ts';
 import { MCPServer } from '../services/mcp/server.ts';
@@ -83,6 +85,13 @@ protocol.registerSchemesAsPrivileged([
 let mainWindow: BrowserWindow;
 let repository: Repository;
 let settings: SettingsService;
+let dataUpgrades: DataUpgradeService;
+const releases = new ReleaseService({
+  version: app.getVersion(),
+  platform: process.platform,
+  arch: process.arch,
+});
+let updateDownload: Promise<unknown> | undefined;
 let website: WebsiteBrowser;
 const closingWebsites = new WeakMap<WebsiteBrowser, Promise<void>>();
 function closeWebsite() {
@@ -209,13 +218,18 @@ async function switchLibrary(root: string) {
   if (resolved === repository.root) return repository.snapshot();
   switching = true;
   const previous = repository;
+  const nextUpgrades = new DataUpgradeService(app.getPath('userData'), app.getVersion());
   let next: Repository | undefined;
   let saved = false;
   let paused = false;
   try {
     await websiteUpdates?.();
     await settingsChanges;
-    next = await Repository.open(root);
+    await nextUpgrades.preflight(root);
+    next = await Repository.open(root, {
+      beforeLoad: (root, existing) => nextUpgrades.prepare(root, existing),
+    });
+    await nextUpgrades.complete();
     await settings.setLibraryPath(next.root);
     saved = true;
     paused = true;
@@ -225,6 +239,7 @@ async function switchLibrary(root: string) {
     if (timer) clearTimeout(timer);
     await previous.close();
     repository = next;
+    dataUpgrades = nextUpgrades;
     previews.clear();
     proposals.clear();
     clearTeachingPreviews?.();
@@ -818,6 +833,46 @@ function installIPC() {
       packaged: app.isPackaged,
     };
   });
+  handle('checkAppUpdate', none, () => releases.check());
+  handle('dataUpgradeStatus', none, () => dataUpgrades.view());
+  handle('revealUpgradeBackup', none, () => {
+    const backup = dataUpgrades.view()?.backupPath;
+    if (!backup) throw new Error('暂无升级备份');
+    shell.showItemInFolder(path.join(backup, 'backup.json'));
+  });
+  handle('downloadAppUpdate', none, () => {
+    if (updateDownload) throw new Error('正在准备升级备份，请稍候');
+    const current = repository;
+    const update = releases.download();
+    updateDownload = (async () => {
+      const answer = await dialog.showMessageBox(mainWindow, {
+        type: 'question',
+        title: '备份并下载更新',
+        message: `下载 Teachshell ${update.latestVersion} 安装包？`,
+        detail:
+          '先备份当前资料库、聊天及应用设置，再通过系统浏览器下载安装包。外部引用和挂载文件保留原位置，请另行备份。安装时正常退出 Teachshell；原生课屿不会被替换。',
+        buttons: ['取消', '备份并下载'],
+        defaultId: 1,
+        cancelId: 0,
+        noLink: true,
+      });
+      if (answer.response !== 1) return null;
+      if (current !== repository || switching || quitting)
+        throw new Error('资料库已切换或关闭，请重试');
+      await settingsChanges;
+      // The library queue prevents concurrent writes while the backup is copied.
+      const backupPath = await current.withWorkspace(() =>
+        dataUpgrades.backup(current.root, app.getVersion(), update.latestVersion),
+      );
+      if (current !== repository || switching || quitting)
+        throw new Error('资料库已切换或关闭；备份已保留，请重新检查更新');
+      await shell.openExternal(update.downloadURL!);
+      return { backupPath, fileName: update.fileName! };
+    })().finally(() => {
+      updateDownload = undefined;
+    });
+    return updateDownload;
+  });
   handle('settings', none, settingsView);
   handle('saveSettings', z.tuple([settingsInput]), (input) => {
     const active = repository;
@@ -1008,12 +1063,47 @@ function menu() {
 }
 async function start() {
   settings = await new SettingsService(app.getPath('userData')).load();
-  repository = await Repository.open(
-    testRoot
-      ? path.join(testRoot, 'library')
-      : (settings.libraryPath ?? path.join(app.getPath('userData'), 'Library')),
-    { create: true },
-  );
+  dataUpgrades = new DataUpgradeService(app.getPath('userData'), app.getVersion());
+  let selected: string | undefined;
+  while (true) {
+    try {
+      const root =
+        testRoot && !selected
+          ? path.join(testRoot, 'library')
+          : await startupLibraryPath(app.getPath('userData'), selected ?? settings.libraryPath);
+      await dataUpgrades.preflight(root);
+      repository = await Repository.open(root, {
+        create: !selected && !settings.libraryPath,
+        beforeLoad: (root, existing) => dataUpgrades.prepare(root, existing),
+      });
+      await dataUpgrades.complete();
+      if (settings.libraryPath !== repository.root) await settings.setLibraryPath(repository.root);
+      break;
+    } catch (error) {
+      await repository?.close();
+      const result = await dialog.showMessageBox({
+        type: 'error',
+        title: '资料库需要检查',
+        message: '暂时无法沿用资料库',
+        detail: String(error),
+        buttons: ['退出', '重试原位置', '选择已有 Desktop 资料库…'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      if (result.response === 0) {
+        app.quit();
+        return;
+      }
+      if (result.response === 2) {
+        const choice = await dialog.showOpenDialog({
+          title: '选择已有 Desktop 资料库',
+          properties: ['openDirectory'],
+        });
+        if (!choice.canceled) selected = choice.filePaths[0];
+      }
+    }
+  }
   repository.onChanged = (snapshot) => {
     nativeTheme.themeSource = snapshot.state.appearance as Appearance;
     post('changed', snapshot);
@@ -1123,7 +1213,7 @@ else {
     .whenReady()
     .then(start)
     .catch((e) => {
-      dialog.showErrorBox('课屿启动失败', String(e));
+      dialog.showErrorBox('Teachshell 启动失败', String(e));
       app.quit();
     });
 }

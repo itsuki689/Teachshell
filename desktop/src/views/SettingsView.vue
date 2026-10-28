@@ -36,6 +36,7 @@ const tabs = [
 ];
 import ToolbarSettings from '../components/ToolbarSettings.vue';
 import AppearanceSettings from '../components/AppearanceSettings.vue';
+import AppUpdates from '../components/AppUpdates.vue';
 const application = ref<AppInfo>();
 const emit = defineEmits<{ website: [] }>(),
   store = useLibrary();
@@ -213,6 +214,7 @@ async function copyMCP(mode: 'http' | 'stdio' = 'http') {
               <span class="tag">{{ application.packaged ? '发行版' : '开发版' }}</span>
             </div>
           </div>
+          <AppUpdates v-if="ui.settingsTab === 'about'" />
         </section>
         <section v-show="ui.settingsTab === 'library'" class="settings-section">
           <h2><Database :size="19" />本地资料库</h2>

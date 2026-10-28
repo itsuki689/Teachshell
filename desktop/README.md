@@ -140,6 +140,20 @@ macOS helper 和应用均为 ARM64，打包前验证架构；从 0.3.10 起不�
 - 同一用户下其他恶意进程可绕过任何应用级锁/权限；不支持两端同时修改同库。
 - Windows/Linux 的原生 runner 自动化与用户桌面安装体验分别验收，结果见验证报告；真实学校账号登录仍需对应环境验证。没有凭据时只做离线解析和受限下载测试，不声称真实登录已通过。
 
+## 应用升级与旧数据保留
+
+本节对应 v0.3.12 之后的开发改动，已发布的 v0.3.12 安装包尚未包含应用内检查入口。
+
+- Windows `.exe` 是 NSIS 安装器，使用稳定的 `com.teachshelf.desktop` 身份识别旧安装并替换程序；配置明确设置 `deleteAppDataOnUninstall: false`。macOS DMG 用于将 Teachshell 拖入“应用程序”并替换，ZIP 解压得到同一个 `.app`。没有提供 Windows 便携包；macOS ZIP 也不会把用户数据放进应用包。
+- 数据目录继续固定为 Electron `appData/teachshelf-desktop`（Windows 通常是 `%APPDATA%/teachshelf-desktop`，macOS 是 `~/Library/Application Support/teachshelf-desktop`，Linux 是用户配置目录下的 `teachshelf-desktop`）。`desktop-settings.json` 保存资料库位置；更换安装目录、应用版本或安装包格式不会改变该位置。
+- 「设置 → 关于 → 检查新版本」仅在点击后访问固定 GitHub 仓库的正式 Release API。主进程验证数字版本号、非草稿/预发行版、完整的仓库下载地址、平台、架构、附件大小及 SHA-256 元数据。网络超时 15 秒；失败可重试，旧结果不能继续用于下载，不推荐降级。Windows x64 和 macOS ARM64 显示对应安装包；Linux/Intel 不伪造下载入口。
+- 「备份并下载安装包」先弹出确认，获得资料库写入队列后复制当前资料、聊天与配置，完成后才调用系统浏览器打开官方安装包链接。应用本身不执行安装器，也不验证浏览器最终下载的文件字节；可使用 Release 的 `SHA256SUMS.txt` 验证下载。Windows 运行安装器，macOS 正常退出后拖拽替换。没有后台自动检查、静默安装或强制终止应用。
+- 首次识别没有升级记录的旧库、或新版本首次打开已有库时，先取得资料库写入锁、恢复未完成的 Electron 事务并验证格式，再在迁移前复制完整库及 `desktop-settings.json`、`WebsitePreferences` 等配置。副本位于 `appData/teachshelf-desktop/UpgradeBackups/<时间-随机编号>/`，只有 `backup.json` 的 `complete: true` 才表示完成。`Library/` 包含库内索引、文件、孤立文件及聊天记录；`Settings/` 保存对应配置。复制校验文件摘要和复制期间变化，失败不继续迁移、不记录成功；原数据保留。首次备份耗时和空间取决于库大小，副本不会自动删除。
+- 成功打开后原子保存 `data-upgrades.json`，记录版本、库路径及备份。同版本重启不重复复制；出现新版本记录时，支持此机制的旧程序在事务恢复前拒绝降级打开。新库只登记版本；原生课屿库仍要求显式复制导入。默认库路径也写入设置，路径失联、索引缺失或配置损坏时不静默建立空库，可重试或选择已有 Desktop 资料库。
+- 外部引用、挂载目录、OS 钥匙串保持原位置，不随副本复制。恢复时先退出应用，将备份 `Library/` 复制到独立新目录，再用「设置 → 资料库 → 打开 Desktop 资料库」选择该副本；无需覆盖当前库。若恢复应用设置，应退出后先另存现有设置，再使用对应 `Settings/` 文件；加密密钥只适用于原系统账户。原生 `/Applications/课屿.app` 和原生数据目录不参与升级。
+
+核心实现：`electron/services/update/releases.ts`、`data-upgrade.ts`；主进程 IPC 仍限定可信窗口及无参数调用，Renderer 不能指定任意下载 URL 或备份源。窗口专项 `node tests/app-update.e2e.mjs` 同时接入源码、打包和 Release 流水线。完整业务测试 `npm test` 包含版本、路径、旧库迁移、失败和降级保护。
+
 ## Windows / macOS GitHub Releases
 
 发布流程位于 `.github/workflows/release.yml`。在用户明确要求发布时，先更新 `package.json` / `package-lock.json` 版本和 `release-notes/<版本>.md`，验证并提交后推送同版本 `v<版本>` 标签。标签版本必须与包版本一致。

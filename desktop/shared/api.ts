@@ -94,6 +94,8 @@ export interface HomeworkListing {
   mounted: boolean;
   entries: HomeworkEntry[];
 }
+export type { AppUpdate, DataUpgradeStatus } from './update.ts';
+import type { AppUpdate, DataUpgradeStatus } from './update.ts';
 export interface AppInfo {
   name: string;
   version: string;
@@ -104,6 +106,10 @@ export interface AppInfo {
 }
 export interface DesktopAPI {
   appInfo(): Promise<AppInfo>;
+  checkAppUpdate(): Promise<AppUpdate>;
+  downloadAppUpdate(): Promise<{ backupPath: string; fileName: string } | null>;
+  dataUpgradeStatus(): Promise<DataUpgradeStatus | undefined>;
+  revealUpgradeBackup(): Promise<void>;
   websiteBackgroundStatus(): Promise<BackgroundStatus>;
   saveWebsiteBackground(input: Partial<BackgroundPreferences>): Promise<BackgroundStatus>;
   discardWebsiteReview(): Promise<void>;

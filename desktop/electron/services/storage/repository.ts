@@ -324,11 +324,21 @@ export class Repository {
   private constructor(root: string) {
     this.root = root;
   }
-  static async open(input: string, { create = false } = {}): Promise<Repository> {
+  static async open(
+    input: string,
+    {
+      create = false,
+      beforeLoad,
+    }: {
+      create?: boolean;
+      beforeLoad?: (root: string, existing: boolean) => Promise<void>;
+    } = {},
+  ): Promise<Repository> {
     await fs.mkdir(input, { recursive: true });
     const root = await fs.realpath(input);
     const repo = new Repository(root);
     const index = await safePath(root, 'library.json', true);
+    const existing = await exists(index);
     const mark = await safePath(root, marker, true);
     if ((await exists(index)) && !(await exists(mark)))
       throw new Error('这是原生资料库。请使用“复制导入资料库”，原库将保持不变。');
@@ -352,7 +362,6 @@ export class Repository {
       }
       await recoverTransaction(root);
       repo.stateValue = decodeLibrary(JSON.parse(await fs.readFile(index, 'utf8')));
-      await fs.mkdir(await safePath(root, 'files', true), { recursive: true });
       for (const name of [
         '.physical-storage.jsonl',
         '.physical-storage.json',
@@ -360,6 +369,8 @@ export class Repository {
       ])
         if (await exists(await safePath(root, name, true)))
           throw new Error('资料库有未完成的原生事务，请先使用原版恢复再复制导入');
+      await beforeLoad?.(root, existing);
+      await fs.mkdir(await safePath(root, 'files', true), { recursive: true });
       const obs = await safePath(root, '.desktop-observations.json', true);
       if (await exists(obs)) repo.observations = JSON.parse(await fs.readFile(obs, 'utf8'));
       const removed = await safePath(root, '.desktop-removed.json', true);

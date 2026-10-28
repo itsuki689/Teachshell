@@ -9,6 +9,10 @@ const subscribe = (channel: string, callback: (value: any) => void) => {
 };
 const api: DesktopAPI = {
   appInfo: () => invoke('appInfo'),
+  checkAppUpdate: () => invoke('checkAppUpdate'),
+  downloadAppUpdate: () => invoke('downloadAppUpdate'),
+  dataUpgradeStatus: () => invoke('dataUpgradeStatus'),
+  revealUpgradeBackup: () => invoke('revealUpgradeBackup'),
   saveAppearance: (input, guard) => invoke('saveAppearance', input, guard),
   saveToolbarSettings: (actions, guard) => invoke('saveToolbarSettings', actions, guard),
   checkWebsiteBatch: (input) => invoke('checkWebsiteBatch', input),
