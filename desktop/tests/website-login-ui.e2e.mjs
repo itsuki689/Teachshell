@@ -116,7 +116,9 @@ async function authenticateFromUI(dialog) {
     .getByLabel('页面地址', { exact: true })
     .fill('https://selearning.nju.edu.cn/course/view.php?id=17');
   await dialog.getByRole('button', { name: '打开登录窗口', exact: true }).click();
-  await dialog.getByRole('button', { name: '读取当前页面', exact: true }).click();
+  await page.waitForFunction(
+    async () => (await window.teachshelf.websiteLoginStatus()).loginState === 'signedIn',
+  );
   await waitForLogin((s) => s.loginState === 'signedIn' && s.accountID === '99');
 }
 async function holdFilesystemOperation(method, argument, filename) {
@@ -317,7 +319,7 @@ try {
       try {
         await dialog.getByLabel('记住此资料库的教学网站登录', { exact: true }).check();
         await preference.wait();
-        for (const name of ['打开登录窗口', '读取当前页面'])
+        for (const name of ['打开登录窗口'])
           assert.equal(await dialog.getByRole('button', { name, exact: true }).isDisabled(), true);
         assert.equal(
           await dialog.getByLabel('记住此资料库的教学网站登录', { exact: true }).isDisabled(),
@@ -473,18 +475,7 @@ try {
         ])
           await jar.set(c);
       }, scopeA);
-      const inspection = await holdFilesystemOperation('readdir', 0, path.join(a, 'files'));
-      try {
-        await authenticateFromUI(dialog);
-        await inspection.wait();
-        assert.equal(
-          await dialog.getByLabel('记住此资料库的教学网站登录', { exact: true }).isDisabled(),
-          true,
-          'Login memory must wait for the active page inspection, even after identity is recognized',
-        );
-      } finally {
-        await inspection.release();
-      }
+      await authenticateFromUI(dialog);
       await dialog.getByLabel('记住此资料库的教学网站登录', { exact: true }).check();
       await waitRememberComplete(true);
       const status = await page.evaluate(() => window.teachshelf.websiteLoginStatus());

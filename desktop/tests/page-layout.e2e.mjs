@@ -123,16 +123,14 @@ try {
     },
   );
   await check(
-    'Teaching website uses a 225px course sidebar and isolated login controls',
+    'Teaching website keeps isolated login controls without import navigation',
     async () => {
       await page.getByRole('tab', { name: '资料库', exact: true }).click();
       await button('打开教学网站工具').click();
       const dialog = page.getByRole('dialog', { name: '教学网站', exact: true });
-      const side = await dialog.locator('.website-sidebar').boundingBox(),
-        main = await dialog.locator('.website-main').boundingBox();
-      assert.equal(side.width, 225);
-      assert.ok(main.x >= side.x + side.width - 2);
       await dialog.getByLabel('记住此资料库的教学网站登录', { exact: true }).waitFor();
+      assert.equal(await dialog.locator('.website-sidebar').count(), 0);
+      assert.equal(await dialog.getByRole('button', { name: '读取当前课表' }).count(), 0);
       await capture('website');
       await dialog.getByRole('button', { name: '关闭', exact: true }).click();
     },

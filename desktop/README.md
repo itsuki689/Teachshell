@@ -1,5 +1,7 @@
 # Teachshell
 
+2026-10-31：已移除 Moodle 课程/资料/作业导入、批量审核及后台巡检，保留教学网站浏览、登录记忆和南京大学课表导入；旧文件、计划与离线历史版本保留。更多学校的 JSON 导入格式、网页适配步骤和清理范围见[教学网站与多学校课表](../docs/electron/school-timetable-adapters.md)。本次尚未推送或更新公开 Release。
+
 2026-10-28 响应排查续修：资料行的 Enter/Space 不再抢占按钮和菜单，计划调时限制到事件卡片/边界的焦点；丢弃资料草稿后首个点击继续完成选择。启动设置及预览使用带失效守卫的只读状态；慢作业枚举不再占用写入队列；同步按本次扫描更新文件身份，减少重复 stat 与全量匹配。新增 `node tests/keyboard-routing.e2e.mjs`，配合 `input-response`、`schedule-drag`、`e2e-ui-parity` 和存储/作业业务回归。详细安全边界见[异步状态说明](../docs/electron/ui-sync-migration.md)。
 
 2026-10-28 按键响应修复：刷新按钮按实际操作完成状态恢复，不再等待装饰动画；设置和作业目录的只读加载仍显示进度，但允许搜索快捷键和顶栏导航。针对 Windows 按下反馈慢的补充：按钮按下态立即显示，悬停/松开过渡保留；不将点击提前到按下时执行。保存、同步和未保存草稿保护继续生效。专项回归：`node tests/input-response.e2e.mjs`，包含鼠标/空格键按下反馈、取消操作、暂停动画、延迟真实 IPC、键盘输入和迟到回复检查；实现约束见[异步状态说明](../docs/electron/ui-sync-migration.md)。
@@ -8,7 +10,7 @@
 
 本工程属于独立的 Teachshell Git 仓库，主目录为 `desktop/`。原生 Teachshelf 仅作只读参考；两者不共享 worktree、Git 对象库或远程配置。仓库内保留的 Swift 实现用于对照与兼容性验证。
 
-Electron + Vue 3 + TypeScript 的跨平台课程与资料应用，当前版本 0.3.12。保留原 Swift 工程及原生课屿应用，使用独立应用标识 `com.teachshelf.desktop`。跨平台实现已对照 Swift 补齐学期筛选、分词搜索、视图和日期记忆、键盘选择，并修复切库、并发草稿、聊天及网站审核的界面同步问题，详见[界面同步说明](../docs/electron/ui-sync-migration.md)。后台巡检、受控登录记忆、分钟拖动/缩放、教学资料增量同步与版本审核继续保留。应用更名后继续使用原 `teachshelf-desktop` 用户数据目录下的 `Library`；实际验收范围与剩余平台差异见末节及验证报告。
+Electron + Vue 3 + TypeScript 的跨平台课程与资料应用，当前版本 0.3.12。保留原 Swift 工程及原生课屿应用，使用独立应用标识 `com.teachshelf.desktop`。跨平台实现已对照 Swift 补齐学期筛选、分词搜索、视图和日期记忆、键盘选择，并修复切库、并发草稿、聊天及网站审核的界面同步问题，详见[界面同步说明](../docs/electron/ui-sync-migration.md)。受控登录记忆、分钟拖动/缩放和已有资料的离线版本恢复继续保留；网站导入/同步及后台巡检已移除。应用更名后继续使用原 `teachshelf-desktop` 用户数据目录下的 `Library`；实际验收范围与剩余平台差异见末节及验证报告。
 
 0.3.3 对照 Swift 同步计划默认周视图、无课表本地周计划、强调色编辑和十条色带明暗动效。外观设置随资料库保存；十二色预设、取消恢复、课程色边框、日夜开关、减少动态效果及切库同步见[周视图与外观验收](../docs/electron/appearance-week-parity.md)。
 
@@ -67,16 +69,13 @@ npm start
 - 本科课表提供周视图、学期和节次设置、单次停课/恢复、调课/还原及月历显示。课表 JSON 可离线导入。
 - 作业独立浏览真实目录，支持文件与文件夹复制、新建、重命名、系统打开、挂载外部目录。
 - AI 设置支持 OpenAI 兼容 Chat Completions 地址、模型及 API Key，SSE 流式输出、停止、工具调用确认、持久化对话。工具写入必须确认，过期 revision 会拒绝。
-- 教学网站使用独立且按资料库隔离的 Chromium 登录会话；原解析脚本读取当前页面，资源页可选择文件下载导入。
-- 读取课程首页后可绑定本地课程，再打开作业页预览标题、内容和截止日期变化。确认前重读网页并核对账号、课程、内容和库 revision；保留手工修改，截止日期冲突可选择保留本地或采用网站。断开连接保留本地资料和计划。
-- 绑定课程后进入「批量更新审核」，选择课程并检查。检查不下载附件正文；新增资料默认选中，已有资料标记「待下载核验」，缺失资料需明确勾选恢复。只下载选中项，相同摘要跳过，改变内容创建新版本。成功行移除，失败行保留错误，可重试。
-- 本地正文被修改时先停止该项，只有单独批准后才保存本地历史版本并采用网站正文。手工标题、备注、分类和移动位置保留。截止冲突明确选择保留本地或采用网站。
+- 教学网站使用独立且按资料库隔离的 Chromium 登录会话，仅浏览网站；课表类型可读取南京大学本科课表并确认导入。
 - 资料信息中的「版本历史」支持离线浏览、预览和恢复；恢复创建新 UUID，当前及所有历史文件均保留。未归档计划与例外跟随新版本，归档计划保留原引用。旧来源映射继续有效；本地移除或跨课程转移的条目不自动复活。
 - 周课表分钟网格支持课程与计划的单次拖动、上下边缘缩放；固定安排默认锁定。选中后方向键调整 10 分钟或 1 天，`+/-` 调整 1 分钟；边缘焦点微调 1 分钟。保留原发生日、重复系列其他日期及截止时间，遇并发修改拒绝覆盖。
 - 计划月、周、日共用课程详情，支持每周时段编辑、自由课程排课、颜色继承、关联资料/作业及本次会话的课表撤销；默认新建待安排，更多菜单提供“空”和全天安排，周网格空白处可拖动新建。详见[计划页迁移和验证](../docs/electron/schedule-workspace.md)。
-- 设置中的自定义顶栏最多 6 项，可排序、清空及恢复默认，随资料库保存。右上角刷新重新读取当前页面的本地数据，保留所在课程、目录、日历日期、筛选和聊天输入，不依赖网站登录。加号菜单提供新建课程、新建计划和“连接教学网站…”；网站入口打开已有教学网站工具，可登录、管理课程连接和导入资料，批量更新仍需预览审核。
+- 设置中的自定义顶栏最多 6 项，可排序、清空及恢复默认，随资料库保存。右上角刷新重新读取当前页面的本地数据，保留所在课程、目录、日历日期、筛选和聊天输入，不依赖网站登录。加号菜单提供新建课程、新建计划和“连接教学网站…”；网站入口保留网页登录和本科课表导入，Moodle 课程绑定、附件/作业导入和批量更新已移除。
 - 教学网站工具中的“记住此资料库的教学网站登录”默认关闭，最多保留 7 天的官方 Moodle 会话。关闭记忆不退出当前网页；恢复失败可主动重试安全存储。原生应用的凭据不会被迁移或修改。
-- “启用后台定时巡检”默认关闭、默认 30 分钟，可改 5–1440 分钟。开启后约 30 秒首查；离线、未登录、前台操作或已有待审清单时暂停。状态栏与网站工具进入同一审核清单；关闭窗口保留清单，明确丢弃才安排下一次检查。睡眠恢复不会补发一串请求。
+
 - 全局搜索按词同时匹配课程、资料和计划；支持最多 60 步会话导航历史（含文件夹）、完整计划状态筛选和未保存编辑的离开/原生退出保护。
 
 ## 安全边界
@@ -95,9 +94,9 @@ npm run build
 npm run test:e2e
 ```
 
-测试必须允许本地回环监听；限制监听的沙箱会让真实 HTTP 测试报 `listen EPERM`，不代表协议测试可以跳过。E2E 顺序运行主应用、批量/历史版本、拖动/缩放/键盘、顶栏、登录记忆、真实定时巡检和独立 Chromium 传输测试，所有文件及学校页面均来自临时目录或明确的离线 fixture，不读写真实用户资料库或登录会话。Linux E2E 需要桌面会话或 `xvfb-run --auto-servernum npm run test:e2e`。
+测试必须允许本地回环监听；限制监听的沙箱会让真实 HTTP 测试报 `listen EPERM`，不代表协议测试可以跳过。E2E 顺序运行主应用、拖动/缩放/键盘、顶栏、登录记忆、网站浏览及课表导入测试，所有文件及学校页面均来自临时目录或明确的离线 fixture，不读写真实用户资料库或登录会话。Linux E2E 需要桌面会话或 `xvfb-run --auto-servernum npm run test:e2e`。
 
-右上角刷新专项可运行 `node tests/page-refresh.e2e.mjs` 和 `node tests/toolbar-feedback.e2e.mjs`：覆盖真实文件改名后的索引、月周日日期及筛选保留、当前作业子目录、设置草稿确认、聊天输入、离线无连接刷新、慢 IPC 重复点击和失败重试；新建菜单覆盖课程、计划和教学网站三项；教学网站入口另验证已连接课程、设置草稿的取消与丢弃确认，以及不自动启动登录或批量更新。`toolbar.e2e.mjs` 验证自定义顶栏和旧设置兼容，`settings-lifecycle.e2e.mjs` 与 `website-background.e2e.mjs` 验证关联功能。2026-10-27 本机 macOS ARM64 验证：328 项业务测试、上述 5 组窗口测试共 45 项、生产构建、修改文件格式检查与差异检查均通过，窗口测试无 renderer 错误。本轮刷新实现独立使用 Electron 本地服务，未参照或修改原生课屿实现；Windows/Linux 未在本轮重新运行窗口测试。
+右上角刷新专项可运行 `node tests/page-refresh.e2e.mjs` 和 `node tests/toolbar-feedback.e2e.mjs`：覆盖真实文件改名后的索引、月周日日期及筛选保留、当前作业子目录、设置草稿确认、聊天输入、离线无连接刷新、慢 IPC 重复点击和失败重试；新建菜单覆盖课程、计划和教学网站三项；教学网站入口另验证不存在导入/审核控件、设置草稿的取消与丢弃确认，以及不自动启动登录。`toolbar.e2e.mjs` 验证自定义顶栏和旧设置兼容，`settings-lifecycle.e2e.mjs` 与 `website-access.e2e.mjs` 验证关联功能。2026-10-27 本机 macOS ARM64 验证：328 项业务测试、上述 5 组窗口测试共 45 项、生产构建、修改文件格式检查与差异检查均通过，窗口测试无 renderer 错误。本轮刷新实现独立使用 Electron 本地服务，未参照或修改原生课屿实现；Windows/Linux 未在本轮重新运行窗口测试。
 
 Swift 兼容夹具可重新生成：
 
@@ -108,11 +107,10 @@ python3 desktop/scripts/generate-swift-fixtures.py
 在仓库根目录运行，需要 macOS Swift 6；编译未修改的 `Sources/TeachshelfCore`，生产编码器生成 JSON，生产 Repository 验证读取。差分验证先生成 TypeScript 测试输入，再由未修改的生产 Swift 核心解码、验证并比对。以下在 `desktop/` 中运行（macOS）：
 
 ```sh
-TEACHSHELF_PLANS_ROUNDTRIP=/tmp/plans.json TEACHSHELF_TIMETABLE_ROUNDTRIP=/tmp/timetable.json TEACHSHELF_TEACHING_ROUNDTRIP=/tmp/teaching.json node --experimental-strip-types --test tests/plans.test.ts tests/timetable.test.ts tests/teaching-sync.test.ts
+TEACHSHELF_PLANS_ROUNDTRIP=/tmp/plans.json TEACHSHELF_TIMETABLE_ROUNDTRIP=/tmp/timetable.json node --experimental-strip-types --test tests/plans.test.ts tests/timetable.test.ts
 python3 scripts/verify-swift-plans.py /tmp/plans.json
 python3 scripts/verify-swift-timetable.py /tmp/timetable.json
-python3 scripts/verify-swift-teaching.py /tmp/teaching.json
-TEACHSHELF_MATERIAL_ROUNDTRIP=/tmp/materials.json node --experimental-strip-types --test tests/material-sync.test.ts
+TEACHSHELF_MATERIAL_ROUNDTRIP=/tmp/materials.json node --experimental-strip-types --test tests/legacy-website.test.ts
 python3 scripts/verify-swift-materials.py /tmp/materials.json
 ```
 
@@ -126,7 +124,7 @@ npm run package -- --publish never
 npm run test:packaged
 ```
 
-输出在 `desktop/release/`，应用名为「Teachshell」。macOS 生成 DMG/ZIP，Windows 生成 NSIS EXE，Linux 生成 AppImage/DEB。`.github/workflows/desktop.yml` 在各平台原生 runner 安装依赖、测试、构建安装包，再用打包后的应用重复主界面及批量/版本窗口验收并上传产物和截图。每次必须核对本次源提交的工作流结果；历史成功不代表当前提交已通过。见[验证报告](../docs/electron/validation.md)。
+输出在 `desktop/release/`，应用名为「Teachshell」。macOS 生成 DMG/ZIP，Windows 生成 NSIS EXE，Linux 生成 AppImage/DEB。`.github/workflows/desktop.yml` 在各平台原生 runner 安装依赖、测试、构建安装包，再用打包后的应用重复主界面及网站浏览/课表窗口验收并上传产物和截图。每次必须核对本次源提交的工作流结果；历史成功不代表当前提交已通过。见[验证报告](../docs/electron/validation.md)。
 
 每次修改并通过相关编译和测试后，自动本地提交，再运行 `npm run release:mac`，无需重复确认。该命令从当前 Git 提交创建临时快照、构建 Release `.app`、验证签名和内嵌 commit/version；正常退出 `/Applications/Teachshell.app`，保留旧 bundle 于 `/Applications/.Teachshell-backups/`，替换后注册 LaunchServices、打开并核对进程路径及应用摘要。日常更新不生成 DMG/ZIP 等分发安装包，除非用户要求。未保存退出被取消时停止替换，不强制结束进程；安装失败恢复旧 bundle。`release/installed-macos.json` 保存安装回执。`npm run install:mac` 可只安装已构建且签名有效的应用。原 `/Applications/课屿.app` 和用户资料库保留。
 
@@ -135,10 +133,10 @@ macOS helper 和应用均为 ARM64，打包前验证架构；从 0.3.10 起不�
 ## 当前边界
 
 - 日历已有月历、周课表和日程；课程与计划的分钟拖动、边缘缩放、键盘微调、固定安排锁定及自定义顶栏已迁移。像素级布局与 Office 原生缩略图仍有差异。
-- 教学资料增量/版本与批量审核、可选七天登录记忆、默认关闭的后台定时巡检已实现。后台只在应用运行时检查并生成审核，不自动下载或应用；开机启动、应用退出后的系统任务和系统通知未实现。真实账号登录受校园网络与学校页面影响，离线自动验收不能替代真实账号验收。
+- 教学网站只保留隔离浏览和可选七天登录记忆；本科课表支持南京大学网页及兼容 JSON 导入。Moodle 导入/同步/巡检已移除，旧资料版本仍可离线恢复。更多学校须增加受检验的解析适配器；真实校园登录另行验收。
 - 安全文件复制暂使用同一资料库卷内的硬链接完成无覆盖提交；不支持硬链接的卷会明确拒绝并回滚。优先使用本地 APFS/NTFS/ext4，网络/移动卷未验收。
 - 同一用户下其他恶意进程可绕过任何应用级锁/权限；不支持两端同时修改同库。
-- Windows/Linux 的原生 runner 自动化与用户桌面安装体验分别验收，结果见验证报告；真实学校账号登录仍需对应环境验证。没有凭据时只做离线解析和受限下载测试，不声称真实登录已通过。
+- Windows/Linux 的原生 runner 自动化与用户桌面安装体验分别验收，结果见验证报告；真实学校账号登录仍需对应环境验证。没有凭据时只做离线页面、会话及课表导入测试，不声称真实登录已通过。
 
 ## 应用升级与旧数据保留
 

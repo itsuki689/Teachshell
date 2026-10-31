@@ -278,7 +278,7 @@
 }
 
 .modal[aria-label='教学网站'] {
-  width: 1000px;
+  width: 820px;
 }
 .plan-list-workspace .filter-bar .search-field {
   order: 3;
@@ -478,89 +478,6 @@
   padding: 4px 8px;
   color: var(--text);
   font-size: 12px;
-}
-
-.modal[aria-label='教学网站'] {
-  height: 660px;
-}
-.modal[aria-label='教学网站'] > .modal-body {
-  padding: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-.website-shell {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1;
-}
-.website-shell > .website-login {
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  padding: 12px 20px;
-}
-.website-workspace {
-  display: grid;
-  grid-template-columns: 225px minmax(0, 1fr);
-  flex: 1;
-  min-height: 0;
-}
-.website-sidebar {
-  padding: 16px;
-  overflow: auto;
-  border-right: 1px solid var(--border);
-  background: var(--surface);
-}
-.website-sidebar > button {
-  width: 100%;
-}
-.website-sidebar h3 {
-  margin: 18px 0 10px;
-  font-size: 11px;
-  color: var(--muted);
-}
-.website-sidebar nav {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 24px;
-}
-.website-sidebar nav button {
-  align-items: flex-start;
-  text-align: left;
-  white-space: normal;
-  flex-direction: column;
-  background: transparent;
-  border: 0;
-  padding: 10px;
-}
-.website-sidebar nav button strong {
-  font-size: 12px;
-}
-.website-sidebar nav button span {
-  font-size: 10px;
-  color: var(--muted);
-}
-.website-sidebar .website-sync {
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  padding: 16px 0 0;
-}
-.website-sidebar .sync-options {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-}
-.website-main {
-  padding: 18px;
-  overflow: auto;
-  min-width: 0;
-}
-.website-main .setting-actions {
-  flex-wrap: wrap;
 }
 
 /* One schedule shell owns date navigation and the inspector for month/week/day. */

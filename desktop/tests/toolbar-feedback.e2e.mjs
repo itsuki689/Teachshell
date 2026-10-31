@@ -14,12 +14,6 @@ const evidence = process.env.TEACHSHELF_SCREENSHOT_DIR ?? os.tmpdir();
 await fs.mkdir(evidence, { recursive: true });
 const initial = await Repository.open(path.join(root, 'library'), { create: true });
 await initial.createCourse({ name: '按钮交互验收课程' });
-await initial.connectTeachingCourse({
-  courseID: initial.state.courses[0].id,
-  remoteCourseID: '411',
-  remoteTitle: '按钮交互验收课程',
-  accountID: '123',
-});
 await initial.close();
 const alternate = await Repository.open(path.join(root, 'alternate'), { create: true });
 await alternate.close();
@@ -250,10 +244,7 @@ try {
       await openWebsite();
       await website.getByRole('button', { name: '打开登录窗口', exact: true }).waitFor();
       assert.equal(await website.getByLabel('网站类型', { exact: true }).inputValue(), 'teaching');
-      await website
-        .getByRole('navigation', { name: '已连接网站课程' })
-        .getByRole('button', { name: /按钮交互验收课程/ })
-        .waitFor();
+      assert.equal(await website.getByRole('navigation', { name: '已连接网站课程' }).count(), 0);
       assert.equal(await page.getByRole('dialog').count(), 1);
       assert.equal(
         await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length),

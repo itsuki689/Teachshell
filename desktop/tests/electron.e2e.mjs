@@ -2,7 +2,6 @@
 import { _electron } from 'playwright';
 import electronPath from 'electron';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
 import fs from 'node:fs/promises';
@@ -73,7 +72,7 @@ async function createCourse(name) {
     (c) => c.name === name,
   );
 }
-let first, second, materialID, websiteTaskID, websiteConnectionID;
+let first, second, materialID;
 try {
   await launch();
   await check('Real Electron window renders empty library with sandboxed renderer', async () => {
@@ -816,199 +815,6 @@ try {
     },
   );
   await check(
-    'Official-URL offline Moodle DOM is parsed in an isolated window and a reviewed assignment is applied',
-    async () => {
-      const partition =
-        'teachshelf-' +
-        createHash('sha256')
-          .update((await snapshot()).root)
-          .digest('hex')
-          .slice(0, 16) +
-        '-teaching';
-      await app.evaluate(async ({ session }, partition) => {
-        globalThis.__teachshelfWebsiteFixture = {
-          account: '99',
-          intro: '网站作业初始说明',
-          deadline: '2099年12月20日 18:00',
-        };
-        await session.fromPartition(partition).protocol.handle('https', (request) => {
-          const url = new URL(request.url),
-            fixture = globalThis.__teachshelfWebsiteFixture;
-          if (url.hostname !== 'selearning.nju.edu.cn')
-            return new Response('Fixture host only', { status: 404 });
-          const profile =
-            '<nav class="usermenu"><a href="https://selearning.nju.edu.cn/user/profile.php?id=' +
-            fixture.account +
-            '">Fixture profile</a></nav>';
-          const course =
-            '<h1>离线验收网站课程</h1><main id="region-main"><div class="course-content"><section class="section" data-sectionid="1"><h3 class="sectionname">作业</h3><a href="https://selearning.nju.edu.cn/mod/assign/view.php?id=501"><span class="instancename">离线验收作业</span></a></section></div></main>';
-          const assignment =
-            '<nav class="breadcrumb"><a href="https://selearning.nju.edu.cn/course/view.php?id=42">网站课程</a></nav><main id="region-main"><h2>离线验收作业</h2><div id="intro"><p>' +
-            fixture.intro +
-            '</p></div><table class="generaltable"><tr><th>截止日期</th><td>' +
-            fixture.deadline +
-            '</td></tr><tr><th>提交状态</th><td>未提交</td></tr></table></main>';
-          return new Response(
-            '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Offline Moodle fixture</title><body>' +
-              profile +
-              (url.pathname === '/course/view.php' ? course : assignment) +
-              '</body></html>',
-            { headers: { 'Content-Type': 'text/html; charset=utf-8' } },
-          );
-        });
-      }, partition);
-      await page
-        .locator('.course-list')
-        .getByRole('button', { name: /资料接收课程/ })
-        .click();
-      await page.getByRole('button', { name: '教学网站', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: '教学网站' });
-      await dialog
-        .getByLabel('页面地址', { exact: true })
-        .fill('https://selearning.nju.edu.cn/course/view.php?id=42');
-      await dialog.getByRole('button', { name: '打开登录窗口', exact: true }).click();
-      await dialog.getByRole('button', { name: '读取当前页面', exact: true }).click();
-      await dialog.getByLabel('绑定到本地课程', { exact: true }).selectOption(second.id);
-      await dialog.getByRole('button', { name: '绑定当前网站课程', exact: true }).click();
-      const bound = await until((s) => s.teachingConnections.length === 1);
-      websiteConnectionID = bound.state.teachingConnections[0].id;
-      assert.equal(bound.state.teachingConnections[0].accountID, '99');
-      assert.equal(bound.state.teachingConnections[0].remoteCourseID, '42');
-      await dialog.getByRole('button', { name: '离线验收作业', exact: true }).click();
-      await dialog.getByRole('button', { name: '读取当前页面', exact: true }).click();
-      const count = (await snapshot()).state.tasks.length;
-      await dialog.getByRole('button', { name: '预览当前作业更新', exact: true }).click();
-      await dialog.getByText('本地尚无此作业计划', { exact: true }).waitFor();
-      assert.equal((await snapshot()).state.tasks.length, count);
-      await dialog.locator('.assignment-review').scrollIntoViewIfNeeded();
-      await page.screenshot({
-        path: path.join(evidence, 'teachshelf-electron-website-review.png'),
-      });
-      await dialog.getByRole('button', { name: '确认应用当前作业', exact: true }).click();
-      const saved = await until((s) => s.tasks.some((t) => t.title === '离线验收作业'));
-      const task = saved.state.tasks.find((t) => t.title === '离线验收作业');
-      websiteTaskID = task.id;
-      assert.equal(task.courseID, second.id);
-      assert.match(task.content, /网站作业初始说明/);
-      assert.equal(
-        new Date(task.deadline * 1000 + 978307200000).toISOString(),
-        '2099-12-20T10:00:00.000Z',
-      );
-      const remote = app.windows().find((w) => w !== page);
-      assert.ok(remote);
-      assert.deepEqual(
-        await remote.evaluate(() => ({
-          require: typeof window.require,
-          process: typeof window.process,
-          api: typeof window.teachshelf,
-        })),
-        { require: 'undefined', process: 'undefined', api: 'undefined' },
-      );
-    },
-  );
-  await check(
-    'Website review preserves manual notes, resolves deadline conflicts and refuses changed account application',
-    async () => {
-      const dialog = page.getByRole('dialog', { name: '教学网站' }),
-        remote = app.windows().find((w) => w !== page);
-      const manualDeadline = (Date.parse('2099-12-19T18:00:00+08:00') - 978307200000) / 1000;
-      await page.evaluate(
-        ({ id, deadline }) =>
-          window.teachshelf.savePlan({
-            id,
-            title: '本地保留标题',
-            content: '本地手工备注',
-            deadline,
-            deadlineIsAllDay: false,
-          }),
-        { id: websiteTaskID, deadline: manualDeadline },
-      );
-      async function refreshFixture(changes) {
-        await app.evaluate(
-          (_electron, changes) => Object.assign(globalThis.__teachshelfWebsiteFixture, changes),
-          changes,
-        );
-        await remote.reload();
-        await dialog.getByRole('button', { name: '读取当前页面', exact: true }).click();
-        await dialog.getByRole('button', { name: '预览当前作业更新', exact: true }).click();
-      }
-      await refreshFixture({ intro: '网站更新后的说明', deadline: '2099年12月21日 18:00' });
-      await dialog.getByText(/检测到截止冲突/).waitFor();
-      const proposed = dialog.locator('.assignment-diff section').nth(1);
-      assert.match(await proposed.innerText(), /本地保留标题/);
-      assert.match(await proposed.innerText(), /本地手工备注/);
-      await dialog.getByRole('button', { name: '确认应用当前作业', exact: true }).click();
-      await until((s) =>
-        s.teachingConnections[0].items.some(
-          (i) => i.localID === websiteTaskID && i.pendingDeadline,
-        ),
-      );
-      await dialog.locator('.website-connections>summary').click();
-      await dialog.getByRole('button', { name: '保留本地截止', exact: true }).click();
-      await until((s) => s.teachingConnections[0].items.every((i) => !i.pendingDeadline));
-      assert.equal(
-        (await snapshot()).state.tasks.find((t) => t.id === websiteTaskID).deadline,
-        manualDeadline,
-      );
-      await refreshFixture({ deadline: '2099年12月22日 18:00' });
-      await dialog.getByRole('button', { name: '确认应用当前作业', exact: true }).click();
-      await until((s) => s.teachingConnections[0].items.some((i) => i.pendingDeadline));
-      await dialog.getByRole('button', { name: '采用网站截止', exact: true }).click();
-      const resolved = await until((s) =>
-        s.teachingConnections[0].items.every((i) => !i.pendingDeadline),
-      );
-      const retained = resolved.state.tasks.find((t) => t.id === websiteTaskID);
-      assert.equal(retained.title, '本地保留标题');
-      assert.equal(retained.content, '本地手工备注');
-      assert.equal(
-        new Date(retained.deadline * 1000 + 978307200000).toISOString(),
-        '2099-12-22T10:00:00.000Z',
-      );
-      await refreshFixture({ deadline: '2099年12月23日 18:00' });
-      const confirmation = dialog.getByRole('button', {
-        name: '确认应用当前作业',
-        exact: true,
-      });
-      await confirmation.waitFor();
-      assert.equal(await confirmation.isEnabled(), true);
-      // Keep a public-API preview to verify the main-process guard as well as
-      // the UI's immediate invalidation, without trying to click a disabled action.
-      const rejectedPreview = await page.evaluate(async () => {
-        const api = window.teachshelf;
-        const observed = await api.inspectWebsite('teaching');
-        const current = await api.snapshot();
-        return api.previewWebsiteAssignment(
-          observed.proposalID,
-          current.state.teachingConnections[0].id,
-        );
-      });
-      const before = (await snapshot()).state.tasks.find((t) => t.id === websiteTaskID);
-      await app.evaluate(() => {
-        globalThis.__teachshelfWebsiteFixture.account = '100';
-      });
-      await remote.reload();
-      await dialog
-        .getByText('网站账号已变化，请重新读取当前页面并预览。', { exact: true })
-        .first()
-        .waitFor();
-      assert.equal(await confirmation.isDisabled(), true);
-      const rejected = await page.evaluate(async (proposalID) => {
-        try {
-          await window.teachshelf.applyWebsiteAssignment(proposalID);
-          return '';
-        } catch (error) {
-          return String(error);
-        }
-      }, rejectedPreview.proposalID);
-      assert.match(rejected, /账号|课程|变化|不一致/);
-      assert.deepEqual(
-        (await snapshot()).state.tasks.find((t) => t.id === websiteTaskID),
-        before,
-      );
-      await dialog.getByRole('button', { name: '关闭', exact: true }).click();
-    },
-  );
-  await check(
     'Restart restores courses, renamed files, notes, favorites, timetable and completed plan',
     async () => {
       await app.close();
@@ -1024,11 +830,6 @@ try {
           .showInMonth,
         true,
       );
-      assert.equal(
-        s.state.teachingConnections.find((c) => c.id === websiteConnectionID).accountID,
-        '99',
-      );
-      assert.equal(s.state.tasks.find((t) => t.id === websiteTaskID).content, '本地手工备注');
       const m = s.state.materials.find((m) => m.id === materialID);
       assert.equal(m.originalName, '外部移动后的笔记.txt');
       assert.equal(m.notes, '保存后重启仍需保留。');

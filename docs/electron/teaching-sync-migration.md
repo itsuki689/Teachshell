@@ -1,5 +1,7 @@
 # 教学网站连接与作业截止同步
 
+> 历史实现记录：2026-10-31 已按用户要求移除 Electron 的 Moodle 导入、绑定、批量审核及网站巡检。下文接口、命令和测试数量仅对应旧提交；当前保留的网站浏览、课表导入与旧版本恢复见[现行说明](school-timetable-adapters.md)。
+
 2026-10-28 复核：本地文件监听可能推进资料库 revision，网站预览/确认仍需复核版本，不能因界面已自动刷新而沿用旧审核。当前测试入口和平台状态见[验证报告](validation.md)。
 
 依据原 Swift `TeachingWebsite.swift`、`LibraryRepository+TeachingWebsite.swift` 与 `TeachingWebsiteTests.swift` 的实际实现迁移。原 Swift 代码未修改。

@@ -12,7 +12,6 @@ import {
   nativeTheme,
   session,
   clipboard,
-  powerMonitor,
 } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -41,33 +40,32 @@ import {
   schemas,
   trustedSender,
 } from './validation.ts';
-import { teachingPage, downloadFile } from '../services/website/download.ts';
 import { digest } from '../services/storage/atomic.ts';
-import { component, safePath, exists } from '../services/filesystem/paths.ts';
+import { safePath } from '../services/filesystem/paths.ts';
 import type { Settings, WebsiteResult } from '../../shared/api.ts';
 import { exportMaterials } from '../services/resource/export.ts';
 import { HomeworkService } from '../services/resource/homework.ts';
 import { canOpenDocument } from '../services/resource/openable.ts';
-import { installTeachingIPC } from './teaching-ipc.ts';
-import { installWebsiteUpdateIPC } from './website-update-ipc.ts';
-import { teachingConnections } from '../services/website/teaching.ts';
+import { installMaterialVersionIPC } from './material-version-ipc.ts';
 import { swiftNow } from '../../shared/model.ts';
-let clearTeachingPreviews: (() => void) | undefined;
-let websiteUpdates: ReturnType<typeof installWebsiteUpdateIPC> | undefined;
-let suspended = false;
-const foregroundWebsiteActions = new Set([
+let websiteAction: Promise<unknown> | undefined;
+const websiteActions = new Set([
   'openWebsite',
   'inspectWebsite',
-  'importWebsite',
-  'connectWebsite',
-  'previewWebsiteAssignment',
-  'applyWebsiteAssignment',
-  'disconnectWebsite',
-  'updateWebsiteOptions',
-  'resolveWebsiteDeadline',
   'rememberWebsiteLogin',
   'retryWebsiteLogin',
 ]);
+async function runWebsiteAction(fn: () => unknown) {
+  if (websiteAction) throw new Error('教学网站操作正在进行，请稍候');
+  const task = Promise.resolve().then(fn);
+  websiteAction = task;
+  try {
+    return await task;
+  } finally {
+    if (websiteAction === task) websiteAction = undefined;
+  }
+}
+let clearMaterialVersions: (() => void) | undefined;
 const testRoot = process.env.TEACHSHELF_TEST_ROOT;
 // Keep the existing data location across the Teachshell product-name change.
 app.setPath(
@@ -147,7 +145,6 @@ async function setupWebsite() {
       onLoginState: (status) => {
         if (website === instance && !quitting) {
           post('website-login', status);
-          websiteUpdates?.notify();
         }
       },
     },
@@ -223,7 +220,7 @@ async function switchLibrary(root: string) {
   let saved = false;
   let paused = false;
   try {
-    await websiteUpdates?.();
+    await websiteAction?.catch(() => {});
     await settingsChanges;
     await nextUpgrades.preflight(root);
     next = await Repository.open(root, {
@@ -242,7 +239,7 @@ async function switchLibrary(root: string) {
     dataUpgrades = nextUpgrades;
     previews.clear();
     proposals.clear();
-    clearTeachingPreviews?.();
+    clearMaterialVersions?.();
     // A login-storage failure must not leave the renderer pointing at the old
     // library after the new repository has already been committed.
     try {
@@ -282,12 +279,6 @@ async function switchLibrary(root: string) {
     throw error;
   } finally {
     switching = false;
-    try {
-      await websiteUpdates?.start();
-    } catch (error) {
-      repository.warnings.push('后台巡检暂不可用：' + String(error));
-      post('changed', repository.snapshot());
-    }
   }
 }
 async function chooseDirectory(title: string) {
@@ -313,40 +304,14 @@ function installIPC() {
       if (switching || quitting) throw new Error('资料库正在切换或关闭，请稍候');
       const parsed = args.parse(input) as unknown[];
       const context = repository;
-      const result =
-        foregroundWebsiteActions.has(name) && websiteUpdates
-          ? await websiteUpdates.foreground(async () => fn(...parsed))
-          : await fn(...parsed);
+      const result = websiteActions.has(name)
+        ? await runWebsiteAction(() => fn(...parsed))
+        : await fn(...parsed);
       if (context !== repository && name !== 'openLibrary' && name !== 'importLibrary')
         throw new Error('资料库已切换，请在当前资料库重新操作');
       return result;
     });
-  clearTeachingPreviews = installTeachingIPC({
-    handle,
-    repository: () => repository,
-    browser: () => website,
-    proposals,
-  });
-  websiteUpdates = installWebsiteUpdateIPC({
-    handle,
-    repository: () => repository,
-    browser: () => website,
-    cacheRoot: path.join(app.getPath('userData'), 'WebsiteDownloads'),
-    background: {
-      settingsRoot: path.join(app.getPath('userData'), 'WebsitePreferences'),
-      readiness: () => {
-        const login = website.loginStatus();
-        return {
-          online: net.isOnline(),
-          idle: !switching && !quitting && !suspended,
-          loginState: login.loginState,
-          accountID: login.accountID,
-          allowSessionProbe: login.canProbe,
-        };
-      },
-      onChange: (status) => post('website-background', status),
-    },
-  });
+  clearMaterialVersions = installMaterialVersionIPC({ handle, repository: () => repository });
   const none = z.tuple([]);
   handle('websiteLoginStatus', none, () => website.loginStatus());
   handle('rememberWebsiteLogin', z.tuple([z.boolean()]), (enabled) =>
@@ -918,7 +883,7 @@ function installIPC() {
     z.tuple([z.string().url().max(3000), z.enum(['teaching', 'timetable'])]),
     (url, kind) => website.open(url, kind),
   );
-  handle('inspectWebsite', z.tuple([z.enum(['teaching', 'timetable'])]), async (kind) => {
+  handle('inspectWebsite', z.tuple([z.literal('timetable')]), async (kind) => {
     const repo = repository;
     const result = await website.inspect(kind);
     if (repo !== repository) throw new Error('资料库已切换，请重新读取');
@@ -935,91 +900,6 @@ function installIPC() {
     });
     return { ...result, proposalID };
   });
-  handle(
-    'importWebsite',
-    z.tuple([
-      z
-        .object({
-          proposalID: z.string().uuid(),
-          courseID: optionalID,
-          fileKeys: z.array(z.string().max(4000)).min(1).max(500),
-        })
-        .strict(),
-    ]),
-    async (input) => {
-      const proposal = proposals.get(input.proposalID);
-      if (
-        !proposal ||
-        proposal.root !== repository.root ||
-        Date.now() - proposal.created > 15 * 60000
-      )
-        throw new Error('网站导入预览已过期，请重新读取');
-      const page = teachingPage.parse(proposal.result.data);
-      if (page.kind === 'course') throw new Error('请进入资料页面后选择文件');
-      if (
-        input.courseID &&
-        teachingConnections(repository.state).some(
-          (connection) =>
-            connection.courseID === input.courseID &&
-            connection.accountID === page.accountID &&
-            connection.remoteCourseID === page.courseID,
-        )
-      )
-        throw new Error(
-          '此课程已绑定教学网站，请使用批量更新审核导入或核验资料，以保留来源与历史版本',
-        );
-      const check = async () => {
-        const current = teachingPage.parse((await website.inspect('teaching')).data);
-        if (
-          current.accountID !== page.accountID ||
-          current.courseID !== page.courseID ||
-          JSON.stringify(current.files) !== JSON.stringify(page.files)
-        )
-          throw new Error('网站账号或资料列表已变化，请重新读取');
-      };
-      await check();
-      const repo = repository;
-      await repo.sync();
-      if (repo.snapshot().revision !== proposal.revision)
-        throw new Error('资料库已变化，请重新读取预览');
-      const files = input.fileKeys.map((key: string) => {
-        const file = page.files.find((f) => f.key === key);
-        if (!file) throw new Error('预览不包含此文件');
-        return file;
-      });
-      const cache = path.join(app.getPath('userData'), 'WebsiteDownloads');
-      await fs.mkdir(cache, { recursive: true });
-      const canonicalCache = await fs.realpath(cache);
-      const paths: string[] = [];
-      for (const file of files) {
-        const bucket = await safePath(
-          canonicalCache,
-          digest(page.accountID + ':' + page.courseID + ':' + file.key),
-          true,
-        );
-        await fs.mkdir(bucket, { recursive: true });
-        const target = await safePath(bucket, component(file.name, 218), true);
-        const temp = await safePath(bucket, randomUUID() + '.download', true);
-        try {
-          await downloadFile(website.fetch as typeof fetch, file.url, temp, file.name);
-          if (await exists(target)) await fs.unlink(target);
-          await fs.rename(temp, target);
-          paths.push(target);
-        } finally {
-          await fs.rm(temp, { force: true });
-        }
-      }
-      await check();
-      if (repo !== repository) throw new Error('资料库已切换，请重新读取');
-      return repo.withMutationGuard(
-        () => {
-          if (repo.snapshot().revision !== proposal.revision)
-            throw new Error('资料库已变化，请重新读取');
-        },
-        () => repo.importFiles(paths, { courseID: input.courseID, category: '课件', copy: true }),
-      );
-    },
-  );
 }
 function menu() {
   const action = (value: string) => () => post('menu', value);
@@ -1172,26 +1052,13 @@ async function start() {
     if (response === 1) event.preventDefault();
   });
   mainWindow.on('closed', () => {
-    void (async () => {
-      await websiteUpdates?.();
-      await closeWebsite();
-    })().catch(() => {});
+    void closeWebsite().catch(() => {});
   });
   rendererURL =
     !app.isPackaged && process.env.TEACHSHELF_DEV_URL === 'http://127.0.0.1:5173'
       ? 'http://127.0.0.1:5173/'
       : pathToFileURL(path.join(__dirname, '../dist/index.html')).href;
   installIPC();
-  await websiteUpdates?.start();
-  powerMonitor.on('suspend', () => {
-    suspended = true;
-    websiteUpdates?.notify();
-  });
-  powerMonitor.on('resume', () => {
-    suspended = false;
-    websiteUpdates?.notify();
-  });
-  mainWindow.on('focus', () => websiteUpdates?.notify());
   menu();
   await mainWindow.loadURL(rendererURL);
   mainWindow.show();
@@ -1226,12 +1093,7 @@ app.on('will-quit', (event) => {
   quitting = true;
   if (timer) clearTimeout(timer);
   void (async () => {
-    await Promise.allSettled([
-      websiteUpdates?.(),
-      settingsChanges,
-      chat?.close(),
-      watcher?.close(),
-    ]);
+    await Promise.allSettled([websiteAction, settingsChanges, chat?.close(), watcher?.close()]);
     await Promise.allSettled([closeWebsite(), server?.stop()]);
     await repository?.close();
   })().finally(() => app.quit());

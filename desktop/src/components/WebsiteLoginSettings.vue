@@ -85,6 +85,10 @@ async function toggle(event: Event) {
   gap: 10px;
   align-items: center;
 }
+.remember-login {
+  flex-direction: row;
+  justify-content: flex-start;
+}
 .remember-login input {
   width: auto;
 }

@@ -365,7 +365,7 @@ async function copyMCP(mode: 'http' | 'stdio' = 'http') {
           <div class="settings-card setting-row">
             <div>
               <strong>南京大学教学平台与课表</strong>
-              <p>在隔离的 Chromium 窗口登录并读取当前页面。</p>
+              <p>在隔离窗口浏览教学平台，或读取并导入本科课表。</p>
             </div>
             <button @click="emit('website')">打开教学网站工具</button>
           </div>

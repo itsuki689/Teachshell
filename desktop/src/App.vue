@@ -3,7 +3,6 @@ const api = window.teachshelf;
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { AlertCircle, ChevronLeft, ChevronRight, LoaderCircle, X } from 'lucide-vue-next';
 import type { Course, StudyTask } from '../shared/model';
-import type { BackgroundStatus } from '../shared/api';
 import { useLibrary } from './stores/library';
 import Sidebar from './components/Sidebar.vue';
 import CourseEditor from './components/CourseEditor.vue';
@@ -29,7 +28,6 @@ const store = useLibrary(),
   courseEditor = ref<Course | null | undefined>(undefined),
   showImport = ref(false),
   showWebsite = ref(false),
-  websiteBatch = ref(false),
   websiteKind = ref<'teaching' | 'timetable'>('teaching'),
   showTask = ref(false),
   taskInitialDate = ref<string>(),
@@ -41,8 +39,6 @@ const store = useLibrary(),
   searchControl = ref<InstanceType<typeof WorkspaceSearch>>(),
   loaded = ref(false);
 const releases: (() => void)[] = [];
-const websiteBackground = ref<BackgroundStatus>();
-let backgroundSequence = 0;
 watch(
   () => store.workspaceID,
   (_value, previous) => {
@@ -50,25 +46,11 @@ watch(
     courseEditor.value = undefined;
     showImport.value = showWebsite.value = showTask.value = false;
     searchedTask.value = undefined;
-    backgroundSequence++;
-    websiteBackground.value = undefined;
   },
   { flush: 'sync' },
 );
-async function refreshWebsiteBackground() {
-  const request = ++backgroundSequence,
-    workspace = store.workspaceID;
-  try {
-    const value = await api.websiteBackgroundStatus();
-    if (request === backgroundSequence && workspace === store.workspaceID)
-      websiteBackground.value = value;
-  } catch {
-    /* Switching/closing a library emits a fresh state after completion. */
-  }
-}
-function openWebsite(kind: 'teaching' | 'timetable' = 'teaching', batch = false) {
+function openWebsite(kind: 'teaching' | 'timetable' = 'teaching') {
   websiteKind.value = kind;
-  websiteBatch.value = batch;
   showWebsite.value = true;
 }
 async function refreshCurrentPage(): Promise<boolean> {
@@ -89,13 +71,6 @@ async function refreshCurrentPage(): Promise<boolean> {
   if (workspace !== store.workspaceID || route !== store.route) return false;
   store.status = '当前页面已刷新';
   return true;
-}
-async function reviewWebsiteUpdates() {
-  const workspace = store.workspaceID;
-  if (store.busy || document.querySelector('[role=dialog]') || !(await store.requestLeave()))
-    return;
-  if (workspace === store.workspaceID && !store.busy && !document.querySelector('[role=dialog]'))
-    openWebsite('teaching', true);
 }
 async function toolbarAction(action: ToolbarRequest): Promise<boolean> {
   if (!store.snapshot || store.busy || document.querySelector('[role=dialog]')) return false;
@@ -256,17 +231,8 @@ onMounted(async () => {
     loaded.value = true;
     return;
   }
-  releases.push(
-    api.onChanged(store.accept),
-    api.onMenu(menu),
-    api.onWebsiteBackground((status) => {
-      backgroundSequence++;
-      websiteBackground.value = status;
-    }),
-  );
+  releases.push(api.onChanged(store.accept), api.onMenu(menu));
   window.addEventListener('keydown', key);
-  window.addEventListener('online', refreshWebsiteBackground);
-  window.addEventListener('offline', refreshWebsiteBackground);
   await store.refresh();
   const settings = await store.read(
     () => api.settings(),
@@ -274,14 +240,11 @@ onMounted(async () => {
     () => !store.settings,
   );
   if (settings) store.settings = settings;
-  await refreshWebsiteBackground();
   loaded.value = true;
 });
 onUnmounted(() => {
   releases.forEach((fn) => fn());
   window.removeEventListener('keydown', key);
-  window.removeEventListener('online', refreshWebsiteBackground);
-  window.removeEventListener('offline', refreshWebsiteBackground);
 });
 </script>
 <template>
@@ -339,14 +302,6 @@ onUnmounted(() => {
             v-else
             class="status-dot"
           /><span>{{ store.status }}</span
-          ><button
-            v-if="websiteBackground?.review?.rows.length"
-            class="background-review-link"
-            aria-label="审核网站更新"
-            :disabled="!!store.busy"
-            @click="reviewWebsiteUpdates"
-          >
-            网站更新 {{ websiteBackground.review.rows.length }} 项待审核</button
           ><span class="spacer" /><span
             >{{ store.state.courses.length }} 门课程 ·
             {{ store.state.materials.length }} 份资料</span
@@ -385,7 +340,6 @@ onUnmounted(() => {
     /><WebsiteDialog
       v-if="showWebsite"
       :initial-kind="websiteKind"
-      :initial-batch="websiteBatch"
       @close="showWebsite = false"
     /><Modal
       v-if="store.confirmRequest"

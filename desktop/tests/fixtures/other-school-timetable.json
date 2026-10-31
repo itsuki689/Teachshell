@@ -1,0 +1,16 @@
+{
+  "name": "示例学校 2026 秋季",
+  "courses": [
+    {
+      "name": "高等数学",
+      "class_number": "MATH101",
+      "teacher": "示例教师",
+      "classroom": "教学楼 101",
+      "weeks": [1, 3, 5, 7, 9, 11, 13, 15],
+      "week_time": 1,
+      "start_time": 3,
+      "time_count": 1,
+      "info": "单周，第 3–4 节"
+    }
+  ]
+}

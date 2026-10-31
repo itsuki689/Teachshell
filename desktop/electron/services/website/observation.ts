@@ -1,10 +1,10 @@
 import type { WebsiteResult } from '../../../shared/api.ts';
 
-export type ObservationKind = 'teaching' | 'timetable';
+export type ObservationKind = 'login' | 'timetable';
 
 /** The trusted parser and its source identity are sampled in one isolated-world execution. */
 export function observationSource(script: string, kind: ObservationKind): string {
-  const source = kind === 'teaching' ? `(${script})(document, location.href)` : script;
+  const source = kind === 'login' ? `(${script})(document, location.href)` : script;
   return `(() => {
     const href = location.href;
     const title = document.title;
@@ -29,6 +29,6 @@ export function readObservation(
   return {
     url: href,
     title: title.slice(0, 1000),
-    data: JSON.parse(kind === 'teaching' ? raw : decodeURIComponent(raw)),
+    data: JSON.parse(kind === 'login' ? raw : decodeURIComponent(raw)),
   };
 }

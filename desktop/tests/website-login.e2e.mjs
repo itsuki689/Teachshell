@@ -151,7 +151,12 @@ try {
     ])
       await jar.set(c);
     await globalThis.reader.open('https://selearning.nju.edu.cn/course/view.php?id=17', 'teaching');
-    await globalThis.reader.inspect('teaching');
+    for (
+      let attempt = 0;
+      attempt < 200 && globalThis.reader.loginStatus().loginState !== 'signedIn';
+      attempt++
+    )
+      await new Promise((resolve) => setTimeout(resolve, 25));
     await globalThis.reader.flushLogin();
   });
   const initial = await app.evaluate(() => globalThis.reader.loginStatus());

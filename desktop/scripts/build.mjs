@@ -79,6 +79,7 @@ await build({
   outfile: 'dist-electron/preload.cjs',
   external: ['electron'],
 });
+await fs.rm('dist-electron/website-scripts', { recursive: true, force: true });
 await fs.cp('electron/services/website/scripts', 'dist-electron/website-scripts', {
   recursive: true,
 });

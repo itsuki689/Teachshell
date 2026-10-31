@@ -1,5 +1,7 @@
 # 原生交互与登录记忆迁移
 
+2026-10-31 范围更新：Electron 已移除 Moodle 课程/资料/作业导入、批量审核、隐藏采集与后台巡检。下文这些功能的映射为历史；教学网站登录浏览、课表导入、旧数据与离线历史版本仍保留。具体边界和多学校接入见[现行说明](school-timetable-adapters.md)。
+
 当前跨平台边界：macOS 仅 Apple Silicon。文件事件后端与 Swift FSEvents 调度不同，保留业务身份核对；见[文件监听说明](filesystem-watch.md)。本机安装只更新 Teachshell，当前验收见[验证报告](validation.md)。
 
 ## 对照的实际实现

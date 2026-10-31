@@ -1,32 +1,8 @@
 import type { AppearancePatch } from './appearance';
-export type { AssignmentPreview } from '../electron/services/website/assignment-sync';
-import type { AssignmentPreview } from '../electron/services/website/assignment-sync';
 export type { LoginStatus } from '../electron/services/website/login-session';
 import type { LoginStatus } from '../electron/services/website/login-session';
-export type {
-  BackgroundStatus,
-  BackgroundPreferences,
-} from '../electron/services/website/background-sync';
-import type {
-  BackgroundStatus,
-  BackgroundPreferences,
-} from '../electron/services/website/background-sync';
-export type {
-  BatchReview,
-  BatchReviewRow,
-  BatchCheckInput,
-  BatchApplyInput,
-  BatchApplyResult,
-} from '../electron/services/website/batch-sync';
-import type {
-  BatchReview,
-  BatchCheckInput,
-  BatchApplyInput,
-  BatchApplyResult,
-} from '../electron/services/website/batch-sync';
-export type { MaterialVersions, MaterialVersion } from '../electron/services/website/material-sync';
-import type { MaterialVersions } from '../electron/services/website/material-sync';
-import type { TeachingConnection } from '../electron/services/website/teaching';
+export type { MaterialVersions, MaterialVersion } from '../electron/services/resource/versions';
+import type { MaterialVersions } from '../electron/services/resource/versions';
 import type { PlanEditScope, PlanStatus } from './plans';
 import type { SwiftDate } from './model';
 import type {
@@ -110,19 +86,12 @@ export interface DesktopAPI {
   downloadAppUpdate(): Promise<{ backupPath: string; fileName: string } | null>;
   dataUpgradeStatus(): Promise<DataUpgradeStatus | undefined>;
   revealUpgradeBackup(): Promise<void>;
-  websiteBackgroundStatus(): Promise<BackgroundStatus>;
-  saveWebsiteBackground(input: Partial<BackgroundPreferences>): Promise<BackgroundStatus>;
-  discardWebsiteReview(): Promise<void>;
-  onWebsiteBackground(callback: (status: BackgroundStatus) => void): () => void;
   websiteLoginStatus(): Promise<LoginStatus>;
   rememberWebsiteLogin(enabled: boolean): Promise<LoginStatus>;
   retryWebsiteLogin(): Promise<LoginStatus>;
   onWebsiteLogin(callback: (status: LoginStatus) => void): () => void;
   saveAppearance(input: AppearancePatch, guard: WorkspaceGuard): Promise<Snapshot>;
   saveToolbarSettings(actions: string[], guard: WorkspaceGuard): Promise<Snapshot>;
-  checkWebsiteBatch(input?: BatchCheckInput): Promise<BatchReview>;
-  applyWebsiteBatch(input: BatchApplyInput): Promise<BatchApplyResult>;
-  cancelWebsiteBatch(): Promise<void>;
   listMaterialVersions(
     materialID: string,
   ): Promise<MaterialVersions & { revision: string; proposalID: string }>;
@@ -269,36 +238,8 @@ export interface DesktopAPI {
   cancelChat(): Promise<void>;
   confirmTool(requestID: string, approved: boolean): Promise<void>;
   clearChat(): Promise<void>;
-  connectWebsite(
-    proposalID: string,
-    courseID: string,
-    includeHistory?: boolean,
-  ): Promise<{ snapshot: Snapshot; connection: TeachingConnection; created: boolean }>;
-  previewWebsiteAssignment(proposalID: string, connectionID: string): Promise<AssignmentPreview>;
-  applyWebsiteAssignment(proposalID: string): Promise<{ snapshot: Snapshot; message: string }>;
-  disconnectWebsite(connectionID: string): Promise<Snapshot>;
-  updateWebsiteOptions(
-    connectionID: string,
-    input: {
-      includeMaterials?: boolean;
-      includeAssignments?: boolean;
-      includeExperiments?: boolean;
-      includeHistory?: boolean;
-    },
-  ): Promise<Snapshot>;
-  resolveWebsiteDeadline(
-    connectionID: string,
-    key: string,
-    useWebsite: boolean,
-    expectedRevision: string,
-  ): Promise<Snapshot>;
   openWebsite(url: string, kind: 'teaching' | 'timetable'): Promise<void>;
-  importWebsite(input: {
-    proposalID: string;
-    courseID?: string;
-    fileKeys: string[];
-  }): Promise<ImportResult>;
-  inspectWebsite(kind: 'teaching' | 'timetable'): Promise<WebsiteResult>;
+  inspectWebsite(kind: 'timetable'): Promise<WebsiteResult>;
   onChanged(callback: (snapshot: Snapshot) => void): () => void;
   onChat(callback: (event: ChatEvent) => void): () => void;
   onMenu(callback: (action: string) => void): () => void;

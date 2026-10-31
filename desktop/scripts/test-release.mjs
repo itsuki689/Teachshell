@@ -17,6 +17,7 @@ for (const test of [
   'schedule-drag.e2e.mjs',
   'e2e-ui-parity.mjs',
   'website-login-ui.e2e.mjs',
+  'website-access.e2e.mjs',
   'app-update.e2e.mjs',
 ]) {
   console.log('RELEASE SUITE', test);

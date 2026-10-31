@@ -16,12 +16,6 @@ const evidence = process.env.TEACHSHELF_SCREENSHOT_DIR ?? os.tmpdir();
 await fs.mkdir(evidence, { recursive: true });
 const initial = await Repository.open(path.join(root, 'library'), { create: true });
 await initial.createCourse({ name: '顶栏验收课程' });
-await initial.connectTeachingCourse({
-  courseID: initial.state.courses[0].id,
-  remoteCourseID: '411',
-  remoteTitle: '顶栏验收课程',
-  accountID: '123',
-});
 await initial.close();
 let app, page;
 const steps = [],

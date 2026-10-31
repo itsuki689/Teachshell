@@ -1,6 +1,6 @@
 # 技术文档目录
 
-2026-10-28 统一复核。当前应用为独立仓库 `desktop/` 中的 Electron + Vue 3 + TypeScript 实现；保留的 Swift、资源和测试用于兼容性对照，`example/` WPF 不参与。macOS 仅 Apple Silicon，另支持 Windows x64 和 Linux。
+2026-10-31 更新网站功能范围。当前应用为独立仓库 `desktop/` 中的 Electron + Vue 3 + TypeScript 实现；保留的 Swift、资源和测试用于兼容性对照，`example/` WPF 不参与。macOS 仅 Apple Silicon，另支持 Windows x64 和 Linux。
 
 ## 当前使用与开发
 
@@ -9,7 +9,8 @@
 - [当前验证](electron/validation.md)、[文件监听诊断与回归](electron/filesystem-watch.md)。
 - [Swift 功能映射](electron/feature-map.md)、[JSON/文件兼容契约](electron/data-compatibility.md)：开头注明原生基线与现有实现，不把设计目标当成已验收功能。
 - [课程与作业目录](electron/homework-migration.md)、[计划月/周/日](electron/schedule-workspace.md)、[界面与异步状态](electron/ui-sync-migration.md)、[原生交互与平台边界](electron/native-interactions-migration.md)。
-- [教学作业/DDL](electron/teaching-sync-migration.md)、[批量审核与版本](electron/teaching-batch-migration.md)、[登录记忆](electron/login-session-migration.md)、[网站后台巡检](electron/background-sync-migration.md)。本地文件监听和联网网站巡检是两套独立机制。
+- [教学网站与更多学校课表](electron/school-timetable-adapters.md)、[登录记忆](electron/login-session-migration.md)。Moodle 导入和网站巡检已移除，本地文件监听保留。
+- [旧教学作业/DDL](electron/teaching-sync-migration.md)、[旧批量审核与版本](electron/teaching-batch-migration.md)、[旧网站巡检](electron/background-sync-migration.md)仅作历史记录。
 - [课表解析器与授权](../Resources/Timetable/README.md)。
 
 ## 历史报告与发布资料

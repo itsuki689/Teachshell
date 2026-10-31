@@ -1,9 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { z } from 'zod';
 import type { LibraryState, Material, SwiftDate } from '../../../shared/model.ts';
-import { assertID, dateMs, requiredText, swiftNow, textValue } from '../../../shared/model.ts';
+import { assertID, dateMs, swiftNow } from '../../../shared/model.ts';
 import {
   component,
   exists,
@@ -14,30 +13,9 @@ import {
 } from '../filesystem/paths.ts';
 import { digestFile } from '../storage/atomic.ts';
 import type { FileOp } from '../storage/atomic.ts';
-import { downloadURL, teachingFile, validateDownload } from './download.ts';
-import {
-  getTeachingConnection,
-  isExperiment,
-  teachingConnections,
-  teachingPageURL,
-  validateTeachingConnections,
-} from './teaching.ts';
-import type { TeachingActivity, TeachingConnection, TeachingItemLink } from './teaching.ts';
+import { teachingConnections, validateTeachingConnections } from './legacy-teaching.ts';
+import type { TeachingConnection } from './legacy-teaching.ts';
 
-export type TeachingFile = z.infer<typeof teachingFile>;
-export type TeachingFileState = 'new' | 'existing' | 'missing' | 'ignored';
-export type TeachingFileStatus =
-  'added' | 'updated' | 'unchanged' | 'ignored' | 'missing' | 'local-modified';
-export interface TeachingFileOptions {
-  restoreMissing?: boolean;
-  allowLocalChanges?: boolean;
-}
-export interface TeachingFileChange {
-  changed: boolean;
-  status: TeachingFileStatus;
-  message: string;
-  materialID?: string;
-}
 export interface MaterialVersion {
   id: string;
   title: string;
@@ -62,54 +40,6 @@ interface VersionMetadata {
 }
 const uuid = () => randomUUID().toUpperCase();
 const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const activityKey = (activity: TeachingActivity) => `${activity.kind}:${activity.id}`;
-const itemKey = (activity: TeachingActivity, file: TeachingFile) =>
-  `file:${activityKey(activity)}:${file.key}`;
-function validateSource(activity: TeachingActivity, input: TeachingFile): TeachingFile {
-  const file = teachingFile.parse(input),
-    url = teachingPageURL(activity.url);
-  if (
-    !['resource', 'folder', 'assign'].includes(activity.kind) ||
-    url.kind !== activity.kind ||
-    url.id !== activity.id
-  )
-    throw new Error('网站活动来源无效');
-  requiredText(activity.title, 500);
-  textValue(activity.section, 1000);
-  textValue(activity.sectionID, 1000);
-  downloadURL(file.url);
-  if (file.name === '.' || file.name === '..' || /[\\/\0]/.test(file.name) || !file.name.trim())
-    throw new Error('网站文件名无效');
-  for (const name of file.subfolders) textValue(name, 1000);
-  return file;
-}
-function context(
-  state: LibraryState,
-  connectionID: string,
-  activity: TeachingActivity,
-  file: TeachingFile,
-) {
-  validateSource(activity, file);
-  const connection = getTeachingConnection(state, connectionID),
-    course = state.courses.find((c) => c.id === connection.courseID);
-  if (!course || course.isArchived) throw new Error('课程连接已移除或课程已归档');
-  const key = itemKey(activity, file),
-    previous = connection.items.find((i) => i.id === key),
-    old = state.materials.find((m) => m.id === previous?.localID);
-  return { connection, course, key, previous, old };
-}
-/** Use a synchronized repository snapshot for a whole batch; no disk scan per item. */
-export function teachingFileState(
-  state: LibraryState,
-  connectionID: string,
-  activity: TeachingActivity,
-  file: TeachingFile,
-): TeachingFileState {
-  const { previous, old, course } = context(state, connectionID, activity, file);
-  if (!previous) return 'new';
-  if (previous.ignored || !old || old.courseID !== course.id || !old.isManaged) return 'ignored';
-  return old.isMissing ? 'missing' : 'existing';
-}
 function saveConnection(state: LibraryState, connection: TeachingConnection) {
   state.teachingConnections[state.teachingConnections.findIndex((c) => c.id === connection.id)] =
     connection;
@@ -267,158 +197,6 @@ async function archiveCurrent(
     archivedAt: swiftNow(),
   } satisfies VersionMetadata;
 }
-async function downloadedFile(downloadedPath: string, name: string) {
-  const file = await safeExternal(downloadedPath),
-    stat = await fs.lstat(file);
-  if (!stat.isFile()) throw new Error('下载结果不是普通文件');
-  const handle = await fs.open(file, 'r');
-  try {
-    const prefix = Buffer.alloc(4096),
-      read = await handle.read(prefix, 0, prefix.length, 0);
-    validateDownload(prefix.subarray(0, read.bytesRead), stat.size, name);
-  } finally {
-    await handle.close();
-  }
-  return { file, size: stat.size, hash: await digestFile(file) };
-}
-
-export async function prepareTeachingFile(
-  root: string,
-  state: LibraryState,
-  connectionID: string,
-  activity: TeachingActivity,
-  input: TeachingFile,
-  downloadedPath: string,
-  options: TeachingFileOptions,
-  ops: FileOp[],
-): Promise<TeachingFileChange> {
-  const file = validateSource(activity, input),
-    { connection, course, key, previous, old } = context(state, connectionID, activity, file);
-  const mode = teachingFileState(state, connectionID, activity, file);
-  if (mode === 'ignored') {
-    const changed = previous!.ignored !== true;
-    previous!.ignored = true;
-    saveConnection(state, connection);
-    return { changed, status: 'ignored', message: `忽略 · ${file.name}（已在本地移除或转移）` };
-  }
-  if (course.isMissing) throw new Error('课程目录缺失，请先恢复课程目录');
-  const currentFile = old ? await materialFile(root, old) : undefined;
-  if (old && !currentFile && !options.restoreMissing)
-    return {
-      changed: false,
-      status: 'missing',
-      message: `缺失 · ${file.name}（需要明确恢复）`,
-      materialID: old.id,
-    };
-  const downloaded = await downloadedFile(downloadedPath, file.name),
-    currentHash = currentFile ? await digestFile(currentFile) : undefined;
-  if (old && currentHash === downloaded.hash && previous?.digest === downloaded.hash)
-    return {
-      changed: false,
-      status: 'unchanged',
-      message: `未变 · ${file.name}`,
-      materialID: old.id,
-    };
-  if (
-    old &&
-    currentHash !== undefined &&
-    currentHash !== previous?.digest &&
-    !options.allowLocalChanges
-  )
-    return {
-      changed: false,
-      status: 'local-modified',
-      message: `本地文件已修改 · ${file.name}（需要确认保留本地版本并采用网站）`,
-      materialID: old.id,
-    };
-  const parts: [string, string][] = [
-    ['root', '教学网站'],
-    [`section:${activity.sectionID}`, activity.section],
-  ];
-  if (activity.kind === 'folder' || activity.kind === 'assign')
-    parts.push([activityKey(activity), activity.title]);
-  file.subfolders.forEach((name, index) =>
-    parts.push([activityKey(activity) + '/' + file.subfolders.slice(0, index + 1).join('/'), name]),
-  );
-  const sourceFolder = teachingFolder(parts, connection, state),
-    folder = old && old.folderID !== previous?.folderID ? old.folderID : sourceFolder;
-  const category =
-    activity.kind === 'assign' ? (isExperiment(activity) ? '实验资料' : '作业附件') : '课件';
-  if (category !== '课件' && !state.customCategories.includes(category))
-    state.customCategories.push(category);
-  const title = path.posix.basename(file.name, path.posix.extname(file.name));
-  const material: Material = {
-    ...(old ?? {}),
-    id: uuid(),
-    courseID: course.id,
-    folderID: folder,
-    title: old && old.title !== previous?.title ? old.title : title,
-    originalName: file.name,
-    sourcePath: `teaching://${connection.id}/${key}`,
-    storedPath: '',
-    isManaged: true,
-    category: old && old.category !== category ? old.category : category,
-    tags: old?.tags ?? '',
-    notes: old?.notes ?? '',
-    isFavorite: old?.isFavorite ?? false,
-    size: downloaded.size,
-    addedAt: swiftNow(),
-    customOrder:
-      old && old.folderID === folder
-        ? old.customOrder
-        : Math.max(
-            -1,
-            ...state.materials
-              .filter((m) => m.courseID === course.id && m.folderID === folder)
-              .map((m) => m.customOrder ?? -1),
-          ) + 1,
-  };
-  delete material.isMissing;
-  delete material.lastOpenedAt;
-  material.storedPath = await immutableTarget(root, state, material, ops);
-  material.teachingVersion = {
-    role: 'current',
-    digest: downloaded.hash,
-    previousID: old?.id,
-  } satisfies VersionMetadata;
-  if (old) {
-    await archiveCurrent(root, state, old, connection, ops, currentFile, currentHash);
-    replaceActiveReferences(state, old.id, material.id);
-  }
-  ops.push({
-    kind: 'copy',
-    from: downloaded.file,
-    to: material.storedPath,
-    sourceHash: downloaded.hash,
-  });
-  const link: TeachingItemLink = {
-    ...(previous ?? {}),
-    id: key,
-    localID: material.id,
-    title,
-    content: previous?.content ?? '',
-    digest: downloaded.hash,
-    folderID: sourceFolder,
-    ignored: false,
-    submitted: previous?.submitted ?? false,
-  };
-  connection.items = connection.items.filter((i) => i.id !== key);
-  connection.items.push(link);
-  state.materials.push(material);
-  saveConnection(state, connection);
-  for (const folder of state.materialFolders)
-    if (!folder.isMissing) {
-      folder.storageDirectory ??= folderDirectory(state, folder);
-      await ensureDirectories(root, folder.storageDirectory, ops);
-    }
-  return {
-    changed: true,
-    status: old ? 'updated' : 'added',
-    message: `${old ? '更新' : '新增'} · ${file.name}${old ? '（旧版已保留）' : ''}`,
-    materialID: material.id,
-  };
-}
-
 export function materialVersions(state: LibraryState, materialID: string): MaterialVersions {
   assertID(materialID);
   const selected = state.materials.find((m) => m.id === materialID.toUpperCase());

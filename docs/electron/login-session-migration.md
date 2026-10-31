@@ -1,6 +1,8 @@
 # 教学网站登录记忆迁移
 
-2026-10-28 复核：当前窗口测试为 9 项，包含 0.3.11 的忙碌互斥、请求失败回滚及重启恢复。`website-update-ipc.ts` 统一登录操作生命周期；Windows 使用系统加密存储，macOS 仅 ARM64 helper。下文早期 7 项计数保留为历史范围，当前结果见[验证报告](validation.md)。
+2026-10-31：移除 Moodle 导入后，登录状态改由 `scripts/login.js` 仅读取同源个人资料账号；不解析课程、作业或附件，不创建隐藏采集窗口。官方 Cookie 白名单和安全存储保持不变。
+
+2026-10-28 复核：当前窗口测试为 9 项，包含 0.3.11 的忙碌互斥、请求失败回滚及重启恢复。当前 `main/index.ts` 的网站操作互斥管理登录生命周期；Windows 使用系统加密存储，macOS 仅 ARM64 helper。下文早期 7 项计数保留为历史范围，当前结果见[验证报告](validation.md)。
 
 实现依据是原项目 `Sources/Teachshelf/TeachingLoginSession.swift`、`TeachingWebClient.swift`、`TeachingLoginRecovery.swift` 及相应两个测试 suite，未修改这些 Swift 源文件。
 
@@ -42,7 +44,7 @@ macOS helper 必须为目标应用架构编译并随应用签名，放在 `proce
 - 原 Swift `TeachingLoginSessionTests` 与 `TeachingLoginRecoveryTests`：15 个测试通过。使用已有未修改测试构建，测试命令中的模块缓存、scratch/cache/config/security 路径均位于临时目录。
 - `node desktop/tests/website-login.e2e.mjs`：真实 Electron Cookie jar 与 macOS 独立随机 Keychain profile，验证重启、Secure/HttpOnly/session-only、库隔离、禁用不登出、旧 partition 清理、关闭竞态及清理失败后成功重试消除警告。仅使用合成账号/Cookie，结束删除测试钥匙串项。
 - `node desktop/tests/website-login-ui.e2e.mjs`：实际应用 main/preload/Vue 界面验证默认关闭、非法 IPC 参数拒绝、开关按资料库持久化、切库清理及重启；新增实际默认 helper 的已认证 Cookie 保存、正常退出时轮换刷新，以及点击禁用后立即退出的确定性回归，共 7 项。支持 `TEACHSHELF_EXECUTABLE` 指定已打包应用。
-- 既有 `website-browser.e2e.mjs` 验证 Chromium 解析、隔离世界、未选择资料禁止正文 GET，以及 HEAD 重定向限制。
+- `website-access.e2e.mjs` 验证浏览隔离、移除导入 IPC、课表读取和旧数据保留；原下载传输测试随功能移除。
 
 本机已验证 macOS；Windows/Linux 运行验证由对应 CI 主机执行，不能用本机测试替代这些系统的实际结果。
 

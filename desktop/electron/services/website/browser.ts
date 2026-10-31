@@ -3,12 +3,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { WebsiteResult } from '../../../shared/api.ts';
 import { observationSource, readObservation } from './observation.ts';
-import { resourceHead } from './resource-head.ts';
-import { teachingPageURL } from './teaching.ts';
-import { sessionFetch } from './session-fetch.ts';
-import { teachingPage } from './download.ts';
 import { TeachingLoginSession, TeachingLoginRecovery } from './login-session.ts';
-import type { LoginStatus, LoginCheck } from './login-session.ts';
+import type { LoginStatus } from './login-session.ts';
 import type { LoginStorage } from './login-storage.ts';
 import { desktopLoginStorage, clearLegacyLoginPartitions } from './login-electron.ts';
 import type { LoginBrowserOptions } from './login-electron.ts';
@@ -33,10 +29,6 @@ export class WebsiteBrowser {
   private windows = new Map<WebsiteKind, BrowserWindow>();
   private scripts: string;
   private scope: string;
-  private workers = new Set<BrowserWindow>();
-  private reading: Promise<unknown> = Promise.resolve();
-  private generation = 0;
-  private cancellation = new AbortController();
   private login?: TeachingLoginSession;
   private initialization: Promise<void>;
   private preferenceIssue = '';
@@ -84,17 +76,6 @@ export class WebsiteBrowser {
       else options.onLoginState?.(this.loginStatus());
     })();
     isolated.on('will-download', (event) => event.preventDefault());
-    isolated.webRequest.onBeforeRequest(
-      { urls: ['https://selearning.nju.edu.cn/pluginfile.php/*'] },
-      (details, callback) =>
-        callback({
-          cancel:
-            details.method !== 'HEAD' &&
-            [...this.workers].some(
-              (w) => !w.isDestroyed() && w.webContents.id === details.webContentsId,
-            ),
-        }),
-    );
   }
   partition(kind: WebsiteKind) {
     return 'teachshelf-' + this.scope + '-' + kind;
@@ -149,22 +130,29 @@ export class WebsiteBrowser {
     await this.initialization;
     await this.login!.saveNow();
   }
-  observeLogin(result: WebsiteResult, check?: LoginCheck) {
-    const source = teachingPageURL(result.url),
-      page = teachingPage.parse(result.data);
-    if (source.kind !== page.kind || (source.kind === 'course' && source.id !== page.courseID))
-      throw new Error('登录观察来源不匹配');
-    this.login?.didAuthenticate(page.accountID, check);
+  /** Observe only the visible page's signed-in account; never read course contents. */
+  private async observeLogin(win: BrowserWindow) {
+    const url = win.webContents.getURL();
+    if (new URL(url).origin !== 'https://selearning.nju.edu.cn') return;
+    const check = this.login!.beginCheck();
+    try {
+      const script = await fs.readFile(path.join(this.scripts, 'login.js'), 'utf8');
+      if (this.closed || win.isDestroyed()) return;
+      const observation = await win.webContents.executeJavaScriptInIsolatedWorld(999, [
+        { code: observationSource(script, 'login') },
+      ]);
+      if (this.closed || win.isDestroyed()) return;
+      const result = readObservation(observation, 'login', url, win.webContents.getURL());
+      const data = result.data as { accountID?: unknown };
+      if (typeof data?.accountID !== 'string' || !/^\d{1,64}$/.test(data.accountID)) {
+        this.login!.failCheck(check);
+        return;
+      }
+      this.login!.didAuthenticate(data.accountID, check);
+    } catch {
+      this.login?.failCheck(check);
+    }
   }
-  fetch: typeof fetch = async (input, init) => {
-    await this.prepareLogin();
-    if (this.closed) throw new Error('网站会话已关闭');
-    return sessionFetch(
-      session.fromPartition(this.partition('teaching')),
-      typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
-      input instanceof Request ? { method: input.method, signal: input.signal, ...init } : init,
-    );
-  };
   async open(url: string, kind: WebsiteKind) {
     websiteURL(url, kind);
     await this.prepareLogin();
@@ -240,10 +228,7 @@ export class WebsiteBrowser {
         void this.login?.needsLogin();
         return;
       }
-      try {
-        teachingPageURL(loaded);
-        void this.inspect('teaching').catch(() => {});
-      } catch {}
+      void this.observeLogin(win!);
     });
     win.on('closed', () => this.windows.delete(kind));
     await win.loadURL(url);
@@ -259,173 +244,24 @@ export class WebsiteBrowser {
       return false;
     }
   }
-  async inspect(kind: WebsiteKind): Promise<WebsiteResult> {
+  async inspect(kind: 'timetable'): Promise<WebsiteResult> {
     await this.prepareLogin();
+    if (kind !== 'timetable') throw new Error('教学平台仅支持浏览，不提供课程或资料导入');
     const win = this.windows.get(kind);
     if (!win || win.isDestroyed()) throw new Error('请先打开网站并登录，进入课程或课表页面');
     const url = win.webContents.getURL();
     websiteURL(url, kind);
-    const script = await fs.readFile(
-      path.join(this.scripts, kind === 'teaching' ? 'teaching.js' : 'timetable.js'),
-      'utf8',
-    );
-    try {
-      const observation = await win.webContents.executeJavaScriptInIsolatedWorld(999, [
-        { code: observationSource(script, kind) },
-      ]);
-      const result = readObservation(observation, kind, url, win.webContents.getURL());
-      if (kind === 'teaching') this.observeLogin(result);
-      return result;
-    } catch (error) {
-      if (
-        kind === 'teaching' &&
-        (this.isLoginURL(win.webContents.getURL()) || String(error).includes('登录'))
-      )
-        await this.login?.needsLogin();
-      throw error;
-    }
-  }
-  /** One hidden, sandboxed reader at a time, sharing only the library's authenticated session. */
-  readTeaching(
-    url: string,
-    expected: { accountID: string; courseID: string },
-    signal: AbortSignal,
-  ): Promise<WebsiteResult> {
-    const generation = this.generation;
-    const action = this.reading.then(async () => {
-      signal.throwIfAborted();
-      await this.prepareLogin();
-      signal.throwIfAborted();
-      if (generation !== this.generation) throw new Error('网站检查已取消');
-      const source = teachingPageURL(url);
-      const bounded = AbortSignal.any([
-        signal,
-        this.cancellation.signal,
-        AbortSignal.timeout(35000),
-      ]);
-      if (source.kind === 'resource') {
-        const file = await resourceHead(this.fetch as typeof fetch, url, bounded);
-        bounded.throwIfAborted();
-        if (generation !== this.generation) throw new Error('网站检查已取消');
-        if (file)
-          return {
-            url,
-            title: file.name,
-            data: {
-              kind: 'resource',
-              accountID: expected.accountID,
-              courseID: expected.courseID,
-              title: file.name,
-              files: [file],
-              activities: [],
-              intro: '',
-              deadlineText: '',
-              submitted: false,
-            },
-          };
-      }
-      bounded.throwIfAborted();
-      const isolated = session.fromPartition(this.partition('teaching'));
-      isolated.setPermissionRequestHandler((_web, _permission, cb) => cb(false));
-      isolated.setPermissionCheckHandler(() => false);
-      const win = new BrowserWindow({
-        show: false,
-        webPreferences: {
-          partition: this.partition('teaching'),
-          nodeIntegration: false,
-          contextIsolation: true,
-          sandbox: true,
-          webSecurity: true,
-          allowRunningInsecureContent: false,
-        },
-      });
-      this.workers.add(win);
-      win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      const guardNavigation = (e: { preventDefault(): void }, target: string) => {
-        try {
-          websiteURL(target, 'teaching');
-          if (new URL(target).pathname.startsWith('/pluginfile.php/')) e.preventDefault();
-        } catch {
-          e.preventDefault();
-        }
-      };
-      win.webContents.on('will-navigate', guardNavigation);
-      win.webContents.on('will-redirect', guardNavigation);
-      let abort: () => void = () => {};
-      const aborted = new Promise<never>((_resolve, reject) => {
-        abort = () => {
-          if (!win.isDestroyed()) win.destroy();
-          reject(bounded.reason ?? new Error('网站检查已取消'));
-        };
-        bounded.addEventListener('abort', abort, { once: true });
-      });
-      const loginCheck = this.login!.beginCheck();
-      try {
-        return await Promise.race([
-          aborted,
-          (async () => {
-            const recovery = new TeachingLoginRecovery();
-            recovery.begin(url);
-            let target = url;
-            for (let n = 0; n < 3; n++) {
-              await win.loadURL(target);
-              bounded.throwIfAborted();
-              const next = recovery.next(win.webContents.getURL());
-              if (!next) break;
-              this.login!.continueCheck(loginCheck);
-              target = next;
-            }
-            bounded.throwIfAborted();
-            const loaded = win.webContents.getURL();
-            if (this.isLoginURL(loaded)) {
-              await this.login!.needsLogin(false, loginCheck);
-              throw new Error('需要在官方网页完成登录');
-            }
-            const actual = teachingPageURL(loaded);
-            if (actual.kind !== source.kind || actual.id !== source.id)
-              throw new Error('页面已变化或需要登录，请打开官方网页完成登录');
-            const script = await fs.readFile(path.join(this.scripts, 'teaching.js'), 'utf8');
-            const observation = await win.webContents.executeJavaScriptInIsolatedWorld(999, [
-              { code: observationSource(script, 'teaching') },
-            ]);
-            const result = readObservation(
-              observation,
-              'teaching',
-              loaded,
-              win.webContents.getURL(),
-            );
-            if (generation !== this.generation) throw new Error('网站检查已取消');
-            this.observeLogin(result, loginCheck);
-            return result;
-          })(),
-        ]);
-      } catch (error) {
-        if (!bounded.aborted && String(error).includes('登录'))
-          await this.login?.needsLogin(false, loginCheck);
-        else this.login?.failCheck(loginCheck);
-        throw error;
-      } finally {
-        bounded.removeEventListener('abort', abort);
-        this.workers.delete(win);
-        if (!win.isDestroyed()) win.destroy();
-      }
-    });
-    this.reading = action.catch(() => {});
-    return action;
-  }
-  cancelTeaching() {
-    this.visibleRecovery.cancel();
-    this.generation++;
-    this.cancellation.abort(new Error('网站检查已取消'));
-    this.cancellation = new AbortController();
-    for (const win of this.workers) if (!win.isDestroyed()) win.destroy();
-    this.workers.clear();
+    const script = await fs.readFile(path.join(this.scripts, 'timetable.js'), 'utf8');
+    const observation = await win.webContents.executeJavaScriptInIsolatedWorld(999, [
+      { code: observationSource(script, 'timetable') },
+    ]);
+    return readObservation(observation, 'timetable', url, win.webContents.getURL());
   }
   close(): Promise<void> {
     if (this.closing) return this.closing;
     this.closed = true;
     this.login?.close();
-    this.cancelTeaching();
+    this.visibleRecovery.cancel();
     this.closing = (async () => {
       await this.initialization;
       await this.login?.close();

@@ -45,7 +45,7 @@ import {
 } from './atomic.ts';
 import type { FileOp } from './atomic.ts';
 import { prepareLegacyHomework } from './legacy-homework.ts';
-import * as teachingMaterials from '../website/material-sync.ts';
+import * as teachingMaterials from '../resource/versions.ts';
 import {
   importUndergraduateTimetable,
   updateTimetableSettings,
@@ -74,7 +74,6 @@ import {
 } from '../course/plans.ts';
 import type { PlanEditScope, PlanStatus } from '../../../shared/plans.ts';
 import { validateHomeworkMount } from '../resource/homework.ts';
-import * as teaching from '../website/teaching.ts';
 import { readToolbarActions } from '../../../shared/toolbar.ts';
 const id = () => randomUUID().toUpperCase();
 interface Observation {
@@ -146,44 +145,6 @@ export class Repository {
       validatePlans(state);
     });
   }
-  connectTeachingCourse(input: teaching.TeachingConnectionInput) {
-    return this.serial(async () => {
-      await this.synchronize();
-      this.mutationGuard.getStore()?.(this.state);
-      const next = this.state,
-        result = teaching.connectTeachingCourse(next, input);
-      const snapshot = result.created ? await this.write(next) : this.snapshot();
-      return { snapshot, connection: result.connection, created: result.created };
-    });
-  }
-  saveTeachingConnection(input: teaching.TeachingConnectionInput & { id: string }) {
-    return this.mutate((state) => teaching.saveTeachingConnection(state, input));
-  }
-  updateTeachingOptions(
-    id: string,
-    flags: Partial<
-      Pick<
-        teaching.TeachingConnection,
-        'includeMaterials' | 'includeAssignments' | 'includeExperiments' | 'includeHistory'
-      >
-    >,
-  ) {
-    return this.mutate((state) => {
-      const current = teaching.getTeachingConnection(state, id);
-      teaching.saveTeachingConnection(state, { ...current, ...flags });
-    });
-  }
-  disconnectTeachingWebsite(id: string) {
-    assertID(id);
-    return this.mutate((state) => {
-      state.teachingConnections = state.teachingConnections.filter(
-        (c) => String(c.id).toUpperCase() !== id.toUpperCase(),
-      );
-    });
-  }
-  restoreIgnoredTeachingItems(id: string) {
-    return this.mutate((state) => teaching.restoreIgnoredTeachingItems(state, id));
-  }
   saveAppearance(input: AppearancePatch, expected?: string) {
     const patch = validateAppearancePatch(input);
     return this.mutate((state) => {
@@ -203,63 +164,6 @@ export class Repository {
         ...(state.toolbarSettings as Record<string, unknown> | undefined),
         actions: readToolbarActions({ actions }),
       };
-    });
-  }
-  finishTeachingUpdate(id: string, messages: teaching.TeachingSyncMessage[], completed: boolean) {
-    return this.mutate((state) => {
-      const c = teaching.getTeachingConnection(state, id);
-      c.messages = messages.slice(-300).map((m) => {
-        assertID(m.id);
-        return { id: m.id, text: textValue(m.text, 20000), isIssue: !!m.isIssue };
-      });
-      if (completed) c.lastSyncAt = swiftNow();
-      state.teachingConnections[state.teachingConnections.findIndex((value) => value.id === c.id)] =
-        c;
-    });
-  }
-  previewTeachingAssignment(
-    id: string,
-    activity: teaching.TeachingActivity,
-    page: teaching.TeachingPage,
-    now = swiftNow(),
-  ) {
-    return this.withWorkspace((state) =>
-      Promise.resolve(teaching.mergeTeachingAssignment(state, id, activity, page, now)),
-    );
-  }
-  teachingFileState(
-    connectionID: string,
-    activity: teaching.TeachingActivity,
-    file: teachingMaterials.TeachingFile,
-  ) {
-    return this.withWorkspace((state) =>
-      Promise.resolve(teachingMaterials.teachingFileState(state, connectionID, activity, file)),
-    );
-  }
-  async syncTeachingFile(
-    connectionID: string,
-    activity: teaching.TeachingActivity,
-    file: teachingMaterials.TeachingFile,
-    downloadedPath: string,
-    options: teachingMaterials.TeachingFileOptions = {},
-  ) {
-    return this.serial(async () => {
-      await this.synchronize();
-      this.mutationGuard.getStore()?.(this.state);
-      const state = this.state,
-        ops: FileOp[] = [];
-      const { changed, ...result } = await teachingMaterials.prepareTeachingFile(
-        this.root,
-        state,
-        connectionID,
-        activity,
-        file,
-        downloadedPath,
-        options,
-        ops,
-      );
-      this.mutationGuard.getStore()?.(this.state);
-      return { snapshot: changed ? await this.write(state, ops) : this.snapshot(), ...result };
     });
   }
   listMaterialVersions(materialID: string) {
@@ -284,32 +188,6 @@ export class Repository {
       );
     });
     return { snapshot, ...result };
-  }
-  async syncTeachingAssignment(
-    id: string,
-    activity: teaching.TeachingActivity,
-    page: teaching.TeachingPage,
-    now = swiftNow(),
-    newID?: string,
-    deadlineChoice?: boolean,
-  ) {
-    let change!: teaching.TeachingAssignmentChange;
-    const snapshot = await this.mutate((state) => {
-      change = teaching.mergeTeachingAssignment(state, id, activity, page, now, newID);
-      if (change.pendingDeadline && deadlineChoice !== undefined) {
-        teaching.resolveTeachingDeadline(state, id, 'plan:' + activity.id, deadlineChoice);
-        change.proposed = state.tasks.find((t) => t.id === change.proposed?.id);
-        delete change.pendingDeadline;
-      }
-    });
-    return { snapshot, change, message: change.message };
-  }
-  resolveTeachingDeadline(id: string, key: string, useWebsite: boolean, expectedRevision?: string) {
-    return this.mutate((state) => {
-      if (expectedRevision !== undefined && digest(JSON.stringify(state)) !== expectedRevision)
-        throw new Error('资料库已变化，请重新查看截止冲突');
-      teaching.resolveTeachingDeadline(state, id, key, useWebsite);
-    });
   }
   setHomeworkFolder(courseID: string, candidate?: string) {
     return this.mutate(async (state) => {
