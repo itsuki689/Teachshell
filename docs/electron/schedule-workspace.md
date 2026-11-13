@@ -68,3 +68,19 @@ python3 scripts/verify-swift-schedule-interactions.py /tmp/schedule-interactions
 ### 边界
 
 课表撤销为本次会话的最近一次课表变更；计划的变更恢复仍通过原有列表/历史功能，此轮未新增日历侧栏统一撤销入口。未迁移 macOS 系统专属日期弹出控件或宣称像素级完全等价。真实学校账号与 Windows/Linux 桌面验收不属于本轮本机测试。Release 安装按 `AGENTS.md` 执行，仅更新 Teachshell，原生课屿和用户资料库不修改；安装回执位于被 Git 忽略的 `desktop/release/installed-macos.json`。
+
+
+## 2026-11-13：原版快捷添加同步
+
+只读核对原项目 GitHub 与本地 `main`，当前均为 `0873ec0`（2026-11-09），较上次检查没有新增提交。以 `ScheduleQuickAdd.swift`、`ScheduleWeekTimeline.quickAddRange`、`ScheduleWeekView`、`ScheduleWorkspace`、`PlanColorControl` 及 `LibraryRepository+Preferences` 的实际实现为依据：
+
+- 周时间网格单击空白处打开快捷添加，默认聚焦名称；填写名称、可选地点、颜色即可创建无需勾选完成的定时计划。颜色继承所选课程，否则继承强调色，支持系统色板、预设与 HEX 输入。
+- 上课区域使用完整节次（包含非整分钟起止），其他区域按 10 分钟吸附，默认一小时，结束不超过午夜。没有开学日期的虚拟周次不允许点击创建真实日期计划。
+- 侧栏「允许快捷添加计划」写入与 Swift 相同的 `allowQuickPlans`，旧库缺省开启。关闭只影响点击快捷添加，拖选和键盘新建仍打开完整编辑器。
+- `schedule-quick-add.ts` 复用时间轴与北京时间换算；`ScheduleQuickAdd.vue` 实现轻量表单。`createQuickPlan` IPC 严格限制字段，并以资料库根路径和 revision 防止草稿跨库或过期写入；存储层校验日期、颜色、时段和开关状态。取消不写入，未保存内容有退出保护。
+- 新增 `tests/schedule-quick-add.test.ts`、`tests/schedule-quick-add.e2e.mjs`；后一项已加入统一窗口测试入口。窗口测试使用临时库，覆盖真实鼠标、主进程 IPC 和 JSON 写入。
+
+本批仅同步恢复日志保护和快捷添加。仍待同步：双指切周及上下切换月周日、连续切周动效/缓存、可配置时间游标、周课表 PNG、文件剪贴板和 ZIP 分组导出，以及其余面板/菜单细节。新 Swift 设置仍以未知字段保留，不将数据保留等同于已实现界面。Moodle 导入与同步继续排除；原生课屿和只读参考仓库均不修改。
+
+
+本轮回归另发现并修复 `v-choice` 弹层卸载问题：Vue 在条件分支替换前读取原生 `nextSibling` 作为插入位置，指令的同步清理却先删除了该位置。现在立即断开监听，延后到当前 patch 完成再移除弹层；不引入输入延时。日期跨越学期边界时，学期外下拉与学期内周次输入框可正常替换，周标题、网格和右栏保持一致。工作区测试显式先跳到 2026-11-02，再回到 2026-10-26，不再依赖运行当天是否位于测试学期内。

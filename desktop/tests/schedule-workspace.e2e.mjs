@@ -123,6 +123,9 @@ try {
     BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 800 }),
   );
   await page.locator('.sidebar').getByRole('button', { name: '计划', exact: true }).click();
+  // Force the select-to-number-input transition regardless of today's date.
+  await page.getByLabel('跳转日期', { exact: true }).fill('2026-11-02');
+  await page.locator('select[aria-label="课表周次"]').waitFor();
   await check(
     'Week uses the selected civil date and shows both courses and cross-midnight activities',
     async () => {
@@ -130,6 +133,8 @@ try {
       assert.equal(await page.title(), 'Teachshell · 课屿');
       await page.getByLabel('跳转日期', { exact: true }).fill('2026-10-26');
       await page.locator('.timeline-event').filter({ hasText: '统一日历课程' }).waitFor();
+      assert.match(await page.locator('.schedule-date-title').innerText(), /2026-10-26/);
+      assert.equal(await page.locator('input[aria-label="课表周次"]').count(), 1);
       const overnight = page.locator('.timeline-event').filter({ hasText: '跨天安排' });
       assert.equal(await overnight.getAttribute('data-start'), '0');
       assert.equal(await overnight.getAttribute('data-end'), '60');
@@ -336,6 +341,7 @@ try {
   );
   console.log(JSON.stringify({ passed: checks.length, rendererErrors: errors.length }));
 } catch (error) {
+  console.error('Renderer errors:', errors);
   await page
     ?.screenshot({ path: path.join(evidence, 'schedule-workspace-failure.png') })
     .catch(() => {});

@@ -1,3 +1,5 @@
+import { quickPlanValues } from '../../../shared/schedule-quick-add.ts';
+import type { QuickPlanInput } from '../../../shared/schedule-quick-add.ts';
 import { validateAppearancePatch } from '../../../shared/appearance.ts';
 import type { AppearancePatch } from '../../../shared/appearance.ts';
 import fs from 'node:fs/promises';
@@ -155,6 +157,19 @@ export class Repository {
       const previous = state.appearanceTransition as Record<string, unknown> | undefined;
       Object.assign(state, patch);
       if (transition) state.appearanceTransition = { ...previous, ...transition };
+    });
+  }
+  saveQuickPlanCreation(enabled: boolean) {
+    if (typeof enabled !== 'boolean') throw new Error('无效快捷添加设置');
+    return this.mutate((state) => {
+      state.allowQuickPlans = enabled;
+    });
+  }
+  createQuickPlan(input: QuickPlanInput) {
+    const values = quickPlanValues(input);
+    return this.mutate((state) => {
+      if (state.allowQuickPlans === false) throw new Error('快捷添加已关闭');
+      saveAdvancedPlan(state, values);
     });
   }
   saveToolbarSettings(actions: string[], expected?: string) {

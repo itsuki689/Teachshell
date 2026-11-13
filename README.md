@@ -1,5 +1,7 @@
 # Teachshell
 
+2026-11-13 开发版：同步原版周课表空白格快捷添加及持久开关，支持名称、地点、预设颜色与 HEX；补齐原生备份恢复日志的导入保护。上游仍为 `0873ec0`。已完成与待同步范围见[计划工作区说明](docs/electron/schedule-workspace.md)，公开 Release 尚未更新。
+
 2026-10-31：已移除 Moodle 课程/资料/作业导入、批量审核及后台巡检，保留教学网站浏览、登录记忆和南京大学课表导入；旧文件、计划与离线历史版本保留。更多学校的 JSON 导入格式、网页适配步骤和清理范围见[教学网站与多学校课表](docs/electron/school-timetable-adapters.md)。本次尚未推送或更新公开 Release。
 
 支持 macOS **Apple Silicon**、Windows x64 和 Linux；Intel Mac 自 0.3.10 起不再支持。日常本机更新构建 `.app`，仅在明确发布时生成分发安装包。始终保留 `/Applications/课屿.app`，只备份替换 `/Applications/Teachshell.app`。

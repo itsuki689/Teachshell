@@ -259,7 +259,10 @@ function attach(select: HTMLSelectElement) {
     destroy() {
       close();
       observer.disconnect();
-      popup.remove();
+      // Vue captures nextSibling before beforeUnmount. The popup may be that
+      // insertion anchor when a conditional select becomes another control.
+      // Remove it only after this patch has finished, with listeners already detached.
+      queueMicrotask(() => popup.remove());
       select.removeEventListener('pointerdown', pointer);
       select.removeEventListener('click', click);
       select.removeEventListener('keydown', key);

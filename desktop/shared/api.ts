@@ -1,3 +1,4 @@
+import type { QuickPlanInput } from './schedule-quick-add';
 import type { AppearancePatch } from './appearance';
 export type { LoginStatus } from '../electron/services/website/login-session';
 import type { LoginStatus } from '../electron/services/website/login-session';
@@ -208,6 +209,8 @@ export interface DesktopAPI {
     guard: WorkspaceGuard,
   ): Promise<Snapshot>;
   undoTimetableChange(guard: WorkspaceGuard): Promise<Snapshot>;
+  saveQuickPlanCreation(enabled: boolean, guard: WorkspaceGuard): Promise<Snapshot>;
+  createQuickPlan(input: QuickPlanInput, guard: WorkspaceGuard): Promise<Snapshot>;
   savePlan(
     input: { id?: string; title: string; [key: string]: unknown },
     scope?: PlanEditScope,

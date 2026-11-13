@@ -25,6 +25,8 @@ import { useLibrary } from '../stores/library';
 import { useWorkspaceUI } from '../stores/workspace-ui';
 import { storeToRefs } from 'pinia';
 import TaskEditor from '../components/TaskEditor.vue';
+import ScheduleQuickAdd from '../components/ScheduleQuickAdd.vue';
+import { quickPlanRange } from '../../shared/schedule-quick-add';
 import PlanMonthCalendar from '../components/PlanMonthCalendar.vue';
 import ScheduleEventRows from '../components/ScheduleEventRows.vue';
 import ScheduleMeetingDetails from '../components/ScheduleMeetingDetails.vue';
@@ -521,6 +523,22 @@ function dragTarget(event: PointerEvent, state: DragState) {
     timeline.value,
   );
 }
+const quickPlan = ref<{
+  day: string;
+  range: MinuteRange;
+  courseID?: string;
+  colorHex: string;
+  guard: { root: string; revision: string };
+}>();
+async function toggleQuickPlans(event: Event) {
+  const expected = guard();
+  if (!expected) return;
+  const enabled = (event.target as HTMLInputElement).checked;
+  await store.change(
+    () => api.saveQuickPlanCreation(enabled, expected),
+    enabled ? '快捷添加已开启' : '快捷添加已关闭',
+  );
+}
 const creation = ref<{
   day: string;
   pointerID: number;
@@ -634,6 +652,29 @@ async function endPointer(event: PointerEvent) {
       createPlan('empty', pending.day);
       creatingPlan.value!.start = pending.day + 'T' + clock(pending.range.start) + ':00+08:00';
       creatingPlan.value!.end = pending.day + 'T' + clock(pending.range.end) + ':00+08:00';
+    }
+    if (
+      !pending.active &&
+      !undatedWeek.value &&
+      store.state.allowQuickPlans !== false &&
+      guardCurrent(pending.guard)
+    ) {
+      const column = grid.value?.querySelector<HTMLElement>(`[data-day="${pending.day}"]`);
+      const range =
+        column && creationPoint(event, pending.day) != null
+          ? quickPlanRange(pending.y - column.getBoundingClientRect().top, timeline.value)
+          : undefined;
+      if (range) {
+        ui.day = pending.day;
+        const course = store.state.courses.find((c) => c.id === filters.value.courseID);
+        quickPlan.value = {
+          day: pending.day,
+          range,
+          courseID: course?.id,
+          colorHex: course?.colorHex ?? store.state.accentColor,
+          guard: pending.guard,
+        };
+      }
     }
     return;
   }
@@ -1013,6 +1054,7 @@ function time(item: TimetableOccurrence) {
 </script>
 <template>
   <section class="workspace timetable-workspace schedule-workspace" :data-view="scheduleMode">
+    <ScheduleQuickAdd v-if="quickPlan" v-bind="quickPlan" @close="quickPlan = undefined" />
     <aside class="schedule-options" aria-label="计划选项与当天安排">
       <div class="schedule-options-scroll">
         <header class="workspace-header">
@@ -1092,6 +1134,15 @@ function time(item: TimetableOccurrence) {
           </div>
           <button v-if="term" @click="openSettings"><Settings2 :size="15" />学期设置</button>
         </div>
+        <label v-if="scheduleMode === 'week'" class="check-label quick-plan-toggle">
+          <input
+            type="checkbox"
+            :checked="store.state.allowQuickPlans !== false"
+            :disabled="!!store.busy"
+            @change="toggleQuickPlans"
+          />
+          允许快捷添加计划
+        </label>
         <template v-if="scheduleMode === 'week'">
           <div v-if="term" class="timetable-mode" role="group" aria-label="课表视图">
             <button

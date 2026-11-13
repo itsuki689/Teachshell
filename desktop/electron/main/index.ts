@@ -563,6 +563,31 @@ function installIPC() {
       () => action(active),
     );
   };
+  handle('saveQuickPlanCreation', z.tuple([z.boolean(), workspaceGuard]), (enabled, guard) =>
+    guarded(guard, (repo) => repo.saveQuickPlanCreation(enabled), true),
+  );
+  handle(
+    'createQuickPlan',
+    z.tuple([
+      z
+        .object({
+          day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          range: z
+            .object({
+              start: z.number().int().min(0).max(1439),
+              end: z.number().int().min(1).max(1440),
+            })
+            .strict(),
+          title: z.string().min(1).max(500),
+          location: z.string().max(10000),
+          colorHex: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+          courseID: schemas.id.optional(),
+        })
+        .strict(),
+      workspaceGuard,
+    ]),
+    (input, guard) => guarded(guard, (repo) => repo.createQuickPlan(input)),
+  );
   handle(
     'saveAppearance',
     z.tuple([

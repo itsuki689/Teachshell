@@ -7,6 +7,7 @@ const tests = [
   'schedule-drag.e2e.mjs',
   'schedule-workspace.e2e.mjs',
   'schedule-interactions.e2e.mjs',
+  'schedule-quick-add.e2e.mjs',
   'toolbar.e2e.mjs',
   'toolbar-feedback.e2e.mjs',
   'input-response.e2e.mjs',
