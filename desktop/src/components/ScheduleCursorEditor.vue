@@ -119,7 +119,7 @@ async function save() {
           移除
         </button>
       </div>
-      <label
+      <label class="cursor-refresh"
         >刷新方式<select v-choice v-model="form.refresh" aria-label="游标刷新方式">
           <option value="tenMinutes">每分钟</option>
           <option value="onLaunch">仅启动时</option>
@@ -156,6 +156,7 @@ async function save() {
 }
 .cursor-colors,
 .cursor-colors label,
+.cursor-refresh,
 .cursor-avatar-row {
   display: flex;
   align-items: center;

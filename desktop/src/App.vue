@@ -335,6 +335,7 @@ onUnmounted(() => {
     /><ImportDialog v-if="showImport" @close="showImport = false" /><TaskEditor
       v-if="showTask"
       :initial-date="taskInitialDate"
+      :initial-preset="taskInitialDate ? 'timed' : undefined"
       :initial-course-i-d="taskInitialCourseID"
       @close="showTask = false"
     /><WebsiteDialog

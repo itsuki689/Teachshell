@@ -53,6 +53,30 @@ try {
   await fs.symlink(output, path.join(snapshot, 'release'), 'dir');
   console.log('Building committed Release ' + commit);
   await run('npm', ['run', 'build']);
+  // Daily .app builds can reuse npm's already installed runtime. Require the
+  // committed lockfile's exact version and the target binary architecture.
+  let runtime = [];
+  if (!installers) {
+    const locked = JSON.parse(await fs.readFile(path.join(snapshot, 'package-lock.json'), 'utf8'));
+    const dist = path.join(desktop, 'node_modules/electron/dist');
+    try {
+      const version = (await fs.readFile(path.join(dist, 'version'), 'utf8')).trim();
+      const arch = (
+        await exec('/usr/bin/lipo', [
+          '-archs',
+          path.join(dist, 'Electron.app/Contents/MacOS/Electron'),
+        ])
+      ).stdout.trim();
+      if (version === locked.packages['node_modules/electron'].version && arch === process.arch) {
+        runtime = ['--config.electronDist=' + dist];
+        console.log(
+          'Using installed Electron ' + version + ' (' + arch + ') from the committed lockfile',
+        );
+      }
+    } catch {
+      // An absent/incompatible local runtime uses electron-builder's normal download path.
+    }
+  }
   await run(process.execPath, [
     path.join(desktop, 'node_modules/electron-builder/out/cli/cli.js'),
     '--mac',
@@ -61,6 +85,7 @@ try {
     '--publish',
     'never',
     '--config.directories.output=' + output,
+    ...runtime,
   ]);
   const metadata = JSON.parse(await fs.readFile(path.join(snapshot, 'package.json'), 'utf8'));
   const built = path.join(

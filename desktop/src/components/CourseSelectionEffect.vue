@@ -88,8 +88,8 @@ function wake() {
   draw();
   raf = requestAnimationFrame(frame);
 }
-function focus() {
-  active = document.hasFocus();
+function focus(event: FocusEvent) {
+  active = event.type === 'focus';
   wake();
 }
 watch(() => [props.selected, props.hovered, props.enabled, props.color], wake);

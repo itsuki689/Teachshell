@@ -209,6 +209,82 @@ try {
     assert.equal(await page.getByLabel('跳转日期', { exact: true }).inputValue(), before);
     await panel().getByRole('button', { name: '取消', exact: true }).click();
   });
+  await check(
+    'Start-date editing preserves duration across midnight and retains end validation',
+    async () => {
+      await page.locator('[data-toolbar-action="create"]').click();
+      await page.getByRole('menuitem', { name: '新建计划…', exact: true }).click();
+      const editor = page.getByRole('dialog', { name: '新建计划', exact: true });
+      const start = editor.getByLabel('开始时间', { exact: false });
+      const end = editor.getByLabel('结束时间', { exact: true });
+      assert.match(await start.inputValue(), /T00:00$/);
+      await editor.getByLabel('计划名称', { exact: true }).fill('跨日保留时长');
+      await start.fill('2026-12-31T23:30');
+      assert.equal(await end.inputValue(), '2027-01-01T00:30');
+      await end.fill('2027-01-01T01:00');
+      await start.fill('2026-10-01T08:15');
+      assert.equal(await end.inputValue(), '2026-10-01T09:45');
+      await end.fill('2026-10-01T08:00');
+      assert.equal(
+        await editor.getByRole('button', { name: '保存', exact: true }).isDisabled(),
+        true,
+      );
+      await end.fill('2026-10-01T09:45');
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setBounds({ width: 1020, height: 680 }),
+      );
+      await editor.locator('.modal-body').evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      const bounds = await editor.boundingBox();
+      const save = await editor.getByRole('button', { name: '保存', exact: true }).boundingBox();
+      assert.ok(save.y >= bounds.y && save.y + save.height <= bounds.y + bounds.height);
+      await page.screenshot({ path: path.join(evidence, 'native-plan-editor.png') });
+      await editor.getByRole('button', { name: '保存', exact: true }).click();
+      await editor.waitFor({ state: 'hidden' });
+      const task = (await snapshot()).state.tasks.find((t) => t.title === '跨日保留时长');
+      assert.equal(task.endsAt - task.startsAt, 90 * 60);
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 800 }),
+      );
+    },
+  );
+  await check(
+    'Day/night artwork pauses ambient motion on reduced motion and focus loss',
+    async () => {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].focus());
+      await page.waitForFunction(
+        () => !document.querySelector('.day-night-art').classList.contains('motion-off'),
+      );
+      assert.equal(
+        await page.locator('.craters').evaluate((el) => getComputedStyle(el).animationPlayState),
+        'running',
+      );
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.waitForFunction(() =>
+        document.querySelector('.day-night-art').classList.contains('motion-off'),
+      );
+      assert.equal(
+        await page.locator('.craters').evaluate((el) => getComputedStyle(el).animationPlayState),
+        'paused',
+      );
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      // Playwright forces target focus; deliver lifecycle events deterministically.
+      await page.evaluate(() => window.dispatchEvent(new FocusEvent('blur')));
+      await page.waitForFunction(() =>
+        document.querySelector('.day-night-art').classList.contains('motion-off'),
+      );
+      assert.equal(
+        await page.locator('.craters').evaluate((el) => getComputedStyle(el).animationPlayState),
+        'paused',
+      );
+      await page.evaluate(() => window.dispatchEvent(new FocusEvent('focus')));
+      await page.waitForFunction(
+        () => !document.querySelector('.day-night-art').classList.contains('motion-off'),
+      );
+    },
+  );
   await check('PNG camera excludes inspector and keeps selection/data unchanged', async () => {
     const before = (await snapshot()).revision;
     await page.getByRole('button', { name: '拍摄课表并复制 PNG', exact: true }).click();

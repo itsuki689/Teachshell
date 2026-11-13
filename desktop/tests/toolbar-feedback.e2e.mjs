@@ -372,14 +372,14 @@ try {
       const editor = page.getByRole('dialog', { name: '新建计划', exact: true });
       assert.equal(
         await editor.getByLabel('开始时间', { exact: false }).inputValue(),
-        '2031-04-17T09:00',
+        '2031-04-17T00:00',
       );
       await editor.getByLabel('计划名称', { exact: true }).fill('沿用所选日期的计划');
       await editor.getByRole('button', { name: '保存', exact: true }).click();
       await editor.waitFor({ state: 'hidden' });
       const task = (await snapshot()).state.tasks.find((t) => t.title === '沿用所选日期的计划');
       assert.ok(task);
-      assert.equal(dateMs(task.startsAt), Date.parse('2031-04-17T09:00:00+08:00'));
+      assert.equal(dateMs(task.startsAt), Date.parse('2031-04-17T00:00:00+08:00'));
     },
   );
   await check(

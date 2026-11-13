@@ -1,7 +1,6 @@
 # Teachshell
 
-2026-11 原版同步进度与平台差异见 [迁移记录](../docs/electron/upstream-2026-11.md)：时间游标、周切换/层级手势、计划颜色和 PNG 拍摄已接入真实业务。
-2026-11-13 开发版：同步原版周课表空白格快捷添加及持久开关，支持名称、地点、预设颜色与 HEX；补齐原生备份恢复日志的导入保护。上游仍为 `0873ec0`。已完成与待同步范围见[计划工作区说明](../docs/electron/schedule-workspace.md)，公开 Release 尚未更新。
+2026-11-13 开发版已同步上游 `0873ec0` 的适用更新：计划快捷添加、时间游标、连续切周和月/周/日手势、PNG 课表复制、计划配色与时间联动、课程/日夜动效、资料文件复制和分组 ZIP、下拉菜单、固定面板操作栏及静默密钥恢复。原生恢复事务保护继续生效。功能映射、Electron 差异和明确排除项见 [同步记录](../docs/electron/upstream-2026-11.md)，实际测试见 [验证报告](../docs/electron/validation.md)。公开 Release 尚未更新。
 
 2026-10-31：已移除 Moodle 课程/资料/作业导入、批量审核及后台巡检，保留教学网站浏览、登录记忆和南京大学课表导入；旧文件、计划与离线历史版本保留。更多学校的 JSON 导入格式、网页适配步骤和清理范围见[教学网站与多学校课表](../docs/electron/school-timetable-adapters.md)。本次尚未推送或更新公开 Release。
 
@@ -130,6 +129,8 @@ npm run test:packaged
 输出在 `desktop/release/`，应用名为「Teachshell」。macOS 生成 DMG/ZIP，Windows 生成 NSIS EXE，Linux 生成 AppImage/DEB。`.github/workflows/desktop.yml` 在各平台原生 runner 安装依赖、测试、构建安装包，再用打包后的应用重复主界面及网站浏览/课表窗口验收并上传产物和截图。每次必须核对本次源提交的工作流结果；历史成功不代表当前提交已通过。见[验证报告](../docs/electron/validation.md)。
 
 每次修改并通过相关编译和测试后，自动本地提交，再运行 `npm run release:mac`，无需重复确认。该命令从当前 Git 提交创建临时快照、构建 Release `.app`、验证签名和内嵌 commit/version；正常退出 `/Applications/Teachshell.app`，保留旧 bundle 于 `/Applications/.Teachshell-backups/`，替换后注册 LaunchServices、打开并核对进程路径及应用摘要。日常更新不生成 DMG/ZIP 等分发安装包，除非用户要求。未保存退出被取消时停止替换，不强制结束进程；安装失败恢复旧 bundle。`release/installed-macos.json` 保存安装回执。`npm run install:mac` 可只安装已构建且签名有效的应用。原 `/Applications/课屿.app` 和用户资料库保留。
+
+日常 `.app` 构建优先复用本机 Electron 运行时，但必须与已提交 lockfile 的精确版本和 ARM64 架构一致；不匹配则使用正常下载流程。分发安装包继续使用正常打包流程。
 
 macOS helper 和应用均为 ARM64，打包前验证架构；从 0.3.10 起不再支持 Intel Mac，Intel 和 Universal 打包目标会被拒绝。本地构建为 ad-hoc 签名；没有开发者证书和公证凭据，正式分发仍需 Apple Developer 签名/公证及 Windows 代码签名。自动流程不推送、不对外发布。设置页显示版本、源提交和当前执行路径，可核对是否运行新版。
 

@@ -993,7 +993,7 @@ button.primary:hover:not(:disabled) {
   width: 860px;
 }
 .modal > header {
-  padding: 17px 21px;
+  padding: 18px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1001,10 +1001,10 @@ button.primary:hover:not(:disabled) {
   flex-shrink: 0;
 }
 .modal > header h2 {
-  font-size: 16px;
+  font-size: 22px;
 }
 .modal-body {
-  padding: 22px;
+  padding: 24px;
   overflow: auto;
   min-height: 0;
 }
@@ -1061,6 +1061,16 @@ button.primary:hover:not(:disabled) {
 }
 .dialog-actions button {
   font-size: 12px;
+}
+.modal-body > :is(form, section, div) > .dialog-actions,
+.modal-body > .dialog-actions {
+  position: sticky;
+  bottom: -24px;
+  z-index: 2;
+  margin: 8px -24px -24px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
 }
 .confirm-detail {
   line-height: 1.9;

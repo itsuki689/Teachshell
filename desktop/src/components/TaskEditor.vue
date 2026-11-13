@@ -111,6 +111,19 @@ function effective() {
     : planSnapshot(toRaw(task), props.occurrence.originalDate);
 }
 const form = reactive(makeForm(effective()));
+let lastValidStart = form.startsAt;
+function changeStart(event: Event) {
+  const next = (event.target as HTMLInputElement).value;
+  form.startsAt = next;
+  try {
+    const offset = seconds(next) - seconds(lastValidStart);
+    const end = seconds(form.endsAt);
+    form.endsAt = local(end + offset);
+    lastValidStart = next;
+  } catch {
+    // A partially entered date is still editable; don't shift from an invalid value.
+  }
+}
 const inheritedColor = computed(
   () =>
     store.state.courses.find((c) => c.id === form.courseID)?.colorHex ?? store.state.accentColor,
@@ -153,6 +166,7 @@ useUnsavedCloseGuard(() => JSON.stringify(values()) !== JSON.stringify(initial.v
 const expectedRevision = ref(store.snapshot?.revision);
 watch(scope, () => {
   Object.assign(form, makeForm(effective()));
+  lastValidStart = form.startsAt;
   initial.value = values();
   expectedRevision.value = store.snapshot?.revision;
 });
@@ -277,10 +291,12 @@ async function save() {
         ><label class="check-label"><input type="checkbox" v-model="form.isAllDay" />全天</label>
       </div>
       <label v-if="form.hasExecutionTime"
-        >开始时间<input type="datetime-local" v-model="form.startsAt" required /><small
-          class="field-note"
-          >所有计划时间按北京时间保存和展示。</small
-        ></label
+        >开始时间<input
+          type="datetime-local"
+          :value="form.startsAt"
+          @input="changeStart"
+          required
+        /><small class="field-note">所有计划时间按北京时间保存和展示。</small></label
       ><label v-if="form.hasExecutionTime" class="check-label"
         ><input type="checkbox" v-model="form.hasEnd" />设置结束时间</label
       ><label v-if="form.hasExecutionTime && form.hasEnd"

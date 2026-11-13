@@ -1,6 +1,28 @@
 <script setup lang="ts">
-/** Geometry/colors ported from DayNightToggle.swift; drawn as resolution-independent SVG. */
+/** Layer geometry and ambient motion from DayNightArtwork.swift, with no renderer timer. */
+import { onMounted, onUnmounted, ref } from 'vue';
 defineProps<{ dark: boolean }>();
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const motion = ref(!reduced.matches && !document.hidden && document.hasFocus());
+let focused = document.hasFocus();
+function activity(event?: Event) {
+  if (event?.type === 'focus') focused = true;
+  else if (event?.type === 'blur') focused = false;
+  motion.value = !reduced.matches && !document.hidden && focused;
+}
+onMounted(() => {
+  reduced.addEventListener('change', activity);
+  document.addEventListener('visibilitychange', activity);
+  window.addEventListener('focus', activity);
+  window.addEventListener('blur', activity);
+  activity();
+});
+onUnmounted(() => {
+  reduced.removeEventListener('change', activity);
+  document.removeEventListener('visibilitychange', activity);
+  window.removeEventListener('focus', activity);
+  window.removeEventListener('blur', activity);
+});
 const back = [
   [247, 37, 90],
   [202, 59, 50],
@@ -34,7 +56,12 @@ const stars = [
 ];
 </script>
 <template>
-  <svg class="day-night-art" :class="{ night: dark }" viewBox="0 0 250 100" aria-hidden="true">
+  <svg
+    class="day-night-art"
+    :class="{ night: dark, 'motion-off': !motion }"
+    viewBox="0 0 250 100"
+    aria-hidden="true"
+  >
     <defs>
       <clipPath id="day-night-orb-clip"><circle cx="50" cy="50" r="40" /></clipPath>
       <radialGradient id="day-night-sun" cx="35%" cy="30%">
@@ -47,22 +74,34 @@ const stars = [
         <stop offset="0.75" stop-color="#C5C8CF" />
         <stop offset="1" stop-color="#9C9FA8" />
       </radialGradient>
+      <radialGradient id="day-night-crater">
+        <stop stop-color="#969DB0" />
+        <stop offset="0.72" stop-color="#969DB0" />
+        <stop offset="0.9" stop-color="#798090" />
+        <stop offset="1" stop-color="#818899" stop-opacity="0" />
+      </radialGradient>
     </defs>
     <rect width="250" height="100" rx="50" class="sky" />
     <g class="clouds cloud-back">
-      <circle
-        v-for="([x, y, size], i) in back"
-        :key="i"
-        :cx="x"
-        :cy="y"
-        :r="size / 2"
-        fill="#A5C5DC"
-      />
+      <g class="cloud-breath">
+        <circle
+          v-for="([x, y, size], i) in back"
+          :key="i"
+          :cx="x"
+          :cy="y"
+          :r="size / 2"
+          fill="#A5C5DC"
+        />
+      </g>
     </g>
     <g class="stars">
       <path
         v-for="([x, y, size], i) in stars"
         :key="i"
+        :style="{
+          animationDuration: [7, 7, 9.1, 5.6, 5.6, 5.6, 5.6, 5.6, 11.2, 11.2, 11.2][i] + 's',
+          animationDelay: -(i < 2 ? 0 : i === 2 ? 2.8 : i < 8 ? 7 : 1.4) + 's',
+        }"
         :transform="`translate(${x - size / 2} ${y - size / 2}) scale(${size / 10})`"
         d="M5 0 Q5 5 10 5 Q5 5 5 10 Q5 5 0 5 Q5 5 5 0Z"
         fill="white"
@@ -82,21 +121,29 @@ const stars = [
       <g clip-path="url(#day-night-orb-clip)">
         <g class="moon">
           <circle cx="50" cy="50" r="40" fill="url(#day-night-moon)" />
-          <circle cx="38" cy="57" r="14" fill="#969DB0" />
-          <circle cx="50" cy="30" r="8" fill="#969DB0" />
-          <circle cx="70" cy="64" r="8" fill="#969DB0" />
+          <g clip-path="url(#day-night-orb-clip)">
+            <g class="craters">
+              <g v-for="tile in [-1, 0, 1]" :key="tile" :transform="`translate(${tile * 80} 0)`">
+                <circle cx="38" cy="57" r="14" fill="url(#day-night-crater)" />
+                <circle cx="50" cy="30" r="8" fill="url(#day-night-crater)" />
+                <circle cx="70" cy="64" r="8" fill="url(#day-night-crater)" />
+              </g>
+            </g>
+          </g>
         </g>
       </g>
     </g>
     <g class="clouds cloud-front">
-      <circle
-        v-for="([x, y, size], i) in front"
-        :key="i"
-        :cx="x"
-        :cy="y"
-        :r="size / 2"
-        fill="white"
-      />
+      <g class="cloud-breath">
+        <circle
+          v-for="([x, y, size], i) in front"
+          :key="i"
+          :cx="x"
+          :cy="y"
+          :r="size / 2"
+          fill="white"
+        />
+      </g>
     </g>
   </svg>
 </template>
@@ -130,10 +177,11 @@ const stars = [
   transform: translateX(150px);
 }
 .moon {
-  transform: translateX(84px);
+  transform-origin: 50px 50px;
+  transform: translateX(84px) rotate(50deg);
 }
 .night .moon {
-  transform: translateX(0);
+  transform: translateX(0) rotate(0);
 }
 .stars {
   transform: translateY(-150px);
@@ -150,6 +198,52 @@ const stars = [
 .night .cloud-front {
   transform: translateY(100px);
   opacity: 0;
+}
+.cloud-breath {
+  transform-origin: 125px 50px;
+  animation: cloud-breathe 10s ease-in-out infinite;
+}
+.cloud-back .cloud-breath {
+  animation-duration: 8s;
+  animation-delay: -5s;
+}
+.stars path {
+  animation: star-shimmer 7s ease-in-out infinite;
+}
+.craters {
+  animation: crater-drift 25s linear infinite;
+}
+.motion-off :is(.cloud-breath, .stars path, .craters) {
+  animation-play-state: paused;
+}
+.motion-off :is(.sky, .orb, .clouds, .stars, .moon) {
+  transition: none;
+}
+@keyframes cloud-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+@keyframes star-shimmer {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+@keyframes crater-drift {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(80px);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .sky,

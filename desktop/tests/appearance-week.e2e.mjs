@@ -62,15 +62,14 @@ async function settled(mode) {
 }
 async function capture(name) {
   await page.mouse.move(10, 40);
-  await page
-    .locator('.day-night-art')
-    .evaluate((element) =>
-      Promise.all(
-        element
-          .getAnimations({ subtree: true })
-          .map((animation) => animation.finished.catch(() => {})),
-      ),
-    );
+  await page.locator('.day-night-art').evaluate((element) =>
+    Promise.all(
+      element
+        .getAnimations({ subtree: true })
+        .filter((animation) => animation.effect.getTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => {})),
+    ),
+  );
   await page.waitForSelector('.appearance-curtain', { state: 'detached' });
   assert.equal(await page.locator('vite-error-overlay').count(), 0);
   assert.ok(await page.locator('.workspace:visible').count());
