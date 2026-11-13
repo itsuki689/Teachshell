@@ -89,22 +89,8 @@ select.choice-control:focus-visible {
 .choice-option[aria-disabled='true'] {
   opacity: 0.4;
 }
-.choice-check {
-  width: 12px;
-  height: 12px;
-  flex: 0 0 12px;
-  position: relative;
-}
-.choice-option[aria-selected='true'] .choice-check::after {
-  content: '';
-  position: absolute;
-  left: 3px;
-  top: 1px;
-  width: 4px;
-  height: 8px;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(42deg);
+.choice-option[aria-selected='true'] {
+  color: var(--accent);
 }
 .choice-label {
   overflow: hidden;

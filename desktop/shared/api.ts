@@ -125,6 +125,11 @@ export interface DesktopAPI {
   openHomework(courseID: string | undefined, relativePath: string): Promise<void>;
   revealHomework(courseID: string | undefined, relativePath: string): Promise<void>;
   mountHomework(courseID: string, reset?: boolean): Promise<Snapshot | null>;
+  copyMaterialFiles(ids: string[], guard: WorkspaceGuard): Promise<number>;
+  exportMaterialZip(
+    ids: string[],
+    guard: WorkspaceGuard,
+  ): Promise<{ exported: number; destination: string } | null>;
   exportMaterials(ids: string[]): Promise<{ exported: number; destination: string } | null>;
   snapshot(): Promise<Snapshot>;
   createCourse(input: {

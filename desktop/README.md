@@ -176,3 +176,5 @@ Windows 安装包可在 Mac 交叉构建并解包校验，但实际 Windows 运�
 Windows 文件监听使用 500ms 目录/文本轮询与 1000ms 二进制文件轮询，避免系统子目录监听句柄阻止应用内改名或资源管理器移动。大型资料库的 CPU/磁盘开销可能高于原生事件监听；Windows/Linux 保留 Chokidar 的 350ms 写入稳定检查，所有平台由主进程 500ms 合并后扫描。macOS 不依赖逐目录扫描注册，不把事件路径当作改名事实。
 
 Windows 本机执行 `verify:release` 需要完整 7-Zip（默认 `C:\Program Files\7-Zip\7z.exe`，可用 `TEACHSHELL_7ZIP_PATH` 指定）。校验会先检查 NSIS 格式支持，再解包对比；electron-builder 自带的 Windows 精简版 7za 不包含该读取器。GitHub Windows runner 已提供完整版本。
+
+资料支持右键/快捷键复制真实文件以及按课程、文件夹分组导出 ZIP。ZIP 导出不覆盖已有文件；导出期间源文件发生变化时中止，保留原始资料。

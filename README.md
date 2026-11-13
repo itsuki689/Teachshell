@@ -158,3 +158,5 @@ Finder 中移动、重命名 `files/` 内已入库的资料、课程目录或文
 - [教学网站初始设计](docs/web-in-plan.md)：早期方案与需求背景，当前行为以实现和使用指南为准。
 - [历史验收记录](docs/validation-history.md)：从旧 README 归档的测试与界面验证记录。
 - [本科课表解析器说明](Resources/Timetable/README.md)：解析器来源、修改说明及授权。
+
+最新开发版已同步原版的计划时间游标、连续周切换、上下切换月周日、PNG 课表复制、计划颜色、课程像素呼吸、真实文件剪贴板与分组 ZIP。完整实现边界和平台验证状态见 [2026-11 同步记录](docs/electron/upstream-2026-11.md)。

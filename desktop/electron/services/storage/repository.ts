@@ -113,6 +113,7 @@ export class Repository {
   withWorkspace<T>(action: (state: LibraryState) => Promise<T>): Promise<T> {
     return this.serial(async () => {
       await this.synchronize();
+      this.mutationGuard.getStore()?.(this.state);
       return action(this.state);
     });
   }

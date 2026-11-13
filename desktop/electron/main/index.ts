@@ -45,6 +45,8 @@ import {
 import { digest } from '../services/storage/atomic.ts';
 import { safePath } from '../services/filesystem/paths.ts';
 import type { Settings, WebsiteResult } from '../../shared/api.ts';
+import { exportMaterialZip } from '../services/resource/zip-export.ts';
+import { copyWindowsFiles, fileClipboardFormats } from '../services/resource/clipboard-files.ts';
 import { exportMaterials } from '../services/resource/export.ts';
 import { HomeworkService } from '../services/resource/homework.ts';
 import { canOpenDocument } from '../services/resource/openable.ts';
@@ -566,6 +568,49 @@ function installIPC() {
       () => action(active),
     );
   };
+  let exportingZip = false;
+  handle('copyMaterialFiles', z.tuple([schemas.ids, workspaceGuard]), async (ids, guard) => {
+    const active = repository;
+    const files = await guarded(guard, (repo) =>
+      repo.withWorkspace(async () =>
+        Promise.all(ids.map((id: string) => repo.resolveMaterial(id))),
+      ),
+    );
+    if (active !== repository) throw new Error('资料库已切换，请重试');
+    if (process.platform === 'win32') await copyWindowsFiles(files);
+    else
+      await clipboard.write(
+        fileClipboardFormats(files, process.platform).map(
+          (formats) =>
+            new ClipboardItem(
+              Object.fromEntries(
+                Object.entries(formats).map(([format, value]) => [format, new Blob([value])]),
+              ),
+            ),
+        ),
+      );
+    return files.length;
+  });
+  handle('exportMaterialZip', z.tuple([schemas.ids, workspaceGuard]), async (ids, guard) => {
+    if (exportingZip) throw new Error('ZIP 导出正在进行，请稍候');
+    const active = repository;
+    if (active.root !== guard.root || active.snapshot().revision !== guard.revision)
+      throw new Error('资料库已变化，请重新选择资料');
+    exportingZip = true;
+    try {
+      const target = await dialog.showSaveDialog(mainWindow, {
+        title: '导出为 ZIP',
+        defaultPath: '课程资料.zip',
+        filters: [{ name: 'ZIP 压缩文件', extensions: ['zip'] }],
+        message: '保留课程及文件夹分组；请选择新的文件名，已有 ZIP 不会被覆盖。',
+      });
+      if (target.canceled || !target.filePath) return null;
+      if (active !== repository) throw new Error('资料库已切换，请重试');
+      return await guarded(guard, (repo) => exportMaterialZip(repo, ids, target.filePath!));
+    } finally {
+      exportingZip = false;
+    }
+  });
   handle(
     'copyWeekImage',
     z.tuple([

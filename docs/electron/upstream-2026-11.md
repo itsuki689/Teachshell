@@ -18,4 +18,14 @@
 
 Moodle 课程、附件、作业导入、版本巡检与批量更新继续按用户要求排除。此次不恢复这些入口/IPC。教学网站隔离浏览、登录记忆与南京大学课表导入仍保留。原版的 Swift 编译器/SDK/CI 调整不直接套用到 Node/Electron；保留各平台 Electron 构建流程。
 
-资料复制、ZIP 分组导出与资料控件细节在后续小节记录；不将保存未知 JSON 字段视为已完成对应 UI。
+## 资料与下拉控件
+
+- `MaterialClipboard` → 资料列表、封面右键菜单与 Cmd/Ctrl+C 均复制真实文件引用；文本输入框保留正常文字复制。macOS 使用文件 URL 和文件名 property list（已用 NSPasteboard 读取验证）；Windows 使用固定 STA PowerShell 程序调用标准 CF_HDROP，路径只经 UTF-8 stdin JSON 传递；Linux 使用文件管理器的 URI list/copied-files 格式。
+- `MaterialExportController` / `exportMaterials` → 异步保存面板、流式 yazl ZIP/ZIP64 导出。单课程省略外层课程名，多课程按“课程名 [ID]”分组，保留嵌套文件夹；原版自定义顺序、UTF-8 标记、Unicode/大小写重名分配均有测试。哈希、复制和压缩不持有资料库队列，前后检查文件身份和内容。与原版直接替换不同，Electron 独占发布目标 ZIP：已有文件保持原样，要求选择新名字。
+- `MaterialFolderCoverCard` / 资料选择控件 → 文件夹和资料同高封面、课程配色、两行标题、数量/缺失提示、空心选择框；文件夹选择其各级实际资料，空文件夹没有可复制/导出的资料，选择框禁用，编辑入口仍可用。
+- `DropdownMenuMetrics` / `ChoiceMenu` → 按真实文本宽度适配弹层，边界限制在窗口内；选中项用强调色，去除旧勾选列。方向键只移动高亮，Enter 提交、Escape 取消、Tab 正常离开；不增加按键/点击等待。
+- `withWorkspace` 在同步后同样执行调用方的资料库 guard，避免旧页面触发复制/导出等只读外部副作用。右键菜单覆盖列表/封面/键盘菜单键，并处理窗口缩小、外点和焦点恢复。
+
+## 验证边界
+
+本机是 Apple Silicon macOS；macOS 文件剪贴板、图片剪贴板和安装版可实机验证。Windows/Linux 的原生剪贴板与精密触控板硬件未在本机实测；相同回归入口已纳入 CI，需运行对应系统验证。未触发远程 CI、push 或公开 Release。课堂网站线上登录与解析仍依赖用户学校权限和页面状态，此次没有访问真实教学账号或恢复 Moodle 导入。

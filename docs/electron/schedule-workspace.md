@@ -88,3 +88,5 @@ python3 scripts/verify-swift-schedule-interactions.py /tmp/schedule-interactions
 ## 2026-11-13：计划与外观续同步
 
 上述“仍待同步”为前一批完成时的记录。现已补齐游标设置、整分钟/启动时刻、头像、周/日显示、连续切周及上下层级手势、周课表 PNG、计划颜色、默认定时新建、卡片文本和课程选中呼吸。字段及 Electron 手势差异详见[完整迁移记录](upstream-2026-11.md)。新增 `schedule-native-sync.e2e.mjs` 纳入完整及安装版回归。
+
+资料剪贴板、ZIP 分组导出和菜单/封面细节也已完成，前面的待办清单保留为历史记录；当前平台差异和验收范围以 [2026-11 同步记录](upstream-2026-11.md) 为准。

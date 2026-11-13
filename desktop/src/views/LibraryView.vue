@@ -3,6 +3,7 @@ const api = window.teachshelf;
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   ChevronRight,
+  Copy,
   Download,
   File,
   Folder,
@@ -29,6 +30,8 @@ import { materialSearchMatches, selectionRange } from '../../shared/workspace-ui
 import FolderEditor from '../components/FolderEditor.vue';
 import MaterialInspector from '../components/MaterialInspector.vue';
 import PreviewDialog from '../components/PreviewDialog.vue';
+import MaterialActions from '../components/MaterialActions.vue';
+import type { MaterialAction } from '../components/MaterialActions.vue';
 import Modal from '../components/Modal.vue';
 const emit = defineEmits<{ import: []; editCourse: [course?: Course]; website: [] }>(),
   store = useLibrary();
@@ -407,6 +410,101 @@ async function remove() {
     '资料记录已移除，实际文件已保留',
   );
 }
+const contextMenu = ref<{ x: number; y: number }>();
+const copyingFiles = ref(false);
+function workspaceGuard() {
+  return { root: store.snapshot!.root, revision: store.snapshot!.revision };
+}
+async function copyFiles() {
+  if (copyingFiles.value || !store.selected.length) return;
+  copyingFiles.value = true;
+  try {
+    await store.read(
+      () => api.copyMaterialFiles([...store.selected], workspaceGuard()),
+      '文件已复制，可粘贴到系统文件管理器',
+    );
+  } finally {
+    copyingFiles.value = false;
+  }
+}
+async function exportZip() {
+  const ids = [...store.selected];
+  if (!ids.length) return;
+  const result = await store.run(
+    () => api.exportMaterialZip(ids, workspaceGuard()),
+    '导出操作已结束',
+  );
+  if (result) store.status = `已导出 ${result.exported} 份资料到 ${result.destination}`;
+  else if (result === null) store.status = '已取消导出';
+}
+async function showContext(event: MouseEvent, material: Material) {
+  if (store.busy) return;
+  if (!store.selected.includes(material.id))
+    await changeSelection(() => {
+      store.selected = [material.id];
+      cursorID.value = anchorID.value = material.id;
+    });
+  if (store.selected.includes(material.id))
+    contextMenu.value = { x: event.clientX, y: event.clientY };
+}
+async function materialAction(action: MaterialAction) {
+  contextMenu.value = undefined;
+  const id = store.selected[0];
+  if (!id) return;
+  if (action === 'copy') await copyFiles();
+  else if (action === 'zip') await exportZip();
+  else if (action === 'move') beginMove();
+  else if (action === 'remove') await remove();
+  else if (action === 'preview') await showPreview(id);
+  else if (action === 'open') await store.run(() => api.openMaterial(id), '已打开资料');
+  else if (action === 'reveal')
+    await store.read(() => api.revealMaterial(id), '已在文件管理器显示');
+}
+watch(
+  () => [store.workspaceID, store.folderID, store.selected.join(',')],
+  () => {
+    contextMenu.value = undefined;
+  },
+);
+const selectedIDs = computed(() => new Set(store.selected));
+const folderContents = computed(() => {
+  const folders = new Map(store.state.materialFolders.map((f) => [f.id, f])),
+    contents = new Map<string, string[]>();
+  for (const material of store.state.materials) {
+    let id = material.folderID;
+    const seen = new Set<string>();
+    while (id && !seen.has(id)) {
+      seen.add(id);
+      const values = contents.get(id) ?? [];
+      values.push(material.id);
+      contents.set(id, values);
+      id = folders.get(id)?.parentID;
+    }
+  }
+  return contents;
+});
+function folderMaterials(folderID: string) {
+  return folderContents.value.get(folderID) ?? [];
+}
+function folderSelected(folderID: string) {
+  const ids = folderMaterials(folderID);
+  return !!ids.length && ids.every((id) => selectedIDs.value.has(id));
+}
+function folderPartial(folderID: string) {
+  const ids = folderMaterials(folderID);
+  return !folderSelected(folderID) && ids.some((id) => selectedIDs.value.has(id));
+}
+async function toggleFolder(folderID: string, event: Event) {
+  const input = event.target as HTMLInputElement,
+    selected = input.checked,
+    ids = folderMaterials(folderID);
+  await changeSelection(() => {
+    store.selected = selected
+      ? [...new Set([...store.selected, ...ids])]
+      : store.selected.filter((id) => !ids.includes(id));
+  });
+  input.checked = folderSelected(folderID);
+}
 async function exportCopies() {
   const ids = [...store.selected];
   if (!ids.length) return;
@@ -506,6 +604,25 @@ function key(e: KeyboardEvent) {
     document.querySelector('[role="dialog"]')
   )
     return;
+  if (
+    (e.metaKey || e.ctrlKey) &&
+    !e.altKey &&
+    e.key.toLowerCase() === 'c' &&
+    store.selected.length
+  ) {
+    e.preventDefault();
+    void copyFiles();
+    return;
+  }
+  if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+    const material = store.state.materials.find((m) => m.id === row?.dataset.browserId);
+    if (material && row) {
+      e.preventDefault();
+      const rect = row.getBoundingClientRect();
+      void showContext({ clientX: rect.x + 20, clientY: rect.y + 20 } as MouseEvent, material);
+    }
+    return;
+  }
   if (
     ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key) &&
     !e.metaKey &&
@@ -670,9 +787,20 @@ onUnmounted(() => {
         <FolderPlus :size="15" />新建文件夹
       </button>
     </div>
+    <MaterialActions
+      v-if="contextMenu"
+      v-bind="contextMenu"
+      :count="store.selected.length"
+      @close="contextMenu = undefined"
+      @action="materialAction"
+    />
     <div v-if="store.selected.length" class="selection-bar">
       <span>已选择 {{ store.selected.length }} 份</span
       ><button @click="beginMove"><MoveRight :size="14" />移动到…</button
+      ><button :disabled="copyingFiles || !!store.busy" @click="copyFiles">
+        <Copy :size="14" />复制文件</button
+      ><button :disabled="!!store.busy" @click="exportZip">
+        <Download :size="14" />导出为 ZIP…</button
       ><button :disabled="!!store.busy" @click="exportCopies">
         <Download :size="14" />导出副本…</button
       ><button @click="remove"><Trash2 :size="14" />移除记录</button><span class="spacer" /><button
@@ -738,7 +866,16 @@ onUnmounted(() => {
                 @dragover.prevent
                 @drop="drop($event, f.id)"
               >
-                <td />
+                <td class="check-cell">
+                  <input
+                    type="checkbox"
+                    :aria-label="'选择文件夹内资料 ' + f.name"
+                    :checked="folderSelected(f.id)"
+                    :indeterminate="folderPartial(f.id)"
+                    :disabled="!folderMaterials(f.id).length"
+                    @change="toggleFolder(f.id, $event)"
+                  />
+                </td>
                 <td>
                   <button class="folder-open" @click="openFolder(f)">
                     <Folder
@@ -773,6 +910,7 @@ onUnmounted(() => {
                 @click="select($event, m)"
                 @dblclick="store.run(() => api.openMaterial(m.id), '已打开资料')"
                 @keydown.enter.self.prevent="store.run(() => api.openMaterial(m.id), '已打开资料')"
+                @contextmenu.prevent="showContext($event, m)"
                 @dragstart="drag($event, m)"
               >
                 <td class="check-cell" @click.stop>
@@ -820,18 +958,40 @@ onUnmounted(() => {
             </tbody>
           </table>
           <div v-else class="material-grid">
-            <button
+            <article
               v-for="f in folders"
               :key="f.id"
               class="material-cover folder-cover"
               :data-browser-id="f.id"
+              tabindex="0"
+              role="group"
+              :aria-label="'文件夹 ' + f.name"
+              :class="{ selected: folderSelected(f.id) }"
+              :style="{ '--folder-color': f.colorHex || store.course?.colorHex || 'var(--accent)' }"
               @click="openFolder(f)"
+              @keydown.enter.self.prevent="openFolder(f)"
               @dragover.prevent
               @drop="drop($event, f.id)"
             >
-              <Folder :size="56" /><strong>{{ f.name }}</strong
-              ><span>文件夹</span></button
-            ><button
+              <input
+                class="cover-select"
+                type="checkbox"
+                :aria-label="'选择文件夹内资料 ' + f.name"
+                :checked="folderSelected(f.id)"
+                :indeterminate="folderPartial(f.id)"
+                :disabled="!folderMaterials(f.id).length"
+                @click.stop
+                @change="toggleFolder(f.id, $event)"
+              />
+              <div class="folder-cover-art">
+                <Folder :size="76" fill="currentColor" :stroke-width="1" />
+              </div>
+              <strong>{{ f.name }}</strong
+              ><span
+                >{{ folderMaterials(f.id).length }} 项{{ f.isMissing ? ' · 位置丢失' : '' }}</span
+              >
+            </article>
+            <button
               v-for="m in visible"
               :key="m.id"
               class="material-cover"
@@ -842,8 +1002,15 @@ onUnmounted(() => {
               @pointerdown="prepareDrag($event, m)"
               @click="select($event, m)"
               @dblclick="showPreview(m.id)"
+              @contextmenu.prevent="showContext($event, m)"
               @dragstart="drag($event, m)"
             >
+              <span
+                class="cover-selection-mark"
+                :class="{ checked: store.selected.includes(m.id) }"
+                aria-hidden="true"
+                >{{ store.selected.includes(m.id) ? '✓' : '' }}</span
+              >
               <div class="cover-sheet">
                 <File :size="46" /><span>{{ extension(m.originalName) }}</span>
               </div>
@@ -902,3 +1069,84 @@ onUnmounted(() => {
     >
   </section>
 </template>
+
+<style scoped>
+.selection-bar {
+  flex-wrap: wrap;
+}
+.material-cover {
+  min-height: 266px;
+  padding: 10px;
+  border-radius: 10px;
+}
+.material-cover strong {
+  min-height: 34px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 17px;
+}
+.material-cover .cover-sheet,
+.folder-cover-art {
+  width: 100%;
+  height: 205px;
+}
+.folder-cover-art {
+  width: 100%;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--folder-color);
+  background: color-mix(in srgb, var(--folder-color) 10%, var(--bg));
+}
+.folder-cover:hover .folder-cover-art svg {
+  transform: translateY(-3px);
+}
+.cover-select,
+.cover-selection-mark {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+}
+.cover-selection-mark {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 11px;
+  color: var(--accent);
+}
+.cover-selection-mark.checked {
+  border-color: var(--accent);
+  background: var(--selection);
+}
+.check-cell input[type='checkbox'],
+.cover-select {
+  appearance: none;
+  padding: 0;
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  background: var(--bg);
+  display: inline-grid;
+  place-items: center;
+}
+.check-cell input[type='checkbox']:checked::after,
+.cover-select:checked::after {
+  content: '✓';
+  color: var(--accent);
+  font-size: 12px;
+}
+.check-cell input[type='checkbox']:indeterminate::after,
+.cover-select:indeterminate::after {
+  content: '−';
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .folder-cover:hover .folder-cover-art svg {
+    transform: none;
+  }
+}
+</style>

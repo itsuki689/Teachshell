@@ -120,7 +120,7 @@ try {
     },
   );
   await check(
-    'Sorting popup has native row geometry, checkmark, outside dismissal and Tab focus',
+    'Sorting popup sizes to content, highlights selection without a checkmark, dismisses outside and preserves Tab focus',
     async () => {
       const control = page.getByLabel('排序', { exact: true });
       await control.click();
@@ -130,7 +130,8 @@ try {
         radius: getComputedStyle(n).borderRadius,
         row: n.querySelector('[role=option]').getBoundingClientRect().height,
       }));
-      assert.ok(metrics.width >= 200 && metrics.width <= 360);
+      assert.ok(metrics.width >= 80 && metrics.width < 200);
+      assert.equal(await popup().locator('.choice-check').count(), 0);
       assert.equal(metrics.row, 30);
       assert.equal(metrics.radius, '8px');
       assert.equal(metrics.opacity, 'rgb(245, 245, 245)');
@@ -146,7 +147,7 @@ try {
     },
   );
   await check(
-    'Plan modal choices scroll, truncate long names, stay in viewport and preserve modal on Escape',
+    'Plan modal choices scroll, fit long names, stay in viewport and preserve modal on Escape',
     async () => {
       await nav('计划');
       await b('新建计划').click();
@@ -162,9 +163,14 @@ try {
         overflow: getComputedStyle(n).textOverflow,
       }));
       assert.equal(metrics.overflow, 'ellipsis');
-      assert.ok(metrics.scroll > metrics.client);
+      assert.equal(metrics.scroll, metrics.client);
       const box = await popup().boundingBox();
-      assert.ok(box.x >= 6 && box.y >= 6 && box.width <= 360 && box.height <= 330);
+      assert.ok(
+        box.x >= 6 &&
+          box.y >= 6 &&
+          box.x + box.width <= (await page.evaluate(() => innerWidth)) - 5 &&
+          box.height <= 330,
+      );
       await capture('plan-course-popup');
       await page.keyboard.press('Escape');
       assert.equal(await popup().count(), 0);

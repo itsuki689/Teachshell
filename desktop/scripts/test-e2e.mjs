@@ -9,6 +9,7 @@ const tests = [
   'schedule-interactions.e2e.mjs',
   'schedule-quick-add.e2e.mjs',
   'schedule-native-sync.e2e.mjs',
+  'material-native-sync.e2e.mjs',
   'toolbar.e2e.mjs',
   'toolbar-feedback.e2e.mjs',
   'input-response.e2e.mjs',

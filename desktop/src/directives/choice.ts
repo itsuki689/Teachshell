@@ -68,7 +68,16 @@ function attach(select: HTMLSelectElement) {
   function place() {
     if (!open) return;
     const rect = select.getBoundingClientRect();
-    const width = Math.min(Math.max(rect.width, 200), 360, innerWidth - 12);
+    const measure = document.createElement('canvas').getContext('2d')!;
+    measure.font = getComputedStyle(popup).font;
+    const contentWidth = Math.ceil(
+      options().reduce(
+        (width, option) =>
+          option.hidden ? width : Math.max(width, measure.measureText(option.label).width),
+        0,
+      ) + 38,
+    );
+    const width = Math.min(Math.max(rect.width, contentWidth), innerWidth - 12);
     const desired = Math.min(options().filter((o) => !o.hidden).length * 32 + 10, 330);
     const below = innerHeight - rect.bottom - 11,
       above = rect.top - 11;
@@ -92,13 +101,10 @@ function attach(select: HTMLSelectElement) {
       row.setAttribute('aria-disabled', String(!enabled(option)));
       row.hidden = option.hidden;
       row.title = option.label;
-      const check = document.createElement('span');
-      check.className = 'choice-check';
-      check.setAttribute('aria-hidden', 'true');
       const text = document.createElement('span');
       text.className = 'choice-label';
       text.textContent = option.label;
-      row.append(check, text);
+      row.append(text);
       row.addEventListener('pointermove', () => {
         if (enabled(option)) highlight(index, false);
       });
