@@ -675,3 +675,86 @@ function requireFixture(): string {
     appearance: 'system',
   });
 }
+
+for (const phase of [
+  'prepared',
+  'movingOld',
+  'installing',
+  'committing',
+  'committed',
+  'rollingBack',
+  'rolledBack',
+]) {
+  test(`native restore journal (${phase}) blocks import without changing source or creating destination`, async (t) => {
+    const dir = await scratch(t);
+    const { root } = await sourceFixture(dir);
+    const index = await fs.readFile(path.join(root, 'library.json'));
+    const journal = path.join(root, '.backup-restore.json');
+    const bytes = JSON.stringify({ version: 1, phase });
+    await fs.writeFile(journal, bytes);
+    const destination = path.join(dir, 'blocked');
+    await assert.rejects(copyLibrary(root, destination), /未完成的原生事务.*backup-restore/);
+    await assert.rejects(fs.stat(destination), { code: 'ENOENT' });
+    assert.deepEqual(await fs.readFile(path.join(root, 'library.json')), index);
+    assert.equal(await fs.readFile(journal, 'utf8'), bytes);
+    // Recovery is owned by Swift; once it removes the journal, the intact fixture imports normally.
+    await fs.unlink(journal);
+    await copyLibrary(root, destination);
+    assert.deepEqual(await fs.readFile(path.join(destination, 'library.json')), index);
+  });
+}
+
+test('native restore blocks opening before desktop recovery, migration or beforeLoad', async (t) => {
+  const dir = await scratch(t),
+    root = path.join(dir, 'library');
+  const repo = await Repository.open(root, { create: true });
+  await repo.close();
+  const original = await fs.readFile(path.join(root, 'library.json'));
+  await fs.writeFile(path.join(root, '.backup-restore.json'), '{incomplete');
+  await assert.rejects(
+    Repository.open(root, { beforeLoad: async () => assert.fail('must not load') }),
+    /backup-restore/,
+  );
+  assert.deepEqual(await fs.readFile(path.join(root, 'library.json')), original);
+  await fs.unlink(path.join(root, 'library.json'));
+  await assert.rejects(Repository.open(root, { create: true }), /backup-restore/);
+  await assert.rejects(fs.stat(path.join(root, 'library.json')), { code: 'ENOENT' });
+});
+
+test('restore beginning during copy aborts publication and cleans staging', async (t) => {
+  const dir = await scratch(t),
+    { root } = await sourceFixture(dir);
+  const originalCopy = fs.copyFile;
+  const mock = t.mock.method(fs, 'copyFile', async (...args: Parameters<typeof fs.copyFile>) => {
+    await originalCopy(...args);
+    await fs.writeFile(path.join(root, '.backup-restore.json'), '{started}');
+  });
+  const destination = path.join(dir, 'blocked');
+  try {
+    await assert.rejects(copyLibrary(root, destination), /backup-restore/);
+  } finally {
+    mock.mock.restore();
+  }
+  assert.deepEqual(await fs.readdir(destination), []);
+  assert.ok(!(await fs.readdir(dir)).some((name) => name.startsWith('.teachshelf-import-')));
+  assert.equal(await fs.readFile(path.join(root, '.backup-restore.json'), 'utf8'), '{started}');
+});
+
+test('new native preferences survive copy, course edit and reopen', async (t) => {
+  const dir = await scratch(t),
+    { root, raw } = await sourceFixture(dir);
+  const settings = {
+    scheduleCursor: { style: 'line', colorHex: '#D95763', refresh: 'tenMinutes' },
+    showCourseSelectionEffect: false,
+    animateWeekNavigation: false,
+    allowQuickPlans: false,
+  };
+  await fs.writeFile(path.join(root, 'library.json'), JSON.stringify({ ...raw, ...settings }));
+  const dest = path.join(dir, 'desktop');
+  await copyLibrary(root, dest);
+  const repo = await start(t, dest);
+  await repo.updateCourse(raw.courses[0].id, { teacher: 'updated' });
+  await repo.close();
+  const reopened = await start(t, dest);
+  for (const [key, value] of Object.entries(settings)) assert.deepEqual(reopened.state[key], value);
+});

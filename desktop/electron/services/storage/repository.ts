@@ -44,6 +44,7 @@ import {
   digestFile,
 } from './atomic.ts';
 import type { FileOp } from './atomic.ts';
+import { assertNativeLibrarySettled } from './native-transactions.ts';
 import { prepareLegacyHomework } from './legacy-homework.ts';
 import * as teachingMaterials from '../resource/versions.ts';
 import {
@@ -214,6 +215,7 @@ export class Repository {
   ): Promise<Repository> {
     await fs.mkdir(input, { recursive: true });
     const root = await fs.realpath(input);
+    await assertNativeLibrarySettled(root);
     const repo = new Repository(root);
     const index = await safePath(root, 'library.json', true);
     const existing = await exists(index);
@@ -232,6 +234,7 @@ export class Repository {
       },
     });
     try {
+      await assertNativeLibrarySettled(root);
       if (!(await exists(index))) {
         if (await exists(await safePath(root, 'library.json.bak', true)))
           throw new Error('主索引丢失但存在备份，拒绝创建空资料库');
@@ -240,13 +243,6 @@ export class Repository {
       }
       await recoverTransaction(root);
       repo.stateValue = decodeLibrary(JSON.parse(await fs.readFile(index, 'utf8')));
-      for (const name of [
-        '.physical-storage.jsonl',
-        '.physical-storage.json',
-        '.material-relocation.json',
-      ])
-        if (await exists(await safePath(root, name, true)))
-          throw new Error('资料库有未完成的原生事务，请先使用原版恢复再复制导入');
       await beforeLoad?.(root, existing);
       await fs.mkdir(await safePath(root, 'files', true), { recursive: true });
       const obs = await safePath(root, '.desktop-observations.json', true);
@@ -1151,15 +1147,12 @@ export async function copyLibrary(
     throw new Error('目标必须在原资料库之外');
   if (await exists(to)) {
     if ((await fs.readdir(to)).length) throw new Error('目标目录必须为空');
-  } else await fs.mkdir(to, { recursive: true });
+  }
+  await assertNativeLibrarySettled(from);
+  await fs.mkdir(to, { recursive: true });
   const before = await fs.readFile(await safePath(from, 'library.json', true), 'utf8');
   const state = decodeLibrary(JSON.parse(before));
-  for (const name of [
-    '.physical-storage.jsonl',
-    '.physical-storage.json',
-    '.material-relocation.json',
-    '.desktop-transaction.json',
-  ])
+  for (const name of ['.desktop-transaction.json'])
     if (await exists(await safePath(from, name, true)))
       throw new Error('原库有未完成事务，请先用原版打开恢复');
   const stage = path.join(path.dirname(to), '.teachshelf-import-' + randomUUID());
@@ -1200,6 +1193,7 @@ export async function copyLibrary(
         continue;
       await copy(path.join(from, name), path.join(stage, name));
     }
+    await assertNativeLibrarySettled(from);
     if ((await fs.readFile(path.join(from, 'library.json'), 'utf8')) !== before)
       throw new Error('复制期间原索引已变化，请关闭原版再试');
     for (const m of state.materials)
@@ -1210,6 +1204,7 @@ export async function copyLibrary(
       marker,
       JSON.stringify({ version: 1, importedAt: new Date().toISOString(), source: from }),
     );
+    await assertNativeLibrarySettled(from);
     await fs.rmdir(to);
     await fs.rename(stage, to);
   } catch (e) {
