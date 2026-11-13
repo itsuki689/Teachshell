@@ -131,6 +131,10 @@ async function saveAI() {
     baseline.value = JSON.stringify({ ...JSON.parse(baseline.value), ...committed });
   }
 }
+async function unlockKey() {
+  const result = await store.run(() => api.unlockAIKey(), '已有密钥已恢复');
+  if (result) store.settings = result;
+}
 async function clearKey() {
   if (!loaded.value || saving.value) return;
   if (
@@ -288,14 +292,25 @@ async function copyMCP(mode: 'http' | 'stdio' = 'http') {
             <p class="field-note">
               <KeyRound :size="13" />密钥通过操作系统安全存储保护，不写入资料库 JSON。
             </p>
+            <p v-if="store.settings?.ai.keyWarning" class="field-note" role="status">
+              {{ store.settings.ai.keyWarning }}
+            </p>
             <div class="setting-actions">
+              <button
+                v-if="store.settings?.ai.needsUnlock"
+                type="button"
+                :disabled="!!store.busy"
+                @click="unlockKey"
+              >
+                解锁已有密钥
+              </button>
               <button
                 class="primary"
                 :disabled="!loaded || !!store.busy || !form.baseURL || !form.model"
               >
                 <Save :size="15" />保存模型设置</button
               ><button
-                v-if="store.settings?.ai.hasKey"
+                v-if="store.settings?.ai.hasStoredKey || store.settings?.ai.hasKey"
                 type="button"
                 :disabled="!!store.busy"
                 @click="clearKey"

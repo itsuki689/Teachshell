@@ -1,16 +1,29 @@
-import { safeStorage } from 'electron';
+import type { SafeStorage } from 'electron';
+import type { LoginSecretStore } from '../website/login-storage.ts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { completionURL } from '../ai/stream.ts';
 import { applyAIEndpoint } from './settings-policy.ts';
 import { atomicWrite } from './atomic.ts';
 import { safePath, exists } from '../filesystem/paths.ts';
 import type { Settings } from '../../../shared/api.ts';
+export interface SettingsKeyOptions {
+  crypto: Pick<
+    SafeStorage,
+    | 'decryptStringAsync'
+    | 'encryptStringAsync'
+    | 'isAsyncEncryptionAvailable'
+    | 'getSelectedStorageBackend'
+  >;
+  platform: string;
+  secret?: (profile: string) => LoginSecretStore;
+}
 interface Stored {
   baseURL: string;
   model: string;
   encryptedKey?: string;
+  aiKeyProfile?: string;
   keyEndpoint?: string;
   mcpEnabled: boolean;
   mcpPort: number;
@@ -35,36 +48,74 @@ export class SettingsService {
   };
   private key = '';
   private queue: Promise<unknown> = Promise.resolve();
-  constructor(root: string) {
+  private options: SettingsKeyOptions;
+  constructor(root: string, options: SettingsKeyOptions) {
     this.root = root;
+    this.options = options;
   }
+
   async load() {
     await fs.mkdir(this.root, { recursive: true });
     const p = await safePath(this.root, 'desktop-settings.json', true);
     if (await exists(p)) {
       this.value = { ...this.value, ...JSON.parse(await fs.readFile(p, 'utf8')) };
-      if (this.value.encryptedKey) {
-        try {
-          if (
-            this.value.keyEndpoint &&
-            this.value.keyEndpoint !== completionURL(this.value.baseURL)
-          )
-            throw new Error('密钥绑定地址不同');
-          const result = await safeStorage.decryptStringAsync(
-            Buffer.from(this.value.encryptedKey, 'base64'),
-          );
-          this.key = result.result;
-        } catch {
-          this.warning =
-            '系统密钥存储无法解密 API Key 或密钥绑定地址已变化；配置已保留，请检查模型地址和系统密钥环。离线资料管理仍可使用。';
-        }
-      }
+      if (this.value.encryptedKey || this.value.aiKeyProfile) await this.restoreKey(false);
     }
+
     return this;
+  }
+  private async restoreKey(allowInteraction: boolean) {
+    this.key = '';
+    try {
+      if (this.value.keyEndpoint && this.value.keyEndpoint !== completionURL(this.value.baseURL))
+        throw new Error('密钥绑定地址不同');
+      if (this.value.aiKeyProfile) {
+        if (!this.options.secret || !this.value.keyEndpoint)
+          throw new Error('密钥属于其他系统或地址');
+        this.key =
+          (await this.options.secret(this.value.aiKeyProfile).read(allowInteraction)) ?? '';
+        if (!this.key) throw new Error('钥匙串中未找到密钥');
+      } else if (this.value.encryptedKey) {
+        if (!allowInteraction && ['darwin', 'linux'].includes(this.options.platform)) {
+          this.warning =
+            '已保留旧版加密密钥；请在 AI 设置中点击“解锁已有密钥”。启动时不会请求系统授权。' +
+            (this.options.platform === 'darwin'
+              ? '解锁后会转存系统钥匙串，供后续启动静默恢复。'
+              : '');
+          return;
+        }
+        this.key = (
+          await this.options.crypto.decryptStringAsync(
+            Buffer.from(this.value.encryptedKey, 'base64'),
+          )
+        ).result;
+      }
+      this.warning = '';
+    } catch {
+      this.warning =
+        '系统密钥存储暂不可用或密钥绑定地址已变化；已保留配置，请解锁后重试。离线资料管理仍可使用。';
+    }
+  }
+  unlockKey() {
+    return this.serial(async () => {
+      await this.restoreKey(true);
+      if (!this.key) throw new Error(this.warning || '没有已保存的密钥');
+      // The explicit unlock also authorizes upgrading legacy macOS storage.
+      if (this.options.secret && this.value.encryptedKey && !this.value.aiKeyProfile)
+        return this.updateNow({ apiKey: this.key });
+      return this.view();
+    });
   }
   view(value = this.value, key = this.key): Settings {
     return {
-      ai: { baseURL: value.baseURL, model: value.model, hasKey: !!key },
+      ai: {
+        baseURL: value.baseURL,
+        model: value.model,
+        hasKey: !!key,
+        hasStoredKey: !!(value.encryptedKey || value.aiKeyProfile),
+        needsUnlock: !key && !!(value.encryptedKey || value.aiKeyProfile),
+        keyWarning: this.warning,
+      },
       mcp: { enabled: value.mcpEnabled, port: value.mcpPort, token: value.mcpToken },
       theme: value.theme,
     };
@@ -119,22 +170,44 @@ export class SettingsService {
     const endpoint = applyAIEndpoint(this.value, this.key, input.baseURL),
       next = endpoint.value;
     let nextKey = endpoint.apiKey;
+    if (!next.keyEndpoint) delete next.aiKeyProfile;
+    let createdProfile: string | undefined;
+    const oldProfile = this.value.aiKeyProfile;
     if (input.model !== undefined) next.model = input.model;
     if (input.mcpEnabled !== undefined) next.mcpEnabled = input.mcpEnabled;
     if (input.mcpPort !== undefined) next.mcpPort = input.mcpPort;
     if (input.theme !== undefined) next.theme = input.theme;
     if (input.apiKey !== undefined) {
       if (input.apiKey) {
-        if (
-          !(await safeStorage.isAsyncEncryptionAvailable()) ||
-          (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')
-        )
-          throw new Error('系统安全密钥存储不可用，请启用系统密钥环后保存；不会以明文保存');
-        next.encryptedKey = (await safeStorage.encryptStringAsync(input.apiKey)).toString('base64');
+        if (this.options.secret) {
+          createdProfile = randomUUID();
+          try {
+            await this.options.secret(createdProfile).write(input.apiKey, false, () => true);
+          } catch (error) {
+            await this.options
+              .secret(createdProfile)
+              .remove(false)
+              .catch(() => {});
+            throw error;
+          }
+          next.aiKeyProfile = createdProfile;
+          delete next.encryptedKey;
+        } else {
+          if (
+            !(await this.options.crypto.isAsyncEncryptionAvailable()) ||
+            (this.options.platform === 'linux' &&
+              this.options.crypto.getSelectedStorageBackend() === 'basic_text')
+          )
+            throw new Error('系统安全密钥存储不可用，请启用系统密钥环后保存；不会以明文保存');
+          next.encryptedKey = (await this.options.crypto.encryptStringAsync(input.apiKey)).toString(
+            'base64',
+          );
+        }
         next.keyEndpoint = completionURL(next.baseURL);
       } else {
         delete next.encryptedKey;
         delete next.keyEndpoint;
+        delete next.aiKeyProfile;
       }
       nextKey = input.apiKey;
     }
@@ -142,6 +215,10 @@ export class SettingsService {
       await effect?.apply(this.view(next, nextKey));
       await this.save(next);
     } catch (error) {
+      if (createdProfile)
+        await this.options.secret!(createdProfile)
+          .remove(false)
+          .catch(() => {});
       if (effect) {
         try {
           await effect.rollback(this.view());
@@ -154,6 +231,14 @@ export class SettingsService {
       throw error;
     }
     this.key = nextKey;
+    if (nextKey || !(next.aiKeyProfile || next.encryptedKey)) this.warning = '';
+    if (oldProfile && oldProfile !== next.aiKeyProfile && this.options.secret) {
+      try {
+        await this.options.secret(oldProfile).remove(false);
+      } catch {
+        this.warning = '旧密钥已停止使用，系统钥匙串旧副本未能清除。';
+      }
+    }
     return this.view();
   }
 }

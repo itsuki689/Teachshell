@@ -26,6 +26,10 @@ Moodle 课程、附件、作业导入、版本巡检与批量更新继续按用�
 - `DropdownMenuMetrics` / `ChoiceMenu` → 按真实文本宽度适配弹层，边界限制在窗口内；选中项用强调色，去除旧勾选列。方向键只移动高亮，Enter 提交、Escape 取消、Tab 正常离开；不增加按键/点击等待。
 - `withWorkspace` 在同步后同样执行调用方的资料库 guard，避免旧页面触发复制/导出等只读外部副作用。右键菜单覆盖列表/封面/键盘菜单键，并处理窗口缩小、外点和焦点恢复。
 
+## 静默凭据恢复
+
+`SilentKeychainAccess` / `AIConfiguration` → AI 配置与网站会话共用受限 helper，使用互相独立的 Keychain service。macOS 启动只静默读取；旧 Electron 密文经用户点击「解锁已有密钥」才解密、迁移，失败保留原配置。Windows 继续自动解密；Linux 仅显式操作访问密钥环。新旧凭据切换与设置提交协调，保存/服务应用失败清理新凭据并保留旧配置；不触碰原生课屿钥匙串。离线管理不要求密钥解锁。
+
 ## 验证边界
 
 本机是 Apple Silicon macOS；macOS 文件剪贴板、图片剪贴板和安装版可实机验证。Windows/Linux 的原生剪贴板与精密触控板硬件未在本机实测；相同回归入口已纳入 CI，需运行对应系统验证。未触发远程 CI、push 或公开 Release。课堂网站线上登录与解析仍依赖用户学校权限和页面状态，此次没有访问真实教学账号或恢复 Moodle 导入。

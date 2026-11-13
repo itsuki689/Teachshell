@@ -85,7 +85,7 @@ npm start
 
 Renderer 没有 Node.js；`contextIsolation` 和 `sandbox` 开启，preload 仅导出具体业务方法。IPC 校验发送窗口、主框架、精确页面 URL 和严格参数 schema。教学网页没有 preload，不能调用本地 API；权限与弹窗受限。预览仅通过随机令牌解析当前库中已登记材料，拒绝任意路径；不把 HTML 或 SVG 当内嵌活动网页运行。
 
-API Key 使用 Electron safeStorage 的操作系统加密，密钥按规范化 API endpoint 绑定；更换 endpoint 后不沿用旧密钥。Linux 无安全密钥环时拒绝保存密钥，不回退明文。本地离线功能不依赖钥匙串是否可解锁。
+API Key 按规范化 API endpoint 绑定，更换地址不沿用旧密钥。macOS 使用独立系统钥匙串并在启动时静默恢复；旧版密文需在设置中主动「解锁已有密钥」后迁移，失败保留旧配置。Windows 使用 Electron safeStorage 自动恢复，Linux 需主动解锁且无安全密钥环时拒绝保存，不回退明文。本地离线功能不依赖钥匙串是否可解锁。见 [密钥恢复与安全边界](../docs/AI.md)。
 
 MCP 默认关闭，启用后只监听 `127.0.0.1:53142/mcp`（与原版端口分开），要求随机 Bearer token，拒绝浏览器 Origin、错误 Host、超限及非法请求。设置页可复制 HTTP 或 stdio 配置；stdio 使用随应用分发的桥接脚本，不要求另装 Node.js。25 个工具与原版目录一致，包括重复发生项查询、单次/未来计划修改和冲突安全撤销。使用复制迁移后的新 revision，不能继续使用 Swift 缓存的 revision。
 

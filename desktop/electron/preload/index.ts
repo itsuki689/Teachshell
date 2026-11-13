@@ -83,6 +83,7 @@ const api: DesktopAPI = {
   saveTask: (task) => invoke('saveTask', task),
   deleteTasks: (ids) => invoke('deleteTasks', ids),
   copyMCPConfiguration: (mode) => invoke('copyMCPConfiguration', mode),
+  unlockAIKey: () => invoke('unlockAIKey'),
   settings: () => invoke('settings'),
   saveSettings: (input) => invoke('saveSettings', input),
   chatHistory: () => invoke('chatHistory'),

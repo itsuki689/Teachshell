@@ -21,6 +21,7 @@ const tests = [
   'workspace-sync.e2e.mjs',
   'e2e-component-sync.mjs',
   'settings-lifecycle.e2e.mjs',
+  'settings-key-recovery.e2e.mjs',
   'app-update.e2e.mjs',
   'e2e-ui-parity.mjs',
   'page-layout.e2e.mjs',

@@ -172,7 +172,9 @@ export class KeychainLoginStore implements LoginSecretStore {
   }
   private executable: string;
   private profile: string;
-  constructor(executable: string, profile: string) {
+  private purpose?: 'ai-key';
+  constructor(executable: string, profile: string, purpose?: 'ai-key') {
+    this.purpose = purpose;
     this.executable = executable;
     this.profile = profile;
     profileName(profile);
@@ -235,6 +237,7 @@ export class KeychainLoginStore implements LoginSecretStore {
       child.stdin.end(
         JSON.stringify({
           operation,
+          ...(this.purpose ? { purpose: this.purpose } : {}),
           profile: this.profile,
           allowInteraction,
           ...(data === undefined ? {} : { data }),

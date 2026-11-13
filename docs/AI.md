@@ -8,9 +8,11 @@
 
 每份资料库的历史写入 `.desktop-chat.json`，原子更新并保留备份；损坏/超限数据报错并保留原件。切库切换对应会话，不能把原生 Swift 的内存聊天记录当成可导入的历史文件。聊天和工具返回的元数据会发给用户配置的模型服务；只打开页面不会发起对话。
 
-API Key 由 Electron `safeStorage` 使用系统后端加密，按完整规范化 endpoint 绑定；更换地址不沿用旧密钥。配置存入独立应用数据目录的 `desktop-settings.json`，不写入资料库。Linux 无安全后端时拒绝保存，不回退明文。此存储与教学网站 Cookie 的专用 macOS Keychain helper 不同，也不读取原生课屿的凭据。
+API Key 按完整规范化 endpoint 绑定；更换地址不沿用旧密钥。macOS 使用独立 Keychain service `com.teachshelf.desktop.ai-key`，与教学网站共用受限 helper，但凭据分区互不混用，也不读取原生课屿的凭据。启动仅静默读取；钥匙串不可用时保留配置，离线管理仍可使用。旧版 `safeStorage` 密文不会在启动时请求解密授权；在 AI 设置点击「解锁已有密钥」后才解密并转存钥匙串，失败仍保留旧密文。密钥不会回填到输入框。
 
-验证（在 `desktop/`）：`node --experimental-strip-types --test tests/ai.test.ts tests/mcp.test.ts tests/security.test.ts`，窗口通过 `npm run test:e2e` 覆盖输入、确认、草稿和退出。HTTP 测试使用回环夹具，不需要真实模型密钥。
+Windows 继续使用 `safeStorage` 的系统加密并自动恢复；Linux 启动不访问可能弹授权框的密钥环，需主动解锁，无安全后端时拒绝保存。独立应用数据目录的 `desktop-settings.json` 只保存配置及密文/凭据引用，不写明文或资料库 JSON。保存失败保留原密钥，清除新建的凭据；更换地址或移除密钥后停止使用旧凭据。
+
+验证（在 `desktop/`）：`node --experimental-strip-types --test tests/ai.test.ts tests/mcp.test.ts tests/security.test.ts tests/settings-key-recovery.test.ts`，窗口通过 `npm run test:e2e` 覆盖输入、确认、草稿、退出及显式解锁/移除。密钥迁移测试使用临时配置和合成凭据，不读写用户的真实密钥；HTTP 测试使用回环夹具。
 
 <details>
 <summary>原生 Swift 历史说明（保留作行为对照，不作为 Teachshell 操作指引）</summary>

@@ -33,7 +33,14 @@ export interface ImportResult {
   errors: string[];
 }
 export interface Settings {
-  ai: { baseURL: string; model: string; hasKey: boolean };
+  ai: {
+    baseURL: string;
+    model: string;
+    hasKey: boolean;
+    hasStoredKey?: boolean;
+    needsUnlock?: boolean;
+    keyWarning?: string;
+  };
   mcp: { enabled: boolean; port: number; token?: string; running?: boolean };
   theme: string;
 }
@@ -241,6 +248,7 @@ export interface DesktopAPI {
   deleteTasks(ids: string[]): Promise<Snapshot>;
   copyMCPConfiguration(mode?: 'http' | 'stdio'): Promise<void>;
   settings(): Promise<Settings>;
+  unlockAIKey(): Promise<Settings>;
   saveSettings(input: {
     baseURL?: string;
     model?: string;

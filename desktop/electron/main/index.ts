@@ -10,6 +10,7 @@ import {
   protocol,
   net,
   nativeTheme,
+  safeStorage,
   nativeImage,
   session,
   clipboard,
@@ -22,6 +23,7 @@ import { randomUUID } from 'node:crypto';
 import { watchLibrary } from '../services/filesystem/watch.ts';
 import { z } from 'zod';
 import { Repository, copyLibrary } from '../services/storage/repository.ts';
+import { KeychainLoginStore } from '../services/website/login-storage.ts';
 import { SettingsService } from '../services/storage/settings.ts';
 import { DataUpgradeService, startupLibraryPath } from '../services/update/data-upgrade.ts';
 import { ReleaseService } from '../services/update/releases.ts';
@@ -972,6 +974,10 @@ function installIPC() {
     return updateDownload;
   });
   handle('settings', none, settingsView);
+  handle('unlockAIKey', none, async () => {
+    await settings.unlockKey();
+    return settingsView();
+  });
   handle('saveSettings', z.tuple([settingsInput]), (input) => {
     const active = repository;
     const operation = settingsChanges.then(async () => {
@@ -1075,7 +1081,23 @@ function menu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 async function start() {
-  settings = await new SettingsService(app.getPath('userData')).load();
+  settings = await new SettingsService(app.getPath('userData'), {
+    crypto: safeStorage,
+    platform: process.platform,
+    secret:
+      process.platform === 'darwin'
+        ? (profile) =>
+            new KeychainLoginStore(
+              (testRoot && process.env.TEACHSHELF_TEST_KEYCHAIN_HELPER) ||
+                path.join(
+                  app.isPackaged ? process.resourcesPath : __dirname,
+                  'teaching-session-keychain',
+                ),
+              profile,
+              'ai-key',
+            )
+        : undefined,
+  }).load();
   dataUpgrades = new DataUpgradeService(app.getPath('userData'), app.getVersion());
   let selected: string | undefined;
   while (true) {
