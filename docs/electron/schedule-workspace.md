@@ -84,3 +84,5 @@ python3 scripts/verify-swift-schedule-interactions.py /tmp/schedule-interactions
 
 
 本轮回归另发现并修复 `v-choice` 弹层卸载问题：Vue 在条件分支替换前读取原生 `nextSibling` 作为插入位置，指令的同步清理却先删除了该位置。现在立即断开监听，延后到当前 patch 完成再移除弹层；不引入输入延时。日期跨越学期边界时，学期外下拉与学期内周次输入框可正常替换，周标题、网格和右栏保持一致。工作区测试显式先跳到 2026-11-02，再回到 2026-10-26，不再依赖运行当天是否位于测试学期内。
+
+安装版人工验收另修复初始颜色提示：当 `v-choice` 的 mounted/updated 先于 Vue `v-model` 更新 select 的选中项时，提示可能还显示第一项。现在在当前 patch 后微任务中刷新提示，不延迟用户选择或数据保存；快捷添加窗口用非首项「晴空蓝」验证继承颜色、HEX 与提示一致。

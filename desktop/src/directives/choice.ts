@@ -277,7 +277,11 @@ function attach(select: HTMLSelectElement) {
   });
 }
 export const choice: ObjectDirective<HTMLSelectElement> = {
-  mounted: attach,
-  updated: (select) => controls.get(select)?.refresh(),
+  mounted: (select) => {
+    attach(select);
+    // v-model's select hook may run after this directive in the same patch.
+    queueMicrotask(() => controls.get(select)?.refresh());
+  },
+  updated: (select) => queueMicrotask(() => controls.get(select)?.refresh()),
   beforeUnmount: (select) => controls.get(select)?.destroy(),
 };

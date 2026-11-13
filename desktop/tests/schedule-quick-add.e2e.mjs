@@ -35,6 +35,7 @@ await repo.saveTimetableSettings(imported.summary.termID, {
     { section: 2, startMinute: 540, endMinute: 590 },
   ],
 });
+await repo.saveAppearance({ accentColor: '#3B72B8' });
 await repo.close();
 const checks = [],
   errors = [];
@@ -103,6 +104,11 @@ try {
       await clickEmpty();
       await panel().waitFor();
       assert.match(await panel().innerText(), /08:00–08:50/);
+      assert.equal(
+        await page.getByLabel('快捷计划预设颜色').getAttribute('title'),
+        '快捷计划预设颜色：晴空蓝',
+      );
+      assert.equal(await page.getByLabel('快捷计划颜色 HEX').inputValue(), '#3B72B8');
       assert.equal(
         await page.getByLabel('快捷计划名称').evaluate((e) => e === document.activeElement),
         true,
