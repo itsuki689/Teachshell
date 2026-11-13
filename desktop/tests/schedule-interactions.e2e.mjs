@@ -313,9 +313,14 @@ try {
     async () => {
       await button('新建计划').click();
       let edit = dialog('新建计划');
-      assert.equal(await edit.getByLabel('安排执行时间', { exact: true }).isChecked(), false);
+      assert.equal(await edit.getByLabel('安排执行时间', { exact: true }).isChecked(), true);
       assert.equal(await edit.getByLabel('需要标记完成', { exact: true }).isChecked(), false);
-      await edit.getByLabel('计划名称', { exact: true }).fill('待安排默认');
+      assert.equal(
+        await edit.getByLabel('计划颜色 HEX', { exact: true }).inputValue(),
+        (await snapshot()).state.accentColor,
+      );
+      await edit.getByLabel('计划颜色 HEX', { exact: true }).fill('#8058A1');
+      await edit.getByLabel('计划名称', { exact: true }).fill('默认定时计划');
       await edit.getByRole('button', { name: '保存', exact: true }).click();
       await edit.waitFor({ state: 'hidden' });
       for (const [label, name] of [
@@ -330,7 +335,8 @@ try {
         await edit.waitFor({ state: 'hidden' });
       }
       const state = (await snapshot()).state;
-      assert.equal(state.tasks.find((t) => t.title === '待安排默认').hasExecutionTime, false);
+      assert.equal(state.tasks.find((t) => t.title === '默认定时计划').hasExecutionTime, true);
+      assert.equal(state.tasks.find((t) => t.title === '默认定时计划').colorHex, '#8058A1');
       assert.equal(state.tasks.find((t) => t.title === '全天新建').isAllDay, true);
       assert.equal(state.tasks.find((t) => t.title === '空').completionRequired, false);
       await page.getByLabel('日程日期', { exact: true }).fill('2026-10-26');

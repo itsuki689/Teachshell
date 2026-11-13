@@ -82,6 +82,14 @@ export interface AppInfo {
   packaged: boolean;
 }
 export interface DesktopAPI {
+  copyWeekImage(rect: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }): Promise<{ width: number; height: number }>;
+  scheduleLaunchedAt(): Promise<number>;
+  chooseCursorAvatar(guard: WorkspaceGuard): Promise<string | null>;
   appInfo(): Promise<AppInfo>;
   checkAppUpdate(): Promise<AppUpdate>;
   downloadAppUpdate(): Promise<{ backupPath: string; fileName: string } | null>;

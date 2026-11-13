@@ -6,6 +6,8 @@ import type { StudyTask, SwiftDate } from '../../shared/model';
 import { addPlanDays, planSnapshot, readPlan } from '../../shared/plans';
 import type { PlanEditScope, PlanOccurrence, PlanRepeatRule } from '../../shared/plans';
 import { shanghaiDayKey } from '../../shared/timetable';
+import PlanColorControl from './PlanColorControl.vue';
+import { normalizeHex } from '../../shared/appearance';
 import Modal from './Modal.vue';
 import { useLibrary } from '../stores/library';
 import { useUnsavedCloseGuard } from '../composables/useUnsavedCloseGuard';
@@ -14,7 +16,7 @@ const props = defineProps<{
     occurrence?: PlanOccurrence;
     initialDate?: string;
     initialCourseID?: string;
-    initialPreset?: 'unscheduled' | 'linked' | 'empty' | 'allDay';
+    initialPreset?: 'timed' | 'unscheduled' | 'linked' | 'empty' | 'allDay';
     initialStart?: string;
     initialEnd?: string;
   }>(),
@@ -55,7 +57,7 @@ function makeForm(task?: StudyTask) {
         props.initialStart ??
         (props.initialDate
           ? props.initialDate +
-            (props.initialPreset === 'allDay'
+            (props.initialPreset === 'allDay' || props.initialPreset === 'timed'
               ? 'T00:00:00+08:00'
               : props.initialPreset === 'empty'
                 ? 'T12:00:00+08:00'
@@ -71,12 +73,16 @@ function makeForm(task?: StudyTask) {
             ? props.initialPreset === 'allDay'
               ? addPlanDays(props.initialDate + 'T00:00:00+08:00', 1)
               : props.initialDate +
-                (props.initialPreset === 'empty' ? 'T13:00:00+08:00' : 'T10:00:00+08:00')
+                (props.initialPreset === 'empty'
+                  ? 'T13:00:00+08:00'
+                  : props.initialPreset === 'timed'
+                    ? 'T01:00:00+08:00'
+                    : 'T10:00:00+08:00')
             : swiftNow() + 3600),
     ),
     hasEnd: source
       ? source.endsAt != null
-      : props.initialPreset === 'empty' || props.initialPreset === 'allDay',
+      : !['unscheduled', 'linked'].includes(props.initialPreset ?? ''),
     hasExecutionTime:
       source?.hasExecutionTime ?? !['unscheduled', 'linked'].includes(props.initialPreset ?? ''),
     hasDeadline: source?.deadline != null,
@@ -87,6 +93,7 @@ function makeForm(task?: StudyTask) {
     showInMonth: source?.showInMonth ?? true,
     origin: source?.origin ?? 'activity',
     location: source?.location ?? '',
+    colorHex: source?.colorHex as string | undefined,
     completionRequired:
       source?.completionRequired ?? (!props.initialPreset || props.initialPreset === 'linked'),
     repeats: !!rule,
@@ -104,6 +111,10 @@ function effective() {
     : planSnapshot(toRaw(task), props.occurrence.originalDate);
 }
 const form = reactive(makeForm(effective()));
+const inheritedColor = computed(
+  () =>
+    store.state.courses.find((c) => c.id === form.courseID)?.colorHex ?? store.state.accentColor,
+);
 function seconds(value: string) {
   const ms = Date.parse(value.length === 10 ? value + 'T00:00:00+08:00' : value + ':00+08:00');
   if (!Number.isFinite(ms)) throw new Error('请输入有效的北京时间');
@@ -124,6 +135,7 @@ function values() {
     deadlineIsAllDay: form.deadlineIsAllDay,
     showOnCalendar: form.showOnCalendar,
     location: form.location,
+    colorHex: normalizeHex(form.colorHex ?? inheritedColor.value),
     completionRequired: form.completionRequired,
     origin: form.origin,
     showInMonth: form.showInMonth,
@@ -162,6 +174,7 @@ const scopeHint = computed(
 );
 const validation = computed(() => {
   try {
+    if (!normalizeHex(form.colorHex ?? inheritedColor.value)) return '计划颜色须为六位 HEX 颜色。';
     if (currentParent.value?.archivedAt != null) return '归档计划为只读，请先恢复归档。';
     if (form.hasExecutionTime && form.hasEnd && seconds(form.endsAt) < seconds(form.startsAt))
       return '结束时间不能早于开始时间。';
@@ -199,6 +212,7 @@ async function save() {
   for (const [key, value] of Object.entries(next)) {
     if (single.value && ['repeatRule', 'origin', 'showOnCalendar'].includes(key)) continue;
     if (
+      (key === 'colorHex' && !effective()?.colorHex) ||
       !props.task ||
       JSON.stringify(value) !== JSON.stringify(initial.value[key as keyof typeof next])
     )
@@ -281,6 +295,7 @@ async function save() {
         >
       </div>
       <label>地点<input v-model="form.location" /></label>
+      <PlanColorControl v-model="form.colorHex" :inherited-hex="inheritedColor" />
       <div class="repeat-editor">
         <label class="check-label"
           ><input type="checkbox" v-model="form.repeats" :disabled="single" />重复安排</label

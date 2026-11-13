@@ -110,7 +110,7 @@ try {
       const dialog = page.getByRole('dialog', { name: '新建计划', exact: true });
       await dialog.getByLabel('安排执行时间', { exact: true }).check();
       await dialog.getByLabel('计划名称', { exact: true }).fill('离线周计划');
-      assert.match(await dialog.getByLabel(/开始时间/).inputValue(), /^2026-10-27T09:00/);
+      assert.match(await dialog.getByLabel(/开始时间/).inputValue(), /^2026-10-27T00:00/);
       await dialog.getByRole('button', { name: '保存', exact: true }).click();
       const event = page.locator('.timeline-event').filter({ hasText: '离线周计划' });
       await event.waitFor();
@@ -121,9 +121,9 @@ try {
       // The committed IPC snapshot can arrive before Vue renders its changed event.
       await until(
         () => event.getAttribute('data-start'),
-        (value) => value === '550',
+        (value) => value === '10',
       );
-      assert.equal(await event.getAttribute('data-start'), '550');
+      assert.equal(await event.getAttribute('data-start'), '10');
       await event.dblclick();
       const edit = page.getByRole('dialog', { name: '编辑计划', exact: true });
       await edit.getByLabel('计划名称', { exact: true }).fill('离线周计划已编辑');

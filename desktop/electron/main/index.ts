@@ -10,8 +10,10 @@ import {
   protocol,
   net,
   nativeTheme,
+  nativeImage,
   session,
   clipboard,
+  ClipboardItem,
 } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -48,6 +50,7 @@ import { HomeworkService } from '../services/resource/homework.ts';
 import { canOpenDocument } from '../services/resource/openable.ts';
 import { installMaterialVersionIPC } from './material-version-ipc.ts';
 import { swiftNow } from '../../shared/model.ts';
+const scheduleLaunchedAt = Date.now();
 let websiteAction: Promise<unknown> | undefined;
 const websiteActions = new Set([
   'openWebsite',
@@ -563,6 +566,63 @@ function installIPC() {
       () => action(active),
     );
   };
+  handle(
+    'copyWeekImage',
+    z.tuple([
+      z
+        .object({
+          x: z.number().int().min(0),
+          y: z.number().int().min(0),
+          width: z.number().int().min(1).max(10000),
+          height: z.number().int().min(1).max(10000),
+        })
+        .strict(),
+    ]),
+    async (rect) => {
+      const [width, height] = mainWindow.getContentSize();
+      if (rect.x + rect.width > width || rect.y + rect.height > height)
+        throw new Error('课表超出可见窗口，请调整窗口后重试');
+      const image = await mainWindow.webContents.capturePage(rect);
+      if (image.isEmpty()) throw new Error('无法拍摄当前周课表');
+      await clipboard.write([
+        new ClipboardItem({
+          'image/png': new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' }),
+        }),
+      ]);
+      return image.getSize();
+    },
+  );
+  handle('scheduleLaunchedAt', z.tuple([]), () => scheduleLaunchedAt);
+  handle('chooseCursorAvatar', z.tuple([workspaceGuard]), async (guard) => {
+    const active = repository;
+    const chosen = await dialog.showOpenDialog(mainWindow, {
+      title: '选择游标头像',
+      properties: ['openFile'],
+      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    });
+    if (chosen.canceled || !chosen.filePaths[0]) return null;
+    if (
+      repository !== active ||
+      active.root !== guard.root ||
+      active.snapshot().revision !== guard.revision
+    )
+      throw new Error('资料库已变化，请重新打开设置');
+    const file = chosen.filePaths[0];
+    const stat = await fs.stat(file);
+    if (!stat.isFile() || stat.size > 20 * 1024 * 1024) throw new Error('请选择 20 MB 以内的图片');
+    const image = nativeImage.createFromBuffer(await fs.readFile(file));
+    if (image.isEmpty()) throw new Error('无法读取这张图片');
+    const size = image.getSize();
+    const png = image
+      .resize(
+        size.width >= size.height
+          ? { width: Math.min(128, size.width) }
+          : { height: Math.min(128, size.height) },
+      )
+      .toPNG();
+    if (png.length > 128 * 1024) throw new Error('头像太大，请选择更小的图片');
+    return png.toString('base64');
+  });
   handle('saveQuickPlanCreation', z.tuple([z.boolean(), workspaceGuard]), (enabled, guard) =>
     guarded(guard, (repo) => repo.saveQuickPlanCreation(enabled), true),
   );
@@ -605,7 +665,10 @@ function installIPC() {
       // Swift saves immediate preferences with last-choice-wins semantics.
       // Keep the root guard and durable queue, allowing unrelated file sync or
       // consecutive control changes. A modal accent preview keeps its revision guard.
-      const immediate = Object.keys(input).length === 1 && input.accentColor === undefined;
+      const immediate =
+        Object.keys(input).length === 1 &&
+        input.accentColor === undefined &&
+        input.scheduleCursor === undefined;
       return guarded(
         guard,
         (repo) => repo.saveAppearance(input, immediate ? undefined : guard.revision),
@@ -807,7 +870,7 @@ function installIPC() {
             url: `http://127.0.0.1:${mcp.port}/mcp`,
             headers: { Authorization: `Bearer ${mcp.token}` },
           };
-    clipboard.writeText(JSON.stringify({ mcpServers: { teachshelf: config } }, null, 2));
+    return clipboard.writeText(JSON.stringify({ mcpServers: { teachshelf: config } }, null, 2));
   });
   handle('appInfo', none, async () => {
     let release: { commit?: string; builtAt?: string } = {};

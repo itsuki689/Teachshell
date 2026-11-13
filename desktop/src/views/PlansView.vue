@@ -412,7 +412,22 @@ defineExpose({
           </div>
         </div>
       </div>
-      <aside class="plan-detail" aria-label="计划详情">
+      <aside
+        class="plan-detail"
+        aria-label="计划详情"
+        :style="
+          selectedRow
+            ? {
+                '--plan-color': String(
+                  selectedRow.task.colorHex ??
+                    store.state.courses.find((c) => c.id === selectedRow?.task.courseID)
+                      ?.colorHex ??
+                    store.state.accentColor,
+                ),
+              }
+            : undefined
+        "
+      >
         <template v-if="selectedRow">
           <h2>{{ selectedRow.task.title }}</h2>
           <p class="muted">{{ selectedRow.task.kind }}</p>
@@ -540,3 +555,13 @@ defineExpose({
     >
   </section>
 </template>
+
+<style scoped>
+.plan-detail:has(h2) {
+  background: color-mix(in srgb, var(--plan-color) 8%, var(--bg));
+}
+.plan-detail:has(h2) > .muted {
+  border-left: 3px solid var(--plan-color);
+  padding-left: 8px;
+}
+</style>

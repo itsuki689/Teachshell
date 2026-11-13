@@ -2,6 +2,7 @@
 const api = window.teachshelf;
 import { computed, ref, watch } from 'vue';
 import { Archive } from 'lucide-vue-next';
+import CourseSelectionEffect from './CourseSelectionEffect.vue';
 import AppSymbol from './AppSymbol.vue';
 import appIcon from '../../build-assets/icon.png';
 import type { Course } from '../../shared/model';
@@ -13,6 +14,7 @@ const emit = defineEmits<{ editCourse: [course?: Course] }>();
 const ui = useWorkspaceUI();
 const { semester } = storeToRefs(ui);
 const archive = ref('active');
+const hoveredCourse = ref('');
 watch(
   () => ui.identity,
   () => {
@@ -140,11 +142,19 @@ async function drop(e: DragEvent, courseID?: string) {
         :style="{ '--course-color': c.colorHex }"
         :title="[c.name, c.teacher, c.semester].filter(Boolean).join(' · ')"
         @click="store.navigate('course:' + c.id)"
+        @mouseenter="hoveredCourse = c.id"
+        @mouseleave="hoveredCourse = ''"
         @dblclick="emit('editCourse', c)"
         @contextmenu.prevent="emit('editCourse', c)"
         @dragover.prevent
         @drop="drop($event, c.id)"
       >
+        <CourseSelectionEffect
+          :selected="store.courseID === c.id"
+          :hovered="hoveredCourse === c.id"
+          :enabled="store.state.showCourseSelectionEffect !== false"
+          :color="c.colorHex"
+        />
         <span class="course-marker" /><span class="course-label"
           ><span>{{ c.name }}</span
           ><small v-if="c.teacher">{{ c.teacher }}</small></span
@@ -156,3 +166,15 @@ async function drop(e: DragEvent, courseID?: string) {
     </nav>
   </aside>
 </template>
+
+<style scoped>
+.course-row {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.course-row > :not(.course-selection-effect) {
+  position: relative;
+  z-index: 1;
+}
+</style>

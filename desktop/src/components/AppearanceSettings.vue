@@ -105,6 +105,45 @@ async function reset() {
             " /><span
         /></label>
       </div>
+      <div class="setting-row">
+        <div>
+          <strong>课程选中特效</strong>
+          <p>悬浮或选中课程时，像素波浪持续轻缓呼吸；关闭后保持静态。</p>
+        </div>
+        <label class="switch"
+          ><input
+            type="checkbox"
+            aria-label="课程选中特效"
+            :checked="library.state.showCourseSelectionEffect !== false"
+            :disabled="!!appearance.pending"
+            @change="
+              appearance.save({
+                showCourseSelectionEffect: ($event.target as HTMLInputElement).checked,
+              })
+            " /><span
+        /></label>
+      </div>
+    </div>
+    <h3 class="settings-group-title">计划动效</h3>
+    <div class="settings-card">
+      <div class="setting-row">
+        <div>
+          <strong>左右切周动画</strong>
+          <p>课表随双指移动，松手后按距离与速度切周或归位。</p>
+        </div>
+        <label class="switch"
+          ><input
+            type="checkbox"
+            aria-label="左右切周动画"
+            :checked="library.state.animateWeekNavigation !== false"
+            :disabled="!!appearance.pending"
+            @change="
+              appearance.save({
+                animateWeekNavigation: ($event.target as HTMLInputElement).checked,
+              })
+            " /><span
+        /></label>
+      </div>
     </div>
     <h3 class="settings-group-title">切换动效</h3>
     <div class="settings-card transition-settings">

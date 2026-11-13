@@ -1,3 +1,5 @@
+import { validateCursor } from './schedule-cursor.ts';
+import type { ScheduleCursorSettings } from './schedule-cursor.ts';
 /** Swift ColorPalette / AppearanceTransitionSettings wire format. */
 export type Appearance = 'system' | 'light' | 'dark';
 export interface AppearanceTransition {
@@ -11,6 +13,9 @@ export interface AppearancePatch {
   appearance?: Appearance;
   accentColor?: string;
   showCourseBorders?: boolean;
+  showCourseSelectionEffect?: boolean;
+  animateWeekNavigation?: boolean;
+  scheduleCursor?: ScheduleCursorSettings;
   appearanceTransition?: AppearanceTransition;
 }
 export const defaultTransition: AppearanceTransition = {
@@ -68,7 +73,15 @@ export function validateAppearancePatch(value: unknown): AppearancePatch {
     !Object.keys(v).length ||
     Object.keys(v).some(
       (k) =>
-        !['appearance', 'accentColor', 'showCourseBorders', 'appearanceTransition'].includes(k),
+        ![
+          'appearance',
+          'accentColor',
+          'showCourseBorders',
+          'showCourseSelectionEffect',
+          'animateWeekNavigation',
+          'scheduleCursor',
+          'appearanceTransition',
+        ].includes(k),
     )
   )
     throw new Error('未知外观字段');
@@ -86,6 +99,13 @@ export function validateAppearancePatch(value: unknown): AppearancePatch {
     if (typeof v.showCourseBorders !== 'boolean') throw new Error('无效课程边框设置');
     result.showCourseBorders = v.showCourseBorders;
   }
+  for (const key of ['showCourseSelectionEffect', 'animateWeekNavigation'] as const) {
+    if (key in v) {
+      if (typeof v[key] !== 'boolean') throw new Error('无效动效设置');
+      result[key] = v[key];
+    }
+  }
+  if ('scheduleCursor' in v) result.scheduleCursor = validateCursor(v.scheduleCursor);
   if ('appearanceTransition' in v) {
     const t = v.appearanceTransition as AppearanceTransition;
     if (

@@ -1,5 +1,6 @@
 # Teachshell
 
+2026-11 原版同步进度与平台差异见 [迁移记录](docs/electron/upstream-2026-11.md)：时间游标、周切换/层级手势、计划颜色和 PNG 拍摄已接入真实业务。
 2026-11-13 开发版：同步原版周课表空白格快捷添加及持久开关，支持名称、地点、预设颜色与 HEX；补齐原生备份恢复日志的导入保护。上游仍为 `0873ec0`。已完成与待同步范围见[计划工作区说明](docs/electron/schedule-workspace.md)，公开 Release 尚未更新。
 
 2026-10-31：已移除 Moodle 课程/资料/作业导入、批量审核及后台巡检，保留教学网站浏览、登录记忆和南京大学课表导入；旧文件、计划与离线历史版本保留。更多学校的 JSON 导入格式、网页适配步骤和清理范围见[教学网站与多学校课表](docs/electron/school-timetable-adapters.md)。本次尚未推送或更新公开 Release。
@@ -32,17 +33,17 @@
 
 ### 主要功能
 
-| 功能 | 支持内容 |
-| --- | --- |
-| 课程与资料 | 课程归档、复制入库或引用原文件、嵌套物理文件夹、标签、收藏、搜索、批量管理、ZIP 导出 |
-| 作业文件夹 | 每门课程的普通磁盘目录，可使用 Finder 管理，也可挂载资料库外的已有目录 |
-| 计划与 DDL | 月／周／日视图、执行时段与截止时间、重复计划、单次调整、完成状态与撤销 |
-| AI 助手 | 内置自然语言对话、独立 AI 设置与统一 OpenAI 兼容模型接入、复用 25 个 MCP 工具；修改确认、结果定位、计划撤销和停止生成 |
-| MCP 操作 | 通用 stdio / HTTP 连接、LLM 编辑计划、管理课程与资料信息、批量移动资料和物理文件夹；版本冲突检查、计划撤销及远程 MCP 客户端 SSH 连接 |
-| 本科课表 | 南京大学官方页面或本地 JSON 导入，学期作息、调课、停课与重复导入 |
-| 教学网站 | 南京大学 Moodle 课程连接、更新清单、选择性下载、作业与 DDL 同步、本机钥匙串登录恢复 |
-| 外观与导航 | 全局搜索、后退／前进、可配置顶栏、统一的七页设置、明暗主题、强调色和可选过渡动画 |
-| 资料库 | 本地 JSON 索引、完整备份、恢复与迁移、保存失败回滚 |
+| 功能       | 支持内容                                                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 课程与资料 | 课程归档、复制入库或引用原文件、嵌套物理文件夹、标签、收藏、搜索、批量管理、ZIP 导出                                                 |
+| 作业文件夹 | 每门课程的普通磁盘目录，可使用 Finder 管理，也可挂载资料库外的已有目录                                                               |
+| 计划与 DDL | 月／周／日视图、执行时段与截止时间、重复计划、单次调整、完成状态与撤销                                                               |
+| AI 助手    | 内置自然语言对话、独立 AI 设置与统一 OpenAI 兼容模型接入、复用 25 个 MCP 工具；修改确认、结果定位、计划撤销和停止生成                |
+| MCP 操作   | 通用 stdio / HTTP 连接、LLM 编辑计划、管理课程与资料信息、批量移动资料和物理文件夹；版本冲突检查、计划撤销及远程 MCP 客户端 SSH 连接 |
+| 本科课表   | 南京大学官方页面或本地 JSON 导入，学期作息、调课、停课与重复导入                                                                     |
+| 教学网站   | 南京大学 Moodle 课程连接、更新清单、选择性下载、作业与 DDL 同步、本机钥匙串登录恢复                                                  |
+| 外观与导航 | 全局搜索、后退／前进、可配置顶栏、统一的七页设置、明暗主题、强调色和可选过渡动画                                                     |
+| 资料库     | 本地 JSON 索引、完整备份、恢复与迁移、保存失败回滚                                                                                   |
 
 操作细节、快捷键和文件管理规则见 [使用指南](docs/usage.md)。内置助手配置见 [AI 助手指南](docs/AI.md)，外部 LLM 连接方式与工具说明见 [MCP 指南](docs/MCP.md)。
 
@@ -91,39 +92,39 @@ open -n "$PWD/build/Teachshelf.app" --args --data-dir "$PWD/build/QA/manual-libr
 
 ### 代码导航
 
-| 位置 | 职责 |
-| --- | --- |
-| [Package.swift](Package.swift) | Core 库、原生应用、MCP 服务与桥接，以及三个测试 target，无第三方包依赖 |
-| [Sources/TeachshelfCore](Sources/TeachshelfCore) | 数据模型、计划投影、课表、排序与配色等业务规则 |
-| [LibraryRepository.swift](Sources/TeachshelfCore/LibraryRepository.swift) | 资料库独占锁、状态快照、事务、索引兼容及原子保存 |
-| [Repository/](Sources/TeachshelfCore/Repository) | 按职责拆分的资料库操作，见下表 |
-| [Sources/Teachshelf](Sources/Teachshelf) | SwiftUI 页面、AppKit 控件与系统集成；入口为 `TeachshelfApp.swift`，共享界面状态为 `AppStore.swift` |
-| [Sources/TeachshelfCore/MCP](Sources/TeachshelfCore/MCP) | 计划/课程/资料/文件夹工具定义、参数校验、版本检查与原子编辑 |
-| [Sources/Teachshelf/AI](Sources/Teachshelf/AI) | 内置对话、兼容模型客户端、钥匙串配置、确认与结果卡片 |
-| [Sources/TeachshelfMCPKit](Sources/TeachshelfMCPKit) | MCP JSON-RPC、受令牌保护的本机 HTTP 服务与私有配置 |
-| [Sources/TeachshelfMCP](Sources/TeachshelfMCP) | 随应用打包的 stdio 桥接入口 |
-| [Resources/](Resources) | 应用信息、图标、本科课表与教学网站解析脚本 |
-| [Tests/TeachshelfCoreTests](Tests/TeachshelfCoreTests) | 数据、文件管理、迁移及业务回归 |
-| [Tests/TeachshelfLayoutTests](Tests/TeachshelfLayoutTests) | 原生布局、交互、WebKit 解析及网站更新流程回归 |
-| [Tests/TeachshelfMCPTests](Tests/TeachshelfMCPTests) | 协议、鉴权、HTTP / stdio 实际调用、计划及课程资料修改、冲突和文件事务回归 |
-| [scripts/](scripts) | 构建、启动、测试及图标生成 |
+| 位置                                                                      | 职责                                                                                               |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| [Package.swift](Package.swift)                                            | Core 库、原生应用、MCP 服务与桥接，以及三个测试 target，无第三方包依赖                             |
+| [Sources/TeachshelfCore](Sources/TeachshelfCore)                          | 数据模型、计划投影、课表、排序与配色等业务规则                                                     |
+| [LibraryRepository.swift](Sources/TeachshelfCore/LibraryRepository.swift) | 资料库独占锁、状态快照、事务、索引兼容及原子保存                                                   |
+| [Repository/](Sources/TeachshelfCore/Repository)                          | 按职责拆分的资料库操作，见下表                                                                     |
+| [Sources/Teachshelf](Sources/Teachshelf)                                  | SwiftUI 页面、AppKit 控件与系统集成；入口为 `TeachshelfApp.swift`，共享界面状态为 `AppStore.swift` |
+| [Sources/TeachshelfCore/MCP](Sources/TeachshelfCore/MCP)                  | 计划/课程/资料/文件夹工具定义、参数校验、版本检查与原子编辑                                        |
+| [Sources/Teachshelf/AI](Sources/Teachshelf/AI)                            | 内置对话、兼容模型客户端、钥匙串配置、确认与结果卡片                                               |
+| [Sources/TeachshelfMCPKit](Sources/TeachshelfMCPKit)                      | MCP JSON-RPC、受令牌保护的本机 HTTP 服务与私有配置                                                 |
+| [Sources/TeachshelfMCP](Sources/TeachshelfMCP)                            | 随应用打包的 stdio 桥接入口                                                                        |
+| [Resources/](Resources)                                                   | 应用信息、图标、本科课表与教学网站解析脚本                                                         |
+| [Tests/TeachshelfCoreTests](Tests/TeachshelfCoreTests)                    | 数据、文件管理、迁移及业务回归                                                                     |
+| [Tests/TeachshelfLayoutTests](Tests/TeachshelfLayoutTests)                | 原生布局、交互、WebKit 解析及网站更新流程回归                                                      |
+| [Tests/TeachshelfMCPTests](Tests/TeachshelfMCPTests)                      | 协议、鉴权、HTTP / stdio 实际调用、计划及课程资料修改、冲突和文件事务回归                          |
+| [scripts/](scripts)                                                       | 构建、启动、测试及图标生成                                                                         |
 
 `Repository/` 中的文件扩展同一个 `LibraryRepository`，共享事务边界，不创建独立的资料库状态：
 
-| 文件 | 职责 |
-| --- | --- |
-| `LibraryRepository+Courses.swift` | 课程保存、归档、删除及关联清理 |
-| `LibraryRepository+Materials.swift` | 资料导入、引用、类别、排序、分组、废纸篓与 ZIP 导出 |
-| `LibraryRepository+Plans.swift` | 计划、重复例外、完成状态、归档与撤销 |
-| `LibraryRepository+Timetable.swift` | 本科课表导入、固定时段、调课与停课 |
-| `LibraryRepository+TeachingWebsite.swift` | 课程连接、来源映射、文件与作业合并、截止冲突 |
-| `LibraryRepository+Homework.swift` | 作业目录、外部挂载与目录操作 |
-| `LibraryRepository+Backups.swift` | 备份、恢复、资料库复制与失败回滚 |
-| `LibraryRepository+Preferences.swift` | 外观、过渡、强调色、边框与工具栏偏好 |
-| `LibraryRepository+PhysicalStorage.swift` | 物理目录、写前日志、文件移动及可续接的失败回滚 |
-| `LibraryRepository+FileSystemSync.swift` | 文件标识跟踪、Finder 移动和改名对账、丢失状态 |
-| `LibraryRepository+StorageMigration.swift` | 文件布局计算、旧迁移日志恢复与旧作业目录迁移 |
-| `LibraryRepository+FileSystem.swift` | 路径边界、符号链接检查、安全复制与原子重命名 |
+| 文件                                       | 职责                                                |
+| ------------------------------------------ | --------------------------------------------------- |
+| `LibraryRepository+Courses.swift`          | 课程保存、归档、删除及关联清理                      |
+| `LibraryRepository+Materials.swift`        | 资料导入、引用、类别、排序、分组、废纸篓与 ZIP 导出 |
+| `LibraryRepository+Plans.swift`            | 计划、重复例外、完成状态、归档与撤销                |
+| `LibraryRepository+Timetable.swift`        | 本科课表导入、固定时段、调课与停课                  |
+| `LibraryRepository+TeachingWebsite.swift`  | 课程连接、来源映射、文件与作业合并、截止冲突        |
+| `LibraryRepository+Homework.swift`         | 作业目录、外部挂载与目录操作                        |
+| `LibraryRepository+Backups.swift`          | 备份、恢复、资料库复制与失败回滚                    |
+| `LibraryRepository+Preferences.swift`      | 外观、过渡、强调色、边框与工具栏偏好                |
+| `LibraryRepository+PhysicalStorage.swift`  | 物理目录、写前日志、文件移动及可续接的失败回滚      |
+| `LibraryRepository+FileSystemSync.swift`   | 文件标识跟踪、Finder 移动和改名对账、丢失状态       |
+| `LibraryRepository+StorageMigration.swift` | 文件布局计算、旧迁移日志恢复与旧作业目录迁移        |
+| `LibraryRepository+FileSystem.swift`       | 路径边界、符号链接检查、安全复制与原子重命名        |
 
 修改资料库逻辑时，元数据变更通过 `commit` 提交；需要同时操作文件和索引时，在 `withLock` 内完成。共享快照只在核心文件内替换，索引成功保存后才更新内存状态。跨文件辅助方法仅在 Core 模块内可见，领域内部辅助方法保持私有。
 

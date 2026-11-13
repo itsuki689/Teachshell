@@ -69,7 +69,6 @@ python3 scripts/verify-swift-schedule-interactions.py /tmp/schedule-interactions
 
 课表撤销为本次会话的最近一次课表变更；计划的变更恢复仍通过原有列表/历史功能，此轮未新增日历侧栏统一撤销入口。未迁移 macOS 系统专属日期弹出控件或宣称像素级完全等价。真实学校账号与 Windows/Linux 桌面验收不属于本轮本机测试。Release 安装按 `AGENTS.md` 执行，仅更新 Teachshell，原生课屿和用户资料库不修改；安装回执位于被 Git 忽略的 `desktop/release/installed-macos.json`。
 
-
 ## 2026-11-13：原版快捷添加同步
 
 只读核对原项目 GitHub 与本地 `main`，当前均为 `0873ec0`（2026-11-09），较上次检查没有新增提交。以 `ScheduleQuickAdd.swift`、`ScheduleWeekTimeline.quickAddRange`、`ScheduleWeekView`、`ScheduleWorkspace`、`PlanColorControl` 及 `LibraryRepository+Preferences` 的实际实现为依据：
@@ -82,7 +81,10 @@ python3 scripts/verify-swift-schedule-interactions.py /tmp/schedule-interactions
 
 本批仅同步恢复日志保护和快捷添加。仍待同步：双指切周及上下切换月周日、连续切周动效/缓存、可配置时间游标、周课表 PNG、文件剪贴板和 ZIP 分组导出，以及其余面板/菜单细节。新 Swift 设置仍以未知字段保留，不将数据保留等同于已实现界面。Moodle 导入与同步继续排除；原生课屿和只读参考仓库均不修改。
 
-
 本轮回归另发现并修复 `v-choice` 弹层卸载问题：Vue 在条件分支替换前读取原生 `nextSibling` 作为插入位置，指令的同步清理却先删除了该位置。现在立即断开监听，延后到当前 patch 完成再移除弹层；不引入输入延时。日期跨越学期边界时，学期外下拉与学期内周次输入框可正常替换，周标题、网格和右栏保持一致。工作区测试显式先跳到 2026-11-02，再回到 2026-10-26，不再依赖运行当天是否位于测试学期内。
 
 安装版人工验收另修复初始颜色提示：当 `v-choice` 的 mounted/updated 先于 Vue `v-model` 更新 select 的选中项时，提示可能还显示第一项。现在在当前 patch 后微任务中刷新提示，不延迟用户选择或数据保存；快捷添加窗口用非首项「晴空蓝」验证继承颜色、HEX 与提示一致。
+
+## 2026-11-13：计划与外观续同步
+
+上述“仍待同步”为前一批完成时的记录。现已补齐游标设置、整分钟/启动时刻、头像、周/日显示、连续切周及上下层级手势、周课表 PNG、计划颜色、默认定时新建、卡片文本和课程选中呼吸。字段及 Electron 手势差异详见[完整迁移记录](upstream-2026-11.md)。新增 `schedule-native-sync.e2e.mjs` 纳入完整及安装版回归。
