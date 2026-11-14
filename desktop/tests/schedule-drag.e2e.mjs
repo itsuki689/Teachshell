@@ -510,7 +510,7 @@ try {
     },
   );
   await check(
-    'Minimum viewport remains scrollable and no renderer errors or framework overlays appear',
+    'Minimum viewport has no document overflow, renderer errors or framework overlays',
     async () => {
       await page.setViewportSize({ width: 1020, height: 680 });
       assert.equal(

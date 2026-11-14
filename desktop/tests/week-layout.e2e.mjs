@@ -38,6 +38,8 @@ for (const [title, day, start, end] of [
   ['周视图微调计划', '2026-11-16', '10:30', '11:20'],
   ['短时复习', '2026-11-17', '08:00', '08:15'],
   ['项目实践', '2026-11-18', '14:00', '17:00'],
+  ['重叠讨论', '2026-11-18', '14:30', '16:30'],
+  ['重叠复习', '2026-11-18', '15:00', '16:00'],
   ['末节总结', '2026-11-22', '20:30', '21:20'],
   ['午夜前复习', '2026-11-22', '23:10', '23:50'],
 ]) {
@@ -47,6 +49,10 @@ for (const [title, day, start, end] of [
     endsAt: `${day}T${end}:00+08:00`,
     hasExecutionTime: true,
     isAllDay: false,
+    repeatRule:
+      title === '项目实践' || title.startsWith('重叠')
+        ? { frequency: 'weekly', interval: 1 }
+        : undefined,
   });
 }
 await repo.saveAppearance({ appearance: 'light' });
@@ -77,6 +83,25 @@ async function layout() {
       };
     };
     const board = canvas.querySelector('.timeline-board');
+    const lanes = (selector) =>
+      [...canvas.querySelectorAll(selector)].map((day) => {
+        const box = rect(day),
+          style = getComputedStyle(day);
+        return {
+          day: day.dataset.day,
+          left: box.x + parseFloat(style.borderLeftWidth),
+          right: box.right - parseFloat(style.borderRightWidth),
+          cards: [...day.querySelectorAll('.timeline-event,.timeline-ghost-event')].map((card) => ({
+            title: card.getAttribute('aria-label'),
+            kind: card.dataset.kind,
+            lane: Number(card.dataset.lane),
+            lanes: Number(card.dataset.lanes),
+            start: Number(card.dataset.start),
+            end: Number(card.dataset.end),
+            box: rect(card),
+          })),
+        };
+      });
     return {
       viewport: { width: innerWidth, height: innerHeight },
       canvas: {
@@ -99,6 +124,14 @@ async function layout() {
         title: rect(title),
         card: rect(title.closest('.timeline-event')),
       })),
+      lanes: lanes('.timeline-board .timeline-day'),
+      ghostLanes: lanes('.timeline-ghost-board .timeline-ghost-day'),
+      selected: board.querySelector('.timeline-event.selected')
+        ? {
+            card: rect(board.querySelector('.timeline-event.selected')),
+            handles: [...board.querySelectorAll('.timeline-resize')].map(rect),
+          }
+        : null,
       text: canvas.innerText,
     };
   });
@@ -142,10 +175,77 @@ async function assertFit(name) {
       `Title is clipped by its event card: ${JSON.stringify({ text, title, card })}`,
     );
   }
+  assertLaneEdges(info.lanes, name);
+  assertLaneEdges(info.ghostLanes, name + '-neighbor');
+  if (info.selected?.handles.length) {
+    for (const handle of info.selected.handles) {
+      assertClose(handle.x, info.selected.card.x, 'Resize handle left edge');
+      assertClose(handle.right, info.selected.card.right, 'Resize handle right edge');
+    }
+  }
   assert.doesNotMatch(info.text, /课程按实际节次时间排列|拖动按\s*10|方向键调整|重叠安排分列显示/);
   assert.equal(await page.locator('.timetable-scroll .timetable-extra').count(), 0);
   assert.equal(await page.locator('vite-error-overlay').count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}
+function assertClose(actual, expected, context) {
+  assert.ok(Math.abs(actual - expected) <= 0.5, `${context}: ${actual} vs ${expected}`);
+}
+function assertLaneEdges(days, name) {
+  let fixed = 0,
+    single = 0,
+    overlaps = 0;
+  for (const day of days) {
+    for (const card of day.cards) {
+      if (card.lane === 0)
+        assertClose(card.box.x, day.left, `${name}: ${card.title} left grid edge`);
+      if (card.lane === card.lanes - 1) {
+        assertClose(card.box.right, day.right, `${name}: ${card.title} right grid edge`);
+      }
+      if (card.kind === 'course' && card.lanes === 1) fixed++;
+      if (card.kind === 'plan' && card.lanes === 1) single++;
+      for (const next of day.cards) {
+        if (
+          next.lane === card.lane + 1 &&
+          next.lanes === card.lanes &&
+          next.start < card.end &&
+          card.start < next.end
+        ) {
+          assertClose(card.box.right, next.box.x, `${name}: neighboring overlap cards`);
+          overlaps++;
+        }
+      }
+    }
+  }
+  assert.ok(
+    fixed > 0 && overlaps > 0,
+    `${name}: fixture must exercise fixed and overlapping cards`,
+  );
+  if (!name.endsWith('-neighbor'))
+    assert.ok(single > 0, `${name}: fixture must exercise solo plans`);
+}
+async function captureEdges(name) {
+  for (const [kind, selector] of [
+    ['solo', '.timeline-day[data-day="2026-11-16"]'],
+    ['overlap', '.timeline-day[data-day="2026-11-18"]'],
+  ]) {
+    const day = await page.locator(selector).boundingBox();
+    const card = await page
+      .locator(selector + ' .timeline-event')
+      .filter({
+        hasText: kind === 'solo' ? '周视图微调计划' : '项目实践',
+      })
+      .boundingBox();
+    await page.screenshot({
+      path: path.join(evidence, `week-edge-${name}-${kind}.png`),
+      clip: {
+        x: Math.floor(day.x - 8),
+        y: Math.floor(card.y - 12),
+        width: Math.ceil(day.width + 32),
+        height: Math.ceil(card.height + 24),
+      },
+    });
+  }
 }
 async function capture(name) {
   await page.mouse.move(10, 40);
@@ -207,6 +307,7 @@ try {
             new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
         );
         await capture(`${width}x${height}`);
+        await captureEdges(`${width}x${height}`);
         await assertFit(`${width}x${height}`);
         const canvas = await page.locator('.timetable-scroll').boundingBox();
         await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
@@ -299,6 +400,48 @@ try {
       await capture('small-history-undone');
     },
   );
+  await check(
+    'Drag creation preview fills its column and Escape preserves the library',
+    async () => {
+      const before = (await page.evaluate(() => window.teachshelf.snapshot())).state.tasks.length;
+      const day = page.locator('.timeline-day[data-day="2026-11-21"]');
+      const box = await day.boundingBox();
+      const start = await day.locator('.timeline-rule[data-minute="840"]').boundingBox();
+      const end = await day.locator('.timeline-rule[data-minute="900"]').boundingBox();
+      await page.mouse.move(box.x + box.width / 2, start.y + 3);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2, end.y + 3, { steps: 8 });
+      await day.locator('.creation-preview').waitFor();
+      const preview = await day.locator('.creation-preview').boundingBox();
+      const border = await day.evaluate((node) =>
+        parseFloat(getComputedStyle(node).borderLeftWidth),
+      );
+      assertClose(preview.x, box.x + border, 'Creation preview left grid edge');
+      assertClose(preview.x + preview.width, box.x + box.width, 'Creation preview right grid edge');
+      await page.screenshot({ path: path.join(evidence, 'week-edge-creation-preview.png') });
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+      await day.locator('.creation-preview').waitFor({ state: 'detached' });
+      assert.equal(
+        (await page.evaluate(() => window.teachshelf.snapshot())).state.tasks.length,
+        before,
+      );
+      await assertFit('small-creation-cancelled');
+    },
+  );
+  await check('Dark appearance preserves card edges and selected resize handles', async () => {
+    await button('切换深色外观').click();
+    await page.waitForFunction(
+      () =>
+        document.documentElement.dataset.theme === 'dark' &&
+        !document.querySelector('.appearance-curtain'),
+    );
+    await event().click();
+    await assertFit('small-dark-selected');
+    assert.equal((await layout()).selected.handles.length, 2);
+    await capture('small-dark-selected');
+    await captureEdges('small-dark');
+  });
   assert.deepEqual(errors, []);
   await fs.writeFile(
     path.join(evidence, 'week-layout-results.json'),

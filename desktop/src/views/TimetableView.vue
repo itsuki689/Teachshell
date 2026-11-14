@@ -622,6 +622,12 @@ function guardCurrent(value: { revision: string; root: string } | undefined) {
     !!value && value.root === store.snapshot?.root && value.revision === store.snapshot?.revision
   );
 }
+function laneStyle(item: { lane: number; laneCount: number }) {
+  return {
+    left: `${(item.lane * 100) / item.laneCount}%`,
+    width: `${100 / item.laneCount}%`,
+  };
+}
 function eventStyle(
   event: TimelineEvent & { top: number; height: number; lane: number; laneCount: number },
 ) {
@@ -630,8 +636,7 @@ function eventStyle(
     '--event-title-lines': Math.max(1, Math.min(4, Math.floor((event.height - 10) / 15))),
     top: event.top + 'px',
     height: event.height + 'px',
-    left: `calc(${(event.lane * 100) / event.laneCount}% + 3px)`,
-    width: `calc(${100 / event.laneCount}% - 6px)`,
+    ...laneStyle(event),
   };
 }
 async function chooseEvent(event: TimelineEvent) {
@@ -1014,8 +1019,7 @@ function resizeStyle(
 ) {
   return {
     top: item.top + (edge === 'end' ? item.height - 6 : 0) + 'px',
-    left: `calc(${(item.lane * 100) / item.laneCount}% + 3px)`,
-    width: `calc(${100 / item.laneCount}% - 6px)`,
+    ...laneStyle(item),
   };
 }
 function cancelKey(event: KeyboardEvent) {
@@ -2716,8 +2720,8 @@ function time(item: TimetableOccurrence) {
 }
 .creation-preview {
   position: absolute;
-  left: 3px;
-  right: 3px;
+  left: 0;
+  right: 0;
   pointer-events: none;
   z-index: 5;
   border: 1px dashed var(--accent);
