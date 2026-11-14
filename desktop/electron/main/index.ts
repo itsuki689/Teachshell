@@ -1201,7 +1201,11 @@ async function start() {
       headers.set('X-Content-Type-Options', 'nosniff');
       headers.set(
         'Content-Disposition',
-        "inline; filename*=UTF-8''" + encodeURIComponent(path.basename(file)),
+        "inline; filename*=UTF-8''" +
+          encodeURIComponent(
+            repo.state.materials.find((material) => material.id === item.id)?.originalName ??
+              path.basename(file),
+          ),
       );
       return new Response(response.body, { status: response.status, headers });
     } catch {

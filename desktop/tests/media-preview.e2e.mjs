@@ -104,6 +104,7 @@ try {
           document.querySelector('pdf-viewer')?.shadowRoot?.querySelector('viewer-toolbar')
             ?.docLength === 1,
       );
+      await viewer.getByText('测试文档.pdf', { exact: true }).waitFor();
       const pdfFrame = page.frames().find((f) => f.url().startsWith('shelf-preview:'));
       assert.equal(await pdfFrame.evaluate(() => typeof window.teachshelf), 'undefined');
     }
