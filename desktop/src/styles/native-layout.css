@@ -86,7 +86,7 @@
 .settings-card {
   border-radius: 12px;
 }
-/* The weekly canvas and the inspector scroll independently, as in Swift. */
+/* The weekly canvas fits the window; long inspector content scrolls independently. */
 .timetable-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(224px, 26%, 300px);
@@ -181,8 +181,8 @@
 .timetable-workspace > .timetable-scroll {
   padding: 0;
 }
-.timetable-workspace .timeline-board {
-  min-width: 590px;
+.timetable-workspace :is(.timeline-board, .timeline-ghost-board) {
+  min-width: 0;
   border-radius: 0;
   border: 0;
 }

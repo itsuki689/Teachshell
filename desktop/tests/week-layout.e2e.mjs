@@ -1,0 +1,318 @@
+/** Browser plugin not available. Real Electron layout QA with a disposable library. */
+import { _electron } from 'playwright';
+import electron from 'electron';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Repository } from '../electron/services/storage/repository.ts';
+import { undergraduateSectionTimes } from '../shared/timetable.ts';
+
+const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-week-layout-')));
+const evidence = process.env.TEACHSHELF_SCREENSHOT_DIR || path.join(root, 'screenshots');
+await fs.mkdir(evidence, { recursive: true });
+const repo = await Repository.open(path.join(root, 'library'), { create: true });
+const sample = JSON.parse(
+  await fs.readFile(path.join(desktop, '../Resources/Timetable/Sample-undergraduate.json'), 'utf8'),
+);
+const { summary } = await repo.importTimetable(sample);
+const termID = summary.termID;
+await repo.saveTimetableSettings(termID, {
+  weekOneMonday: '2026-09-07T00:00:00+08:00',
+  weekCount: 16,
+  sectionTimes: undergraduateSectionTimes,
+});
+const meetingID = repo.state.timetableTerms[0].meetings.find(
+  (meeting) => meeting.title === '高等数学 A' && meeting.weekday === 1,
+).id;
+await repo.rescheduleTimetableClass(termID, meetingID, '2026-11-09', {
+  date: '2026-11-10',
+  startSection: 3,
+  sectionCount: 2,
+  classroom: '模拟调课教室',
+});
+await repo.cancelTimetableClass(termID, meetingID, '2026-11-02', '模拟停课记录');
+for (const [title, day, start, end] of [
+  ['周视图微调计划', '2026-11-16', '10:30', '11:20'],
+  ['短时复习', '2026-11-17', '08:00', '08:15'],
+  ['项目实践', '2026-11-18', '14:00', '17:00'],
+  ['末节总结', '2026-11-22', '20:30', '21:20'],
+  ['午夜前复习', '2026-11-22', '23:10', '23:50'],
+]) {
+  await repo.savePlan({
+    title,
+    startsAt: `${day}T${start}:00+08:00`,
+    endsAt: `${day}T${end}:00+08:00`,
+    hasExecutionTime: true,
+    isAllDay: false,
+  });
+}
+await repo.saveAppearance({ appearance: 'light' });
+await repo.close();
+
+let app, page;
+const checks = [],
+  errors = [],
+  layouts = [];
+const button = (name) => page.getByRole('button', { name, exact: true });
+const event = () => page.locator('.timeline-event').filter({ hasText: '周视图微调计划' });
+async function check(name, fn) {
+  await fn();
+  checks.push(name);
+  console.log('PASS', name);
+}
+async function layout() {
+  return page.locator('.timetable-scroll').evaluate((canvas) => {
+    const rect = (element) => {
+      const box = element.getBoundingClientRect();
+      return {
+        x: box.x,
+        y: box.y,
+        right: box.right,
+        bottom: box.bottom,
+        width: box.width,
+        height: box.height,
+      };
+    };
+    const board = canvas.querySelector('.timeline-board');
+    return {
+      viewport: { width: innerWidth, height: innerHeight },
+      canvas: {
+        ...rect(canvas),
+        clientWidth: canvas.clientWidth,
+        clientHeight: canvas.clientHeight,
+        scrollWidth: canvas.scrollWidth,
+        scrollHeight: canvas.scrollHeight,
+        scrollTop: canvas.scrollTop,
+        scrollLeft: canvas.scrollLeft,
+      },
+      board: rect(board),
+      days: [...board.querySelectorAll('.timeline-header > button')].map(rect),
+      sections: [...board.querySelectorAll('.axis-section')].map(rect),
+      labels: [...board.querySelectorAll('.axis-time')].map(rect),
+      body: rect(board.querySelector('.timeline-body')),
+      lateEvent: rect(board.querySelector('.timeline-event[data-start="1390"]')),
+      titles: [...board.querySelectorAll('.timeline-event strong')].map((title) => ({
+        text: title.textContent,
+        title: rect(title),
+        card: rect(title.closest('.timeline-event')),
+      })),
+      text: canvas.innerText,
+    };
+  });
+}
+async function assertFit(name) {
+  const info = await layout();
+  layouts.push({ name, ...info });
+  const { canvas, board, days, sections, labels, body, lateEvent } = info;
+  assert.ok(canvas.clientHeight > 200 && canvas.clientWidth > 300, JSON.stringify(info));
+  assert.ok(
+    canvas.scrollHeight <= canvas.clientHeight + 1,
+    `Vertical overflow: ${JSON.stringify(info)}`,
+  );
+  assert.ok(
+    canvas.scrollWidth <= canvas.clientWidth + 1,
+    `Horizontal overflow: ${JSON.stringify(info)}`,
+  );
+  assert.equal(canvas.scrollTop, 0);
+  assert.equal(canvas.scrollLeft, 0);
+  assert.equal(days.length, 7);
+  const inside = (box) =>
+    box.x >= canvas.x - 1 &&
+    box.right <= canvas.right + 1 &&
+    box.y >= canvas.y - 1 &&
+    box.bottom <= canvas.bottom + 1 &&
+    box.height > 0 &&
+    box.width > 0;
+  assert.ok(
+    [board, body, ...days, sections[0], sections.at(-1), labels[0], labels.at(-1), lateEvent].every(
+      inside,
+    ),
+    `Week or first/last section is clipped: ${JSON.stringify(info)}`,
+  );
+  assert.ok(info.titles.some(({ text }) => text === '周视图微调计划'));
+  for (const { text, title, card } of info.titles) {
+    assert.ok(
+      title.y >= card.y - 0.5 &&
+        title.bottom <= card.bottom + 0.5 &&
+        title.x >= card.x - 0.5 &&
+        title.right <= card.right + 0.5,
+      `Title is clipped by its event card: ${JSON.stringify({ text, title, card })}`,
+    );
+  }
+  assert.doesNotMatch(info.text, /课程按实际节次时间排列|拖动按\s*10|方向键调整|重叠安排分列显示/);
+  assert.equal(await page.locator('.timetable-scroll .timetable-extra').count(), 0);
+  assert.equal(await page.locator('vite-error-overlay').count(), 0);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}
+async function capture(name) {
+  await page.mouse.move(10, 40);
+  await page.screenshot({ path: path.join(evidence, `week-layout-${name}.png`) });
+}
+async function waitTime(start, end) {
+  await page.waitForFunction(
+    ({ start, end }) => {
+      const card = document.querySelector('.timeline-event.selected');
+      return (
+        card?.getAttribute('data-start') === String(start) &&
+        card?.getAttribute('data-end') === String(end)
+      );
+    },
+    { start, end },
+  );
+}
+
+try {
+  app = await _electron.launch({
+    executablePath: process.env.TEACHSHELF_EXECUTABLE || electron,
+    args: process.env.TEACHSHELF_EXECUTABLE ? [] : [desktop],
+    cwd: desktop,
+    env: { ...process.env, TEACHSHELF_TEST_ROOT: root },
+  });
+  page = await app.firstWindow();
+  page.setDefaultTimeout(10000);
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  await page.waitForSelector('.app-body');
+  assert.match(page.url(), /^file:/);
+  assert.match(await page.title(), /Teachshell/);
+  await page.locator('.sidebar').getByRole('button', { name: '计划', exact: true }).click();
+  await page.locator('.timeline-board').waitFor();
+  await page.getByLabel('跳转日期', { exact: true }).fill('2026-11-16');
+  await event().waitFor();
+  for (const [width, height] of [
+    [1260, 800],
+    [1020, 680],
+    [1440, 900],
+  ]) {
+    await check(
+      `${width}x${height}: full week fits without horizontal or vertical canvas scrolling`,
+      async () => {
+        await app.evaluate(
+          ({ BrowserWindow }, bounds) => {
+            const window = BrowserWindow.getAllWindows()[0];
+            window.setBounds(bounds);
+            window.show();
+            window.focus();
+          },
+          { width, height },
+        );
+        // The grid's ResizeObserver updates minute geometry in the following frame.
+        await page.evaluate(
+          () =>
+            new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
+        await capture(`${width}x${height}`);
+        await assertFit(`${width}x${height}`);
+        const canvas = await page.locator('.timetable-scroll').boundingBox();
+        await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
+        await page.mouse.wheel(0, 240);
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+        await assertFit(`${width}x${height}-wheel`);
+      },
+    );
+  }
+  await check(
+    'Small window selection, minute adjustment and undo preserve the fixed week canvas',
+    async () => {
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setBounds({ width: 1020, height: 680 }),
+      );
+      await event().click();
+      await button('开始推迟1分钟').click();
+      await waitTime(631, 680);
+      await assertFit('small-selected-adjusted');
+      await capture('small-selected-adjusted');
+      await button('撤销计划修改').click();
+      await waitTime(630, 680);
+      await assertFit('small-selected-undone');
+      const current = await page.evaluate(() => window.teachshelf.snapshot());
+      assert.equal(current.state.timetableTerms[0].reschedules.length, 1);
+      assert.equal(current.state.timetableTerms[0].cancellations.length, 1);
+      assert.ok(
+        current.state.timetableTerms[0].meetings.some((meeting) => meeting.title === '自主研习'),
+      );
+      assert.ok(
+        await page
+          .locator('.schedule-options')
+          .getByRole('button', { name: '查看未定时课程 自主研习', exact: true })
+          .count(),
+      );
+      await capture('small-selected-undone');
+    },
+  );
+  await check(
+    'Twelve sections and late Sunday activity remain inside the small week canvas',
+    async () => {
+      await page.evaluate(
+        async ({ termID, sectionTimes }) => {
+          await window.teachshelf.saveTimetableSettings(termID, {
+            weekOneMonday: '2026-09-07T00:00:00+08:00',
+            weekCount: 16,
+            sectionTimes,
+          });
+        },
+        {
+          termID,
+          sectionTimes: [
+            ...undergraduateSectionTimes,
+            { section: 12, startMinute: 1320, endMinute: 1380 },
+          ],
+        },
+      );
+      await page.waitForFunction(
+        () => document.querySelectorAll('.timeline-board .axis-section').length === 12,
+      );
+      await assertFit('small-twelve-sections');
+      await capture('small-twelve-sections');
+    },
+  );
+  await check(
+    'Moved history remains usable in the inspector without moving the week canvas',
+    async () => {
+      const history = page.locator('.schedule-options .timetable-history');
+      await history.locator('summary').click();
+      assert.equal(
+        await history.getByRole('button', { name: '还原调课', exact: true }).isVisible(),
+        true,
+      );
+      assert.equal(
+        await history.getByRole('button', { name: '恢复课程', exact: true }).isVisible(),
+        true,
+      );
+      await history.getByRole('button', { name: '恢复课程', exact: true }).click();
+      await page.waitForFunction(
+        async () =>
+          (await window.teachshelf.snapshot()).state.timetableTerms[0].cancellations.length === 0,
+      );
+      await assertFit('small-history-restored');
+      await button('撤销上次课表修改').click();
+      await page.waitForFunction(
+        async () =>
+          (await window.teachshelf.snapshot()).state.timetableTerms[0].cancellations.length === 1,
+      );
+      await assertFit('small-history-undone');
+      await capture('small-history-undone');
+    },
+  );
+  assert.deepEqual(errors, []);
+  await fs.writeFile(
+    path.join(evidence, 'week-layout-results.json'),
+    JSON.stringify({ checks, errors, layouts }, null, 2),
+  );
+  console.log(JSON.stringify({ passed: checks.length, evidence, root }));
+} catch (error) {
+  if (page) await capture('failure').catch(() => {});
+  await fs.writeFile(
+    path.join(evidence, 'week-layout-results.json'),
+    JSON.stringify({ checks, errors, layouts, failure: String(error) }, null, 2),
+  );
+  console.error(JSON.stringify({ evidence, root, errors }));
+  throw error;
+} finally {
+  if (app) await app.close();
+}

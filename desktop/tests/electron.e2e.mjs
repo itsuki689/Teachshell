@@ -686,6 +686,7 @@ try {
       await confirmation.getByRole('button', { name: '取消本次', exact: true }).click();
       await until((s) => s.timetableTerms[0].cancellations.length === 1);
       assert.equal(await page.locator('.timetable-event').count(), 3);
+      await page.getByText('调课与停课记录', { exact: true }).click();
       await page.getByRole('button', { name: '恢复课程', exact: true }).click();
       await until((s) => s.timetableTerms[0].cancellations.length === 0);
       assert.equal(await page.locator('.timetable-event').count(), 4);

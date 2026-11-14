@@ -32,6 +32,7 @@ const tests = [
   'app-update.e2e.mjs',
   'e2e-ui-parity.mjs',
   'page-layout.e2e.mjs',
+  'week-layout.e2e.mjs',
   'controls-parity.e2e.mjs',
   'appearance-week.e2e.mjs',
 ];

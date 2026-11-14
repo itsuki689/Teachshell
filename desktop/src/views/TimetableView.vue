@@ -116,6 +116,7 @@ const fixedEditing = ref(false),
     },
   }),
   grid = ref<HTMLElement>(),
+  timelineBody = ref<HTMLElement>(),
   agendaScroll = ref<HTMLElement>(),
   scroll = ref<HTMLElement>();
 watch([() => ui.day, scheduleMode], async () => {
@@ -126,10 +127,11 @@ const selectedEventID = ref(''),
   viewportHeight = ref(600);
 let viewportObserver: ResizeObserver | undefined;
 watch(
-  scroll,
+  timelineBody,
   (element) => {
     viewportObserver?.disconnect();
     if (element) {
+      viewportHeight.value = element.clientHeight;
       viewportObserver = new ResizeObserver(() => {
         viewportHeight.value = element.clientHeight;
       });
@@ -519,11 +521,7 @@ const sections = computed(() =>
   ),
 );
 const timeline = computed(() =>
-  scheduleTimeline(
-    Math.max(260, viewportHeight.value - 68),
-    sections.value,
-    term.value?.sectionTimes ?? [],
-  ),
+  scheduleTimeline(viewportHeight.value, sections.value, term.value?.sectionTimes ?? []),
 );
 const makeTimelineDays = (date: string) =>
   makeDays(date).map((day) => {
@@ -629,6 +627,7 @@ function eventStyle(
 ) {
   return {
     '--event-color': event.color,
+    '--event-title-lines': Math.max(1, Math.min(4, Math.floor((event.height - 10) / 15))),
     top: event.top + 'px',
     height: event.height + 'px',
     left: `calc(${(event.lane * 100) / event.laneCount}% + 3px)`,
@@ -1322,7 +1321,6 @@ function time(item: TimetableOccurrence) {
         <header class="workspace-header">
           <div class="heading-block">
             <h1>计划</h1>
-            <p>按北京时间与学期周次展示课程，保留原有调课与停课记录。</p>
           </div>
           <div class="toolbar-controls">
             <button
@@ -1437,7 +1435,6 @@ function time(item: TimetableOccurrence) {
                 :disabled="!filters.showsFixed"
               />编辑固定课程与计划</label
             >
-            <span class="muted small">拖动只调整本次 · Esc 取消</span>
           </div>
           <div
             v-if="mode === 'timeline'"
@@ -1533,15 +1530,16 @@ function time(item: TimetableOccurrence) {
                   还原调课
                 </button>
               </template>
-              <span v-else class="small muted">{{
-                chosen.clipped
-                  ? '跨天安排请双击打开详情调整，保留完整时长'
-                  : chosen.fixed && !fixedEditing
-                    ? '固定计划已锁定'
-                    : '可拖动调整本次；截止与其他发生项保持不变'
-              }}</span> </template
-            ><span v-else class="muted small">选择一个安排查看详情；固定课程默认锁定。</span>
+              <span v-if="chosen.clipped" class="small muted">跨天安排请打开详情调整</span>
+              <span v-else-if="chosen.fixed && !fixedEditing" class="small muted"
+                >固定计划已锁定</span
+              >
+            </template>
+            <span v-else class="muted small">选择安排查看详情</span>
           </div>
+          <p v-if="timelineDays.some((d) => d.withoutTime.length)" class="schedule-notice">
+            部分课程缺少节次时间，可在学期设置中补充。
+          </p>
         </template>
         <p v-if="term && term.weekOneMonday == null" class="schedule-notice">
           此学期尚未设置开学日期。周视图按周次显示课程，设置日期后再与活动计划对应。
@@ -1613,6 +1611,39 @@ function time(item: TimetableOccurrence) {
             </button></template
           >
         </div>
+        <details
+          v-if="
+            scheduleMode === 'week' &&
+            term &&
+            (term.reschedules.length || term.cancellations.length)
+          "
+          class="timetable-history"
+        >
+          <summary>调课与停课记录</summary>
+          <template v-if="term.reschedules.length"
+            ><h3>调课记录</h3>
+            <div v-for="r in term.reschedules" :key="r.id" class="cancel-row">
+              <span
+                >{{ shanghaiDayKey(r.originalDate) }} → {{ shanghaiDayKey(r.date) }} ·
+                {{ r.meeting.title }}</span
+              ><button @click="restoreMove(r.id)">还原调课</button>
+            </div></template
+          ><template v-if="term.cancellations.length"
+            ><h3>停课记录</h3>
+            <div v-for="c in term.cancellations" :key="c.id" class="cancel-row">
+              <span
+                >{{ shanghaiDayKey(c.date) }} · {{ c.title }}
+                <span class="muted">{{ c.reason }}</span></span
+              ><button
+                @click="
+                  store.change(() => api.restoreTimetableClass(term!.id, c.id), '已恢复本次课程')
+                "
+              >
+                恢复课程
+              </button>
+            </div></template
+          >
+        </details>
       </div>
       <footer class="schedule-create">
         <button aria-label="新建计划" @click="createPlan('timed')">＋ 新建计划</button>
@@ -1779,7 +1810,12 @@ function time(item: TimetableOccurrence) {
       </section>
     </div>
     <template v-else-if="term || mode === 'timeline'">
-      <div class="timetable-scroll" ref="scroll" @scroll="clearDrag">
+      <div
+        class="timetable-scroll"
+        :class="{ 'timeline-canvas': mode === 'timeline' && !undatedWeek }"
+        ref="scroll"
+        @scroll="clearDrag"
+      >
         <div v-if="term && term.weekOneMonday == null" class="empty-state compact">
           <CalendarDays :size="38" />
           <h2>第 {{ week }} 周 · 尚未关联日期</h2>
@@ -1801,9 +1837,6 @@ function time(item: TimetableOccurrence) {
           </div>
         </div>
         <template v-else-if="mode === 'timeline'">
-          <p v-if="timelineDays.some((d) => d.withoutTime.length)" class="info-note">
-            部分课程未配置完整节次时间，保留在课程列表中。请先到学期设置填写时间后再拖动。
-          </p>
           <div class="week-viewport" :class="{ 'capturing-week': capturingWeek }">
             <div ref="weekStrip" class="week-strip">
               <div
@@ -1841,7 +1874,14 @@ function time(item: TimetableOccurrence) {
                     >
                   </button>
                 </div>
-                <div class="timeline-body" :style="{ height: timeline.height + 'px' }">
+                <div
+                  class="timeline-body"
+                  :ref="
+                    (el) => {
+                      if (page.offset === 0) timelineBody = el as HTMLElement | undefined;
+                    }
+                  "
+                >
                   <div class="timeline-axis">
                     <template v-for="s in timeline.times" :key="s.section">
                       <span class="axis-time" :style="{ top: timeline.y(s.startMinute) + 'px' }">{{
@@ -1926,7 +1966,7 @@ function time(item: TimetableOccurrence) {
                           :class="[
                             page.offset === 0 ? 'timeline-event' : 'timeline-ghost-event',
                             {
-                              'compact-card': item.height < 24,
+                              'compact-card': item.height < 25,
                               selected: page.offset === 0 && chosen?.id === item.id,
                               locked: item.clipped || (item.fixed && !fixedEditing),
                               dragging: drag?.active && drag.event.id === item.id,
@@ -2037,11 +2077,6 @@ function time(item: TimetableOccurrence) {
               </div>
             </div>
           </div>
-          <p class="field-note">
-            课程按实际节次时间排列，小课间压缩显示。拖动按 10
-            分钟吸附，保留准确时长；选中后可拖动上下边缘。方向键调整 10 分钟或 1 天，+/- 调整 1
-            分钟。重叠安排分列显示。
-          </p>
         </template>
         <div v-else class="week-board">
           <section v-for="day in days" :key="day.weekday" class="week-day">
@@ -2092,40 +2127,6 @@ function time(item: TimetableOccurrence) {
               {{ day.day === undefined ? '学期范围外' : '无课程' }}
             </p>
           </section>
-        </div>
-        <div v-if="term" class="timetable-extra">
-          <template v-if="term.reschedules.length"
-            ><h3>调课记录</h3>
-            <div v-for="r in term.reschedules" :key="r.id" class="cancel-row">
-              <span
-                >{{ shanghaiDayKey(r.originalDate) }} → {{ shanghaiDayKey(r.date) }} ·
-                {{ r.meeting.title }}</span
-              ><button @click="restoreMove(r.id)">还原调课</button>
-            </div></template
-          ><template v-if="term.meetings.some((m) => !isScheduled(m))"
-            ><h3>待安排</h3>
-            <button
-              v-for="m in term.meetings.filter((m) => !isScheduled(m))"
-              :key="m.id"
-              @click="openMeeting(m.id)"
-            >
-              {{ m.title }} · {{ m.teacher }} <span class="muted">{{ m.note }}</span>
-            </button></template
-          ><template v-if="term.cancellations.length"
-            ><h3>停课记录</h3>
-            <div v-for="c in term.cancellations" :key="c.id" class="cancel-row">
-              <span
-                >{{ shanghaiDayKey(c.date) }} · {{ c.title }}
-                <span class="muted">{{ c.reason }}</span></span
-              ><button
-                @click="
-                  store.change(() => api.restoreTimetableClass(term!.id, c.id), '已恢复本次课程')
-                "
-              >
-                恢复课程
-              </button>
-            </div></template
-          >
         </div>
       </div></template
     >
@@ -2354,7 +2355,7 @@ function time(item: TimetableOccurrence) {
   font-size: 11px;
 }
 :is(.timeline-board, .timeline-ghost-board) {
-  min-width: 730px;
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
@@ -2365,6 +2366,7 @@ function time(item: TimetableOccurrence) {
   grid-template-columns: 76px repeat(7, minmax(0, 1fr));
   background: var(--surface);
   height: 66px;
+  flex: none;
   border-bottom: 1px solid var(--border);
 }
 .timeline-header > button {
@@ -2393,6 +2395,8 @@ function time(item: TimetableOccurrence) {
 .timeline-body {
   position: relative;
   display: flex;
+  flex: 1;
+  min-height: 0;
 }
 .timeline-axis {
   width: 76px;
@@ -2544,6 +2548,9 @@ function time(item: TimetableOccurrence) {
   flex: 1;
   padding: 18px 22px;
 }
+.timetable-scroll.timeline-canvas {
+  overflow: clip;
+}
 .week-board {
   display: grid;
   grid-template-columns: repeat(7, minmax(105px, 1fr));
@@ -2617,12 +2624,17 @@ function time(item: TimetableOccurrence) {
   text-align: center;
   margin-top: 25px;
 }
-.timetable-extra {
-  padding-top: 22px;
+.timetable-history {
+  margin: 0 14px 14px;
+  font-size: 12px;
 }
-.timetable-extra h3 {
-  font-size: 14px;
-  margin: 18px 0 12px;
+.timetable-history summary {
+  cursor: pointer;
+  padding-block: 8px;
+}
+.timetable-history h3 {
+  font-size: 12px;
+  margin: 12px 0 8px;
 }
 .cancel-row {
   display: flex;
@@ -2733,14 +2745,19 @@ function time(item: TimetableOccurrence) {
 .week-viewport {
   overflow: clip;
   position: relative;
+  height: 100%;
 }
 .week-strip {
   position: relative;
   transform: translate3d(0, 0, 0);
+  height: 100%;
 }
 .week-strip > :is(.timeline-board, .timeline-ghost-board) {
   position: relative;
   width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 .week-strip > .week-neighbor {
   position: absolute;
@@ -2754,7 +2771,11 @@ function time(item: TimetableOccurrence) {
 :is(.timeline-event, .timeline-ghost-event) strong {
   font-size: 13px;
   line-height: 15px;
-  max-height: 60px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--event-title-lines);
+  max-height: calc(var(--event-title-lines) * 15px);
+  max-width: 100%;
   flex-shrink: 0;
   overflow: hidden;
 }
@@ -2784,8 +2805,10 @@ function time(item: TimetableOccurrence) {
   padding-block: 0;
 }
 :is(.timeline-event, .timeline-ghost-event).compact-card strong {
+  display: block;
   font-size: 10px;
   line-height: 12px;
+  max-height: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
   max-width: 100%;
