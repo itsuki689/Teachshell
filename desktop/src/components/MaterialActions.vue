@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { Copy, Download, ExternalLink, FolderOpen, MoveRight, Trash2, Eye } from 'lucide-vue-next';
-export type MaterialAction = 'copy' | 'zip' | 'open' | 'reveal' | 'preview' | 'move' | 'remove';
+export type MaterialAction =
+  'quickLook' | 'copy' | 'zip' | 'open' | 'reveal' | 'preview' | 'move' | 'remove';
 const props = defineProps<{ x: number; y: number; count: number }>();
 const emit = defineEmits<{ action: [value: MaterialAction]; close: [] }>();
 const mac = /Mac/.test(navigator.platform);
@@ -9,6 +10,7 @@ const menu = ref<HTMLElement>();
 let previous: HTMLElement | null = null;
 const actions: { value: MaterialAction; label: string; icon: typeof Copy; single?: boolean }[] = [
   { value: 'open', label: '用系统应用打开', icon: ExternalLink, single: true },
+  ...(mac ? [{ value: 'quickLook' as const, label: '快速查看', icon: Eye, single: true }] : []),
   { value: 'preview', label: '预览', icon: Eye, single: true },
   { value: 'reveal', label: '在文件管理器中显示', icon: FolderOpen, single: true },
   { value: 'copy', label: '复制文件', icon: Copy },

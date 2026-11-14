@@ -369,6 +369,25 @@ export class HomeworkService {
       return selected;
     });
   }
+  /** Resolve the entire selection before any clipboard/shell side effect occurs. */
+  withResolvedPaths<T>(
+    courseID: string | undefined,
+    paths: string[],
+    action: (files: string[]) => T,
+  ): Promise<T> {
+    return this.access(courseID, async (repo, _state, base) => {
+      if (!Array.isArray(paths) || !paths.length || paths.length > 5000)
+        throw new Error('请选择1至5000个作业项目');
+      const files: string[] = [];
+      for (const rel of new Set(paths)) {
+        const file = await child(base, rel);
+        await entry(base, file);
+        files.push(file);
+      }
+      if (this.getRepository() !== repo) throw new Error('资料库已切换');
+      return action(files);
+    });
+  }
   mountPath(courseID: string, candidate: string): Promise<string> {
     const repo = this.getRepository();
     return repo.withWorkspace(async (state) => {

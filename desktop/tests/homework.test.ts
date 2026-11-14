@@ -377,3 +377,98 @@ test('external volumes without hard links use exclusive copying and preserve the
     await f.cleanup();
   }
 });
+
+test('selected homework paths resolve in order once and preserve files before copying', async () => {
+  const f = await fixture();
+  try {
+    const listing = await f.service.list(f.id);
+    await file(listing.root, '子目录/甲.txt', '甲');
+    await file(listing.root, '乙.txt', '乙');
+    let copied: string[] = [];
+    assert.equal(
+      await f.service.withResolvedPaths(
+        f.id,
+        ['子目录/甲.txt', '乙.txt', '子目录/甲.txt'],
+        (paths) => {
+          copied = paths;
+          return paths.length;
+        },
+      ),
+      2,
+    );
+    assert.deepEqual(copied, [
+      path.join(listing.root, '子目录/甲.txt'),
+      path.join(listing.root, '乙.txt'),
+    ]);
+    assert.equal(
+      await f.service.withResolvedPaths(f.id, ['子目录'], (paths) => paths[0]),
+      path.join(listing.root, '子目录'),
+    );
+    assert.equal(await f.service.withResolvedPaths(f.id, [''], (paths) => paths[0]), listing.root);
+    assert.equal(await fs.readFile(copied[0], 'utf8'), '甲');
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test('copying homework paths is all-or-nothing for invalid selections and obeys the workspace guard', async () => {
+  const f = await fixture();
+  try {
+    const base = (await f.service.list(f.id)).root;
+    await file(base, 'safe.txt', 'safe');
+    const secret = await file(f.root, 'private.txt', 'private');
+    await fs.symlink(secret, path.join(base, 'link.txt'));
+    let calls = 0;
+    for (const paths of [
+      [],
+      ['safe.txt', '../private.txt'],
+      ['safe.txt', 'missing.txt'],
+      ['safe.txt', 'link.txt'],
+    ]) {
+      await assert.rejects(f.service.withResolvedPaths(f.id, paths, () => ++calls));
+    }
+    await assert.rejects(
+      f.repo.withMutationGuard(
+        () => {
+          throw Error('stale guard');
+        },
+        () => f.service.withResolvedPaths(f.id, ['safe.txt'], () => ++calls),
+      ),
+      /stale guard/,
+    );
+    assert.equal(calls, 0);
+    assert.equal(await fs.readFile(secret, 'utf8'), 'private');
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test('copying homework paths refuses a workspace switch while paths are being resolved', async () => {
+  const f = await fixture();
+  const other = await Repository.open(path.join(f.root, 'Other'), { create: true });
+  let active = f.repo,
+    copied = false;
+  const service = new HomeworkService(() => active);
+  let stub: ReturnType<typeof mock.method> | undefined;
+  try {
+    const base = (await service.list(f.id)).root;
+    const filePath = await file(base, 'answer.txt', 'answer');
+    const original = fs.lstat;
+    stub = mock.method(fs, 'lstat', async (...args: Parameters<typeof fs.lstat>) => {
+      const stat = await original(...args);
+      if (args[0] === filePath) active = other;
+      return stat;
+    });
+    await assert.rejects(
+      service.withResolvedPaths(f.id, ['answer.txt'], () => {
+        copied = true;
+      }),
+      /已切换/,
+    );
+    assert.equal(copied, false);
+  } finally {
+    stub?.mock.restore();
+    await other.close();
+    await f.cleanup();
+  }
+});

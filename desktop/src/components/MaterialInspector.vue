@@ -7,12 +7,13 @@ import type { Material } from '../../shared/model';
 import { useLibrary } from '../stores/library';
 import MaterialVersions from './MaterialVersions.vue';
 const showVersions = ref(false);
+const nativePreview = /Mac/.test(navigator.platform);
 async function openVersions() {
   if (await store.requestLeave()) showVersions.value = true;
 }
 import { useUnsavedCloseGuard } from '../composables/useUnsavedCloseGuard';
 const props = defineProps<{ material: Material }>(),
-  emit = defineEmits<{ close: []; preview: [id: string] }>(),
+  emit = defineEmits<{ close: []; preview: [id: string]; quickLook: [id: string] }>(),
   store = useLibrary();
 const form = reactive({ title: '', category: '', tags: '', notes: '', filename: '' }),
   initial = ref('');
@@ -156,6 +157,14 @@ const size = computed(() =>
           <Star :size="17" :fill="material.isFavorite ? 'currentColor' : 'none'" />
         </button>
       </div>
+      <button
+        v-if="nativePreview"
+        class="native-preview"
+        :disabled="material.isMissing"
+        @click="emit('quickLook', material.id)"
+      >
+        快速查看 · ⌘Y
+      </button>
       <form class="form-stack" @submit.prevent="save">
         <label>显示标题<input v-model="form.title" required /></label
         ><label
@@ -200,3 +209,10 @@ const size = computed(() =>
   </aside>
   <MaterialVersions v-if="showVersions" :material-id="material.id" @close="showVersions = false" />
 </template>
+<style scoped>
+.native-preview {
+  width: 100%;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+</style>

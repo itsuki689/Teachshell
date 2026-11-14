@@ -242,6 +242,21 @@ async function backup() {
   const result = await store.run(() => api.backupLibrary(), '资料库备份完成');
   if (result) store.status = '备份已保存到 ' + result;
 }
+async function restoreBackup() {
+  if (store.busy || !(await store.requestLeave())) return;
+  const snapshot = store.snapshot;
+  if (!snapshot) return;
+  cancelTest();
+  const result = await store.run(
+    () => api.restoreLibrary({ root: snapshot.root, revision: snapshot.revision }),
+    '还原备份操作已结束',
+    false,
+  );
+  if (result) {
+    store.accept(result);
+    store.status = '资料库已恢复，恢复前内容保留在 History';
+  } else if (result === null) store.status = '已取消还原备份';
+}
 async function copyMCP(mode: 'http' | 'stdio' = 'http') {
   await store.run(() => api.copyMCPConfiguration(mode), 'MCP 配置已复制');
 }
@@ -335,6 +350,20 @@ async function copyMCP(mode: 'http' | 'stdio' = 'http') {
               </button>
             </div>
             <p class="field-note">外部引用与挂载目录保留在原位置，请另外备份这些文件。</p>
+            <div class="setting-row">
+              <div>
+                <strong>还原备份</strong>
+                <p>
+                  用备份替换当前课程、资料、计划和聊天；恢复前内容保留在当前资料库的 History 中。
+                </p>
+              </div>
+              <button @click="restoreBackup" :disabled="!!store.busy || saving">
+                <History :size="16" />还原备份…
+              </button>
+            </div>
+            <p class="field-note">
+              支持完整资料库目录及原版备份包。备份原件、外部引用和挂载目录不会被修改。
+            </p>
           </div>
         </section>
         <section v-show="ui.settingsTab === 'assistant'" class="settings-section">

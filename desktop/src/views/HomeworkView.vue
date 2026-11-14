@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, computed, onUnmounted } from 'vue';
+import { ref, watch, computed, onUnmounted, nextTick } from 'vue';
 import {
   Folder,
   File,
@@ -10,11 +10,14 @@ import {
   ArrowLeft,
   Pencil,
   Search,
+  Copy,
 } from 'lucide-vue-next';
 import type { HomeworkEntry, HomeworkListing } from '../../shared/api';
 import AppSymbol from '../components/AppSymbol.vue';
 import { useLibrary } from '../stores/library';
 import Modal from '../components/Modal.vue';
+import HomeworkActions from '../components/HomeworkActions.vue';
+import type { HomeworkAction } from '../components/HomeworkActions.vue';
 const api = window.teachshelf,
   store = useLibrary(),
   course = ref(store.courseID ?? ''),
@@ -23,12 +26,185 @@ const api = window.teachshelf,
   editing = ref<HomeworkEntry | null | undefined>(undefined),
   name = ref('');
 const loading = ref(false),
-  query = ref('');
+  query = ref(''),
+  selected = ref<string[]>([]),
+  anchor = ref(''),
+  cursor = ref(''),
+  dropActive = ref(false),
+  contextMenu = ref<{ x: number; y: number }>(),
+  grid = ref<HTMLElement>();
 const entries = computed(() =>
   (listing.value?.entries ?? []).filter((entry) =>
     entry.name.toLocaleLowerCase().includes(query.value.toLocaleLowerCase()),
   ),
 );
+const chosen = computed(() =>
+  entries.value.filter((item) => selected.value.includes(item.relativePath)),
+);
+function clearSelection() {
+  selected.value = [];
+  anchor.value = cursor.value = '';
+  contextMenu.value = undefined;
+}
+function select(entry: HomeworkEntry, event: MouseEvent) {
+  if (loading.value || store.busy) return;
+  contextMenu.value = undefined;
+  const key = entry.relativePath;
+  if (event.shiftKey && anchor.value) {
+    const paths = entries.value.map((item) => item.relativePath),
+      start = paths.indexOf(anchor.value),
+      end = paths.indexOf(key);
+    selected.value =
+      start < 0 ? [key] : paths.slice(Math.min(start, end), Math.max(start, end) + 1);
+  } else if (event.metaKey || event.ctrlKey) {
+    selected.value = selected.value.includes(key)
+      ? selected.value.filter((path) => path !== key)
+      : [...selected.value, key];
+    anchor.value = key;
+  } else {
+    selected.value = [key];
+    anchor.value = key;
+  }
+  cursor.value = key;
+}
+function showContext(event: MouseEvent, entry: HomeworkEntry) {
+  if (loading.value || store.busy) return;
+  if (!selected.value.includes(entry.relativePath)) {
+    selected.value = [entry.relativePath];
+    cursor.value = anchor.value = entry.relativePath;
+  }
+  contextMenu.value = { x: event.clientX, y: event.clientY };
+}
+async function openItems(items = chosen.value) {
+  contextMenu.value = undefined;
+  if (items.length === 1 && items[0].isDirectory) return go(items[0].relativePath);
+  const target = location();
+  for (const item of items) {
+    if (!sameLocation(target)) return;
+    await store.run(() => api.openHomework(target.course || undefined, item.relativePath));
+  }
+}
+function guard() {
+  return { root: store.snapshot!.root, revision: store.snapshot!.revision };
+}
+async function copyPaths(paths = chosen.value.map((entry) => entry.relativePath)) {
+  contextMenu.value = undefined;
+  if (!paths.length || !store.snapshot) return;
+  const target = location(),
+    expected = guard();
+  await store.read(
+    () => api.copyHomeworkPaths(target.course || undefined, paths, expected),
+    '作业路径已复制',
+  );
+}
+async function act(action: HomeworkAction) {
+  if (action === 'copy') return copyPaths();
+  if (action === 'open') return openItems();
+  contextMenu.value = undefined;
+  const target = location();
+  for (const item of chosen.value) {
+    if (!sameLocation(target)) return;
+    await store.read(() => api.revealHomework(target.course || undefined, item.relativePath));
+  }
+}
+async function key(event: KeyboardEvent) {
+  if (
+    event.defaultPrevented ||
+    editing.value !== undefined ||
+    contextMenu.value ||
+    loading.value ||
+    store.busy
+  )
+    return;
+  const target = event.target as HTMLElement;
+  if (target.closest('input,textarea,select,[contenteditable="true"],[role="menu"]')) return;
+  if ((event.metaKey || event.ctrlKey) && event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (relative.value) await go(crumbs.value.slice(0, -1).join('/'));
+    return;
+  }
+  if (!target.closest('.homework-row') && target !== grid.value) return;
+  if (target.closest('.homework-actions')) return;
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
+    event.preventDefault();
+    selected.value = entries.value.map((item) => item.relativePath);
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    clearSelection();
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    await openItems();
+  } else if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+    event.preventDefault();
+    const entry =
+      entries.value.find((item) => item.relativePath === cursor.value) ?? chosen.value[0];
+    if (entry) {
+      const rect = target.getBoundingClientRect();
+      showContext({ clientX: rect.left + 20, clientY: rect.bottom } as MouseEvent, entry);
+    }
+  } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+    event.preventDefault();
+    const items = entries.value;
+    if (!items.length) return;
+    const previous = items.findIndex((item) => item.relativePath === cursor.value);
+    const index =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? items.length - 1
+          : Math.max(
+              0,
+              Math.min(items.length - 1, previous + (event.key === 'ArrowDown' ? 1 : -1)),
+            );
+    const item = items[index];
+    if (!event.shiftKey || !anchor.value)
+      anchor.value = previous < 0 ? item.relativePath : items[previous].relativePath;
+    select(item, { shiftKey: event.shiftKey, metaKey: false, ctrlKey: false } as MouseEvent);
+    await nextTick();
+    const row = grid.value?.querySelectorAll<HTMLElement>('.homework-row')[index];
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: 'nearest' });
+  }
+}
+function dragOver(event: DragEvent) {
+  event.preventDefault();
+  const accept =
+    !!event.dataTransfer?.types.includes('Files') &&
+    !loading.value &&
+    !!listing.value &&
+    !store.busy;
+  dropActive.value = accept;
+  if (event.dataTransfer) event.dataTransfer.dropEffect = accept ? 'copy' : 'none';
+}
+function leaveDrop(event: DragEvent) {
+  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node))
+    dropActive.value = false;
+}
+async function drop(event: DragEvent) {
+  event.preventDefault();
+  event.stopPropagation();
+  dropActive.value = false;
+  if (loading.value || !listing.value || store.busy || !store.snapshot) return;
+  const files = Array.from(event.dataTransfer?.files ?? []);
+  if (!files.length) return;
+  const target = location(),
+    expected = guard();
+  const result = await store.run(() =>
+    api.importDroppedHomework(files, target.course || undefined, target.relative, expected),
+  );
+  if (result && sameLocation(target)) {
+    await load();
+    if (!sameLocation(target)) return;
+    store.status = `已复制 ${result.imported} 份，跳过 ${result.skipped} 份`;
+    if (result.errors.length) store.error = result.errors.join('\n');
+  }
+}
+watch(query, () => {
+  selected.value = selected.value.filter((path) =>
+    entries.value.some((entry) => entry.relativePath === path),
+  );
+  contextMenu.value = undefined;
+});
 function modified(value: number) {
   return new Date(value).toLocaleString('zh-CN', {
     year: 'numeric',
@@ -85,7 +261,12 @@ async function load() {
       '作业目录已读取',
       () => request === sequence && sameLocation(target),
     );
-    if (result && request === sequence && sameLocation(target)) listing.value = result;
+    if (result && request === sequence && sameLocation(target)) {
+      listing.value = result;
+      selected.value = selected.value.filter((path) =>
+        entries.value.some((entry) => entry.relativePath === path),
+      );
+    }
     return !!result && request === sequence && sameLocation(target);
   } finally {
     if (active && request === sequence) loading.value = false;
@@ -97,6 +278,8 @@ watch(
   () => {
     if (!active || mountedWorkspace !== store.workspaceID) return;
     relative.value = '';
+    query.value = '';
+    clearSelection();
     closeEditor();
     void load();
   },
@@ -116,16 +299,24 @@ onUnmounted(() => {
   sequence++;
 });
 const crumbs = computed(() => relative.value.split('/').filter(Boolean));
+const folderPath = computed(() => {
+  const base = listing.value?.root;
+  if (!base || !relative.value) return base;
+  const separator = base.includes('\\') ? '\\' : '/';
+  return base.replace(/[\\/]+$/, '') + separator + relative.value.split('/').join(separator);
+});
 async function go(value: string) {
   closeEditor();
+  clearSelection();
+  query.value = '';
   relative.value = value;
   await load();
 }
-async function importFiles() {
+async function importFiles(directories = false) {
   if (loading.value || !listing.value) return;
   const target = location();
   const result = await store.run(() =>
-    api.importHomework(target.course || undefined, target.relative),
+    api.importHomework(target.course || undefined, target.relative, directories),
   );
   if (result && sameLocation(target)) {
     await load();
@@ -152,6 +343,7 @@ async function save() {
   if (result && sameLocation(target) && editingLocation === target) {
     closeEditor();
     await load();
+    if (item && sameLocation(target)) selected.value = [result.relativePath];
   }
 }
 async function mount(reset = false) {
@@ -170,20 +362,28 @@ async function mount(reset = false) {
   if (result && sameLocation(target)) {
     store.accept(result);
     relative.value = '';
+    clearSelection();
     await load();
   }
 }
 </script>
 <template>
-  <section class="workspace homework-workspace">
+  <section class="workspace homework-workspace" @keydown="key">
     <header class="workspace-header">
       <div class="heading-block">
         <h1>作业文件夹</h1>
         <p>题目、草稿与成果，像 Finder 一样整理。</p>
       </div>
       <div class="toolbar-controls">
-        <button class="primary" :disabled="loading || !listing" @click="importFiles">
+        <button
+          class="primary"
+          :disabled="loading || !listing || !!store.busy"
+          @click="importFiles()"
+        >
           <AppSymbol name="import" :size="15" />导入文件
+        </button>
+        <button :disabled="loading || !listing || !!store.busy" @click="importFiles(true)">
+          <FolderOpen :size="15" />导入文件夹
         </button>
       </div>
     </header>
@@ -199,6 +399,9 @@ async function mount(reset = false) {
         @click="store.run(() => api.revealHomework(course || undefined, relative))"
       >
         <FolderOpen :size="15" />文件位置
+      </button>
+      <button :disabled="loading || !listing || !!store.busy" @click="copyPaths([relative])">
+        <Copy :size="15" />复制文件夹路径
       </button>
       <button v-if="course" :disabled="loading" @click="mount()">
         <Link :size="15" />挂载目录
@@ -230,20 +433,34 @@ async function mount(reset = false) {
           placeholder="搜索当前文件夹"
       /></label>
     </nav>
-    <div class="homework-list">
+    <div
+      class="homework-list"
+      ref="grid"
+      role="grid"
+      aria-label="作业项目"
+      aria-multiselectable="true"
+      tabindex="0"
+      :class="{ 'drop-active': dropActive }"
+      @dragover="dragOver"
+      @dragleave="leaveDrop"
+      @drop="drop"
+    >
       <div class="homework-columns" aria-hidden="true">
         <span>名称</span><span>修改日期</span><span>类型</span><span>大小</span><span />
       </div>
-      <div v-for="entry in entries" :key="entry.relativePath" class="homework-row">
-        <button
-          class="homework-entry"
-          @dblclick="
-            entry.isDirectory
-              ? go(entry.relativePath)
-              : store.run(() => api.openHomework(course || undefined, entry.relativePath))
-          "
-          @click="entry.isDirectory && go(entry.relativePath)"
-        >
+      <div
+        v-for="entry in entries"
+        :key="entry.relativePath"
+        class="homework-row"
+        role="row"
+        :aria-selected="selected.includes(entry.relativePath)"
+        :data-homework-path="entry.relativePath"
+        tabindex="-1"
+        @click="select(entry, $event)"
+        @contextmenu.prevent="showContext($event, entry)"
+        @dblclick="openItems([entry])"
+      >
+        <button class="homework-entry" :aria-label="entry.name">
           <Folder v-if="entry.isDirectory" :size="21" /><File v-else :size="21" /><strong>{{
             entry.name
           }}</strong>
@@ -251,7 +468,7 @@ async function mount(reset = false) {
         <span class="muted small">{{ modified(entry.modifiedAt) }}</span
         ><span class="muted small">{{ fileType(entry) }}</span
         ><span class="muted small">{{ fileSize(entry) }}</span>
-        <div class="homework-actions">
+        <div class="homework-actions" @click.stop @dblclick.stop @contextmenu.stop>
           <button class="icon-button" :aria-label="'重命名 ' + entry.name" @click="edit(entry)">
             <Pencil :size="15" /></button
           ><button
@@ -267,13 +484,25 @@ async function mount(reset = false) {
       <div v-else-if="listing && !entries.length" class="empty-state">
         <Folder :size="43" />
         <h2>{{ query ? '没有匹配的文件' : '目录里还没有文件' }}</h2>
-        <p>导入作业文件，或创建文件夹。</p>
+        <p>将文件和文件夹拖到这里，或点击导入。</p>
+      </div>
+      <div v-if="dropActive" class="homework-drop-hint" aria-live="polite">
+        松开以复制到当前作业目录
       </div>
     </div>
     <footer class="homework-location muted small">
-      <span v-if="listing">{{ entries.length }} 个项目</span
-      ><span class="path-text" :title="listing?.root">{{ listing?.root }}</span>
+      <span v-if="listing">{{
+        selected.length ? `已选择 ${selected.length} 个项目` : `${entries.length} 个项目`
+      }}</span
+      ><span class="path-text" :title="folderPath">{{ folderPath }}</span>
     </footer>
+    <HomeworkActions
+      v-if="contextMenu"
+      v-bind="contextMenu"
+      :count="chosen.length"
+      @action="act"
+      @close="contextMenu = undefined"
+    />
     <Modal
       v-if="editing !== undefined"
       :title="editing ? '重命名' : '新建作业文件夹'"
@@ -307,6 +536,29 @@ async function mount(reset = false) {
   padding: 10px 24px;
   overflow: auto;
   flex: 1;
+  position: relative;
+}
+.homework-row[aria-selected='true'] {
+  background: var(--selection);
+}
+.homework-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.homework-list.drop-active {
+  outline: 2px dashed var(--accent);
+  outline-offset: -8px;
+  background: var(--selection);
+}
+.homework-drop-hint {
+  position: sticky;
+  bottom: 10px;
+  padding: 10px;
+  text-align: center;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  pointer-events: none;
 }
 .homework-row {
   display: grid;

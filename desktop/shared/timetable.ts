@@ -8,6 +8,20 @@ export interface TimetableSectionTime {
   endMinute: number;
   [key: string]: unknown;
 }
+/** Matches TeachshelfCore UndergraduateTimetableDefaults, in Shanghai local minutes. */
+export const undergraduateSectionTimes: readonly TimetableSectionTime[] = [
+  [480, 530],
+  [540, 590],
+  [610, 660],
+  [670, 720],
+  [840, 890],
+  [900, 950],
+  [970, 1020],
+  [1030, 1080],
+  [1110, 1160],
+  [1170, 1220],
+  [1230, 1280],
+].map(([startMinute, endMinute], index) => ({ section: index + 1, startMinute, endMinute }));
 export interface TimetableMeeting {
   id: string;
   courseID?: string;

@@ -98,6 +98,7 @@ export interface DesktopAPI {
     height: number;
   }): Promise<{ width: number; height: number }>;
   scheduleLaunchedAt(): Promise<number>;
+  onScrollPhase(callback: (phase: 'begin' | 'end') => void): () => void;
   chooseCursorAvatar(guard: WorkspaceGuard): Promise<string | null>;
   appInfo(): Promise<AppInfo>;
   checkAppUpdate(): Promise<AppUpdate>;
@@ -130,7 +131,22 @@ export interface DesktopAPI {
     relativePath: string,
     name: string,
   ): Promise<HomeworkEntry>;
-  importHomework(courseID?: string, relative?: string): Promise<ImportResult>;
+  importHomework(
+    courseID?: string,
+    relative?: string,
+    directories?: boolean,
+  ): Promise<ImportResult>;
+  importDroppedHomework(
+    files: File[],
+    courseID: string | undefined,
+    relative: string,
+    guard: WorkspaceGuard,
+  ): Promise<ImportResult>;
+  copyHomeworkPaths(
+    courseID: string | undefined,
+    relativePaths: string[],
+    guard: WorkspaceGuard,
+  ): Promise<number>;
   openHomework(courseID: string | undefined, relativePath: string): Promise<void>;
   revealHomework(courseID: string | undefined, relativePath: string): Promise<void>;
   mountHomework(courseID: string, reset?: boolean): Promise<Snapshot | null>;
@@ -171,15 +187,23 @@ export interface DesktopAPI {
   dissolveFolder(id: string): Promise<Snapshot>;
   openMaterial(id: string): Promise<void>;
   revealMaterial(id: string): Promise<void>;
+  quickLookMaterial(id: string, guard: WorkspaceGuard): Promise<boolean>;
+  thumbnailMaterial(id: string, root: string): Promise<string | null>;
   previewMaterial(id: string): Promise<{ url: string; mime: string; name: string }>;
   sync(): Promise<Snapshot>;
   importLibrary(): Promise<Snapshot | null>;
   openLibrary(): Promise<Snapshot | null>;
   backupLibrary(): Promise<string | null>;
+  restoreLibrary(guard: WorkspaceGuard): Promise<Snapshot | null>;
   importTimetable(
     proposalID?: string,
   ): Promise<{ snapshot: Snapshot; summary: TimetableImportSummary } | null>;
-  saveTimetableSettings(termID: string, input: TimetableSettingsInput): Promise<Snapshot>;
+  saveTimetableSettings(
+    termID: string,
+    input: TimetableSettingsInput,
+    guard?: WorkspaceGuard,
+  ): Promise<Snapshot>;
+  deleteTimetableTerm(termID: string, guard: WorkspaceGuard): Promise<Snapshot>;
   cancelTimetableClass(
     termID: string,
     meetingID: string,
@@ -248,7 +272,7 @@ export interface DesktopAPI {
   ): Promise<Snapshot>;
   deletePlan(id: string, scope?: PlanEditScope, originalDate?: SwiftDate): Promise<Snapshot>;
   saveTask(task: Partial<StudyTask> & { title: string }): Promise<Snapshot>;
-  deleteTasks(ids: string[]): Promise<Snapshot>;
+  deleteTasks(ids: string[], guard?: WorkspaceGuard): Promise<Snapshot>;
   copyMCPConfiguration(mode?: 'http' | 'stdio'): Promise<void>;
   settings(): Promise<Settings>;
   unlockAIKey(): Promise<Settings>;

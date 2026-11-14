@@ -10,6 +10,11 @@ await fs.access(executable);
 for (const test of [
   'media-preview.e2e.mjs',
   'plan-undo.e2e.mjs',
+  'plan-selection.e2e.mjs',
+  'homework-native-sync.e2e.mjs',
+  'backup-restore.e2e.mjs',
+  'native-preview.e2e.mjs',
+  'schedule-controls-parity.e2e.mjs',
   'schedule-workspace.e2e.mjs',
   'schedule-interactions.e2e.mjs',
   'page-refresh.e2e.mjs',

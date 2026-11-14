@@ -52,6 +52,7 @@ import type { Settings, WebsiteResult } from '../../shared/api.ts';
 import { exportMaterialZip } from '../services/resource/zip-export.ts';
 import { copyWindowsFiles, fileClipboardFormats } from '../services/resource/clipboard-files.ts';
 import { exportMaterials } from '../services/resource/export.ts';
+import { MaterialThumbnails } from '../services/resource/thumbnails.ts';
 import { HomeworkService } from '../services/resource/homework.ts';
 import { canOpenDocument } from '../services/resource/openable.ts';
 import { installMaterialVersionIPC } from './material-version-ipc.ts';
@@ -260,6 +261,7 @@ async function switchLibrary(root: string) {
     await previous.close();
     repository = next;
     dataUpgrades = nextUpgrades;
+    if (process.platform === 'darwin') mainWindow?.closeFilePreview();
     previews.clear();
     proposals.clear();
     clearMaterialVersions?.();
@@ -326,11 +328,13 @@ function installIPC() {
         throw new Error('拒绝不可信页面调用');
       if (switching || quitting) throw new Error('资料库正在切换或关闭，请稍候');
       const parsed = args.parse(input) as unknown[];
-      const context = repository;
-      const result = websiteActions.has(name)
-        ? await runWebsiteAction(() => fn(...parsed))
-        : await fn(...parsed);
-      if (context !== repository && name !== 'openLibrary' && name !== 'importLibrary')
+      const context = repository,
+        workspace = context.workspaceID,
+        changesWorkspace = ['openLibrary', 'importLibrary', 'restoreLibrary'].includes(name);
+      const invoke = async () =>
+        websiteActions.has(name) ? runWebsiteAction(() => fn(...parsed)) : fn(...parsed);
+      const result = changesWorkspace ? await invoke() : await context.withRequestWorkspace(invoke);
+      if (!changesWorkspace && (context !== repository || workspace !== context.workspaceID))
         throw new Error('资料库已切换，请在当前资料库重新操作');
       return result;
     });
@@ -344,6 +348,52 @@ function installIPC() {
   const oneID = z.tuple([schemas.id]);
   const optionalID = schemas.id.nullish().transform((v) => v ?? undefined);
 
+  const workspaceGuard = z
+    .object({ root: z.string().min(1).max(32768), revision: z.string().regex(/^[a-f0-9]{64}$/) })
+    .strict();
+  const guarded = <T>(
+    guard: { root: string; revision: string } | undefined,
+    action: (repo: Repository) => Promise<T>,
+    latestPreference = false,
+  ) => {
+    const active = repository;
+    return active.withMutationGuard(
+      () => {
+        if (
+          active !== repository ||
+          (guard &&
+            (active.root !== guard.root ||
+              (!latestPreference && active.snapshot().revision !== guard.revision)))
+        )
+          throw new Error('资料库或日程已变化，请重新选择发生项');
+      },
+      () => action(active),
+    );
+  };
+  const thumbnails = new MaterialThumbnails(
+    () => repository,
+    async (file) => {
+      if (!['darwin', 'win32'].includes(process.platform)) return null;
+      const image = await nativeImage.createThumbnailFromPath(file, { width: 420, height: 560 });
+      return image.isEmpty() ? null : image.toDataURL();
+    },
+  );
+  handle('thumbnailMaterial', z.tuple([schemas.id, z.string().min(1).max(32768)]), (id, root) =>
+    thumbnails.get(id, root),
+  );
+  handle('quickLookMaterial', z.tuple([schemas.id, workspaceGuard]), async (id, guard) => {
+    if (process.platform !== 'darwin') return false;
+    return guarded(guard, (repo) =>
+      repo.withWorkspace(async () => {
+        const file = await repo.resolveMaterial(id);
+        if (!canOpenDocument(file)) throw new Error('该格式无法快速查看');
+        if (repo !== repository) throw new Error('资料库已切换，请重试');
+        if (switching || quitting) throw new Error('资料库正在切换或关闭');
+        mainWindow.previewFile(file, repo.state.materials.find((m) => m.id === id)?.originalName);
+        return true;
+      }),
+    );
+  });
   const homework = new HomeworkService(() => repository);
   const homeworkPath = z.string().max(32768);
   handle('listHomework', z.tuple([optionalID, homeworkPath.optional()]), (cid, relative) =>
@@ -361,21 +411,44 @@ function installIPC() {
   );
   handle(
     'importHomework',
-    z.tuple([optionalID, homeworkPath.optional()]),
-    async (cid, relative) => {
+    z.tuple([optionalID, homeworkPath.optional(), z.boolean().optional()]),
+    async (cid, relative, directories) => {
       const repo = repository;
       const chosen = await dialog.showOpenDialog(mainWindow, {
-        title: '复制文件到作业目录',
-        properties: ['openFile', 'multiSelections'],
+        title: directories ? '复制文件夹到作业目录' : '复制文件到作业目录',
+        properties: [directories ? 'openDirectory' : 'openFile', 'multiSelections'],
       });
       if (chosen.canceled) return { imported: 0, skipped: 0, errors: [] };
       if (repo !== repository) throw new Error('资料库已切换，请重试');
       return homework.importFiles(cid, relative ?? '', chosen.filePaths);
     },
   );
+  handle(
+    'importDroppedHomework',
+    z.tuple([
+      z.array(z.string().min(1).max(32768)).min(1).max(5000),
+      optionalID,
+      homeworkPath,
+      workspaceGuard,
+    ]),
+    (files, cid, relative, guard) =>
+      guarded(guard, () => homework.importFiles(cid, relative, files)),
+  );
+  handle(
+    'copyHomeworkPaths',
+    z.tuple([optionalID, z.array(homeworkPath).min(1).max(5000), workspaceGuard]),
+    (cid, paths, guard) =>
+      guarded(guard, () =>
+        homework.withResolvedPaths(cid, paths, (files) => {
+          clipboard.writeText(files.join('\n'));
+          return files.length;
+        }),
+      ),
+  );
   handle('openHomework', z.tuple([optionalID, homeworkPath]), async (cid, relative) => {
     const file = await homework.resolve(cid, relative);
-    if (!canOpenDocument(file)) throw new Error('该文件类型请在文件管理器中打开');
+    if (!(await fs.stat(file)).isDirectory() && !canOpenDocument(file))
+      throw new Error('该文件类型请在文件管理器中打开');
     const error = await shell.openPath(file);
     if (error) throw new Error(error);
   });
@@ -496,6 +569,78 @@ function installIPC() {
     const root = await chooseDirectory('打开跨平台资料库');
     return root ? switchLibrary(root) : null;
   });
+  handle('restoreLibrary', z.tuple([workspaceGuard]), async (guard) => {
+    const repo = repository,
+      workspace = repo.workspaceID;
+    const chosen = await dialog.showOpenDialog(mainWindow, {
+      title: '选择要还原的备份资料库',
+      properties: ['openDirectory', 'treatPackageAsDirectory'],
+    });
+    const source = chosen.filePaths[0];
+    if (chosen.canceled || !source) return null;
+    const decision = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: '还原备份',
+      message: '用此备份还原当前资料库？',
+      detail: `备份：${source}\n当前资料库：${repo.root}\n当前索引、资料及聊天将保留在 History 中；外部引用文件保持原位。`,
+      buttons: ['取消', '还原备份'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    if (decision.response !== 1) return null;
+    if (repo !== repository || workspace !== repo.workspaceID || switching || quitting)
+      throw new Error('资料库已切换，请重试');
+    switching = true;
+    aiConnectionTest.cancel();
+    const onChanged = repo.onChanged;
+    repo.onChanged = undefined;
+    let failure: unknown;
+    let restoreBlocked = false;
+    try {
+      await websiteAction?.catch(() => {});
+      await settingsChanges;
+      await chat?.close();
+      await server?.stop();
+      await watcher?.close();
+      if (timer) clearTimeout(timer);
+      await guarded(guard, (active) => active.restoreBackup(source));
+      if (process.platform === 'darwin') mainWindow.closeFilePreview();
+      previews.clear();
+      proposals.clear();
+      clearMaterialVersions?.();
+      thumbnails.clear();
+      nativeTheme.themeSource = repo.state.appearance as Appearance;
+    } catch (error) {
+      failure = error;
+      try {
+        await fs.lstat(path.join(repo.root, '.desktop-restore.json'));
+        restoreBlocked = true;
+      } catch (checkError) {
+        if ((checkError as NodeJS.ErrnoException).code !== 'ENOENT') restoreBlocked = true;
+      }
+      if (restoreBlocked)
+        failure = new Error(
+          '备份恢复未能安全完成，已保留原文件和恢复日志，并暂停资料库写入。请退出应用后重新打开以恢复事务。' +
+            String(error),
+        );
+    } finally {
+      repo.onChanged = onChanged;
+      if (!restoreBlocked) {
+        setupChat();
+        try {
+          await watch();
+          await startMCP();
+        } catch (error) {
+          repo.warnings.push('后台服务启动失败：' + String(error));
+        }
+        switching = false;
+        post('changed', repo.snapshot());
+      }
+    }
+    if (failure) throw failure;
+    return repo.snapshot();
+  });
   handle('backupLibrary', none, async () => {
     const repo = repository;
     const result = await dialog.showSaveDialog(mainWindow, {
@@ -563,31 +708,10 @@ function installIPC() {
             .optional(),
         })
         .strict(),
+      workspaceGuard.optional(),
     ]),
-    (id, input) => repository.saveTimetableSettings(id, input),
+    (id, input, guard) => guarded(guard, (repo) => repo.saveTimetableSettings(id, input)),
   );
-  const workspaceGuard = z
-    .object({ root: z.string().min(1).max(32768), revision: z.string().regex(/^[a-f0-9]{64}$/) })
-    .strict();
-  const guarded = <T>(
-    guard: { root: string; revision: string } | undefined,
-    action: (repo: Repository) => Promise<T>,
-    latestPreference = false,
-  ) => {
-    const active = repository;
-    return active.withMutationGuard(
-      () => {
-        if (
-          active !== repository ||
-          (guard &&
-            (active.root !== guard.root ||
-              (!latestPreference && active.snapshot().revision !== guard.revision)))
-        )
-          throw new Error('资料库或日程已变化，请重新选择发生项');
-      },
-      () => action(active),
-    );
-  };
   let exportingZip = false;
   handle('copyMaterialFiles', z.tuple([schemas.ids, workspaceGuard]), async (ids, guard) => {
     const active = repository;
@@ -920,7 +1044,12 @@ function installIPC() {
     (id, scope, date) => repository.deletePlan(id, scope, date),
   );
   handle('saveTask', z.tuple([taskInput]), (task) => repository.saveTask(task));
-  handle('deleteTasks', z.tuple([schemas.ids]), (ids) => repository.deleteTasks(ids));
+  handle('deleteTasks', z.tuple([schemas.ids, workspaceGuard.optional()]), (ids, guard) =>
+    guarded(guard, (repo) => repo.deleteTasks(ids)),
+  );
+  handle('deleteTimetableTerm', z.tuple([schemas.id, workspaceGuard]), (id, guard) =>
+    guarded(guard, (repo) => repo.deleteTimetableTerm(id)),
+  );
   handle('copyMCPConfiguration', z.tuple([z.enum(['http', 'stdio']).optional()]), (mode) => {
     const mcp = settings.view().mcp;
     const config =
@@ -1234,6 +1363,10 @@ async function start() {
     callback(false),
   );
   mainWindow.webContents.session.setPermissionCheckHandler(() => false);
+  mainWindow.webContents.on('input-event', (_event, input) => {
+    if (input.type === 'gestureScrollBegin') post('scroll-phase', 'begin');
+    else if (input.type === 'gestureScrollEnd') post('scroll-phase', 'end');
+  });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', (e) => e.preventDefault());
   mainWindow.webContents.on('will-attach-webview', (e) => e.preventDefault());

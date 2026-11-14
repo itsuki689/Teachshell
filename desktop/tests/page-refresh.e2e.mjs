@@ -122,7 +122,7 @@ try {
         .locator('.sidebar')
         .getByRole('button', { name: '作业文件夹', exact: true })
         .click();
-      await page.getByRole('button', { name: '子目录', exact: true }).click();
+      await page.getByRole('button', { name: '子目录', exact: true }).dblclick();
       await idle();
       const listing = await page.evaluate(() =>
         window.teachshelf.listHomework(undefined, '子目录'),

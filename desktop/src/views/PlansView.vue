@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const api = window.teachshelf;
-import { computed, ref, toRaw, watch } from 'vue';
+import { computed, nextTick, ref, toRaw, watch } from 'vue';
 import {
   Archive,
   CalendarDays,
@@ -24,6 +24,7 @@ import { useLibrary } from '../stores/library';
 import { useWorkspaceUI } from '../stores/workspace-ui';
 import TaskEditor from '../components/TaskEditor.vue';
 import Modal from '../components/Modal.vue';
+import PlanActions from '../components/PlanActions.vue';
 import { matchesPlanStatus, planVariants } from '../composables/plan-filter';
 import type { PlanFilter } from '../composables/plan-filter';
 const store = useLibrary(),
@@ -45,6 +46,124 @@ const operation = ref<{ task: StudyTask; occurrence?: PlanOccurrence; action: Ac
   operationScope = ref<PlanEditScope>('all');
 const plans = computed(() => store.state.tasks);
 const selectedKey = ref('');
+const selection = ref<string[]>([]),
+  anchor = ref('');
+const context = ref<{ x: number; y: number } | null>(null);
+const selectedIDs = computed(() =>
+  rows.value.filter((row) => selection.value.includes(row.key)).map((row) => row.key),
+);
+watch(
+  () => [store.workspaceID, store.route, filter.value, query.value, courseID.value],
+  clearSelection,
+);
+function clearSelection() {
+  selection.value = [];
+  selectedKey.value = '';
+  anchor.value = '';
+  context.value = null;
+}
+function select(row: Row, event: MouseEvent | KeyboardEvent, toggle = false) {
+  const ids = rows.value.map((row) => row.key),
+    old = ids.indexOf(anchor.value),
+    at = ids.indexOf(row.key);
+  if (event.shiftKey && old >= 0)
+    selection.value = ids.slice(Math.min(old, at), Math.max(old, at) + 1);
+  else if (toggle || event.metaKey || event.ctrlKey) {
+    selection.value = selection.value.includes(row.key)
+      ? selection.value.filter((id) => id !== row.key)
+      : [...selection.value, row.key];
+    anchor.value = row.key;
+  } else {
+    selection.value = [row.key];
+    anchor.value = row.key;
+  }
+  selectedKey.value = selection.value.includes(row.key) ? row.key : (selection.value[0] ?? '');
+}
+function selectRow(event: MouseEvent, row: Row) {
+  if ((event.target as HTMLElement).closest('button,input')) return;
+  select(row, event);
+}
+function showContext(event: MouseEvent, row: Row) {
+  if (!selection.value.includes(row.key)) select(row, event);
+  context.value = { x: event.clientX, y: event.clientY };
+}
+async function deleteSelected() {
+  context.value = null;
+  const ids = [...selectedIDs.value],
+    snapshot = store.snapshot;
+  if (!ids.length || !snapshot || store.busy) return;
+  if (
+    !(await store.confirm(
+      '删除所选计划？',
+      `将删除 ${ids.length} 项计划；重复计划将删除整组。此操作可通过“撤销计划修改”恢复。`,
+      '删除所选计划',
+    ))
+  )
+    return;
+  const result = await store.change(
+    () => api.deleteTasks(ids, { root: snapshot.root, revision: snapshot.revision }),
+    '已删除所选计划',
+  );
+  if (result) {
+    clearSelection();
+  }
+}
+async function listKey(event: KeyboardEvent) {
+  if (
+    event.defaultPrevented ||
+    (event.target as HTMLElement).closest('input,textarea,select,button,[contenteditable=true]')
+  )
+    return;
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
+    event.preventDefault();
+    selection.value = rows.value.map((row) => row.key);
+    selectedKey.value = selection.value[0] ?? '';
+    anchor.value = selectedKey.value;
+    return;
+  }
+  if (event.key === 'Delete' || event.key === 'Backspace') {
+    event.preventDefault();
+    void deleteSelected();
+    return;
+  }
+  const row = rows.value.find(
+    (row) =>
+      row.key ===
+      (event.target as HTMLElement).closest<HTMLElement>('[data-plan-id]')?.dataset.planId,
+  );
+  if (!row) return;
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    edit(row);
+    return;
+  }
+  if (event.key === ' ') {
+    event.preventDefault();
+    select(row, event, true);
+    return;
+  }
+  if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+    event.preventDefault();
+    if (!selection.value.includes(row.key)) select(row, event);
+    const box = (event.target as HTMLElement).getBoundingClientRect();
+    context.value = { x: box.x + 20, y: box.y + 20 };
+    return;
+  }
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    const at = rows.value.indexOf(row),
+      next =
+        rows.value[
+          Math.max(0, Math.min(rows.value.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))
+        ];
+    if (next) {
+      select(next, event);
+      await nextTick();
+      document.querySelector<HTMLElement>(`[data-plan-id="${next.key}"]`)?.focus();
+    }
+  }
+}
+
 const selectedRow = computed(() => rows.value.find((row) => row.key === selectedKey.value));
 const listOnly = computed(() => ['unscheduled', 'cancelled', 'archived'].includes(filter.value));
 watch(
@@ -91,6 +210,15 @@ const rows = computed<Row[]>(() => {
     )
     .map((task) => ({ key: task.id, task }));
 });
+watch(
+  () => rows.value.map((row) => row.key),
+  (ids) => {
+    selection.value = selection.value.filter((id) => ids.includes(id));
+    if (!ids.includes(selectedKey.value)) selectedKey.value = selection.value[0] ?? '';
+    if (!ids.includes(anchor.value)) anchor.value = selectedKey.value;
+    context.value = null;
+  },
+);
 const historyPlan = computed(() => {
   const task = store.state.tasks.find((t) => t.id === historyID.value);
   return task ? readPlan(toRaw(task)) : undefined;
@@ -284,9 +412,17 @@ defineExpose({
       </select>
     </div>
     <div class="plans-list-body">
-      <div class="plans-scroll">
+      <div
+        class="plans-scroll"
+        role="listbox"
+        aria-label="计划列表"
+        aria-multiselectable="true"
+        tabindex="0"
+        @keydown="listKey"
+      >
         <div class="plan-columns" aria-hidden="true">
-          <span>状态</span><span>计划</span><span>执行</span><span>截止</span><span>操作</span>
+          <span>选择 / 状态</span><span>计划</span><span>执行</span><span>截止</span
+          ><span>操作</span>
         </div>
         <div v-if="!rows.length" class="empty-state">
           <CalendarDays :size="43" />
@@ -303,24 +439,39 @@ defineExpose({
             cancelled: row.task.cancelledAt != null,
           }"
           :data-plan-id="row.task.id"
-          :aria-selected="selectedKey === row.key"
-          @click="selectedKey = row.key"
+          :aria-selected="selection.includes(row.key)"
+          role="option"
+          tabindex="0"
+          @click="selectRow($event, row)"
+          @dblclick.self="edit(row)"
+          @contextmenu.prevent="showContext($event, row)"
           :data-original-date="row.occurrence?.originalDate"
         >
+          <div class="plan-selection-cell">
+            <input
+              type="checkbox"
+              :checked="selection.includes(row.key)"
+              :aria-label="'选择计划 ' + row.task.title"
+              @click.stop="select(row, $event, true)"
+            />
+            <button
+              class="complete-button"
+              :class="{ checked: row.task.completedAt != null }"
+              :aria-label="
+                (row.task.completedAt != null ? '恢复计划 ' : '完成计划 ') + row.task.title
+              "
+              :disabled="row.task.completionRequired === false || row.task.cancelledAt != null"
+              @click.stop="status(row, row.task.completedAt != null ? 'reopen' : 'complete')"
+            >
+              <Check v-if="row.task.completedAt != null" :size="15" />
+            </button>
+          </div>
           <button
-            class="complete-button"
-            :class="{ checked: row.task.completedAt != null }"
-            :aria-label="
-              (row.task.completedAt != null ? '恢复计划 ' : '完成计划 ') + row.task.title
-            "
-            :disabled="row.task.completionRequired === false || row.task.cancelledAt != null"
-            @click="status(row, row.task.completedAt != null ? 'reopen' : 'complete')"
-          >
-            <Check v-if="row.task.completedAt != null" :size="15" /></button
-          ><button
             class="plan-content"
             :aria-label="'编辑计划 ' + row.task.title"
-            @click="edit(row)"
+            @click="
+              $event.metaKey || $event.ctrlKey || $event.shiftKey ? select(row, $event) : edit(row)
+            "
           >
             <div class="plan-title">
               <strong>{{ row.task.title }}</strong
@@ -477,6 +628,25 @@ defineExpose({
         </div>
       </aside>
     </div>
+    <div class="plan-selection-bar" v-if="selectedIDs.length">
+      <span>已选择 {{ selectedIDs.length }} 项计划</span>
+      <button :disabled="!!store.busy" class="danger-text" @click="deleteSelected">
+        <Trash2 :size="15" />删除所选计划
+      </button>
+      <button @click="clearSelection">取消选择</button>
+    </div>
+    <PlanActions
+      v-if="context"
+      :x="context.x"
+      :y="context.y"
+      :count="selectedIDs.length"
+      @close="context = null"
+      @remove="deleteSelected"
+      @edit="
+        context = null;
+        selectedRow && edit(selectedRow);
+      "
+    />
     <TaskEditor
       v-if="editing"
       :task="editing.task"
@@ -575,5 +745,39 @@ defineExpose({
 .plan-detail:has(h2) > .muted {
   border-left: 3px solid var(--plan-color);
   padding-left: 8px;
+}
+</style>
+
+<style scoped>
+.plan-list-workspace .plan-row,
+.plan-columns {
+  grid-template-columns: 52px minmax(145px, 1fr) 60px 60px 112px;
+}
+.plan-selection-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.plan-selection-cell input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+.plan-selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.plan-selection-bar span {
+  margin-right: auto;
+  font-size: 12px;
+}
+.plan-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 </style>

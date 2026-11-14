@@ -30,6 +30,7 @@ import { materialSearchMatches, selectionRange } from '../../shared/workspace-ui
 import FolderEditor from '../components/FolderEditor.vue';
 import MaterialInspector from '../components/MaterialInspector.vue';
 import PreviewDialog from '../components/PreviewDialog.vue';
+import MaterialThumbnail from '../components/MaterialThumbnail.vue';
 import MaterialActions from '../components/MaterialActions.vue';
 import type { MaterialAction } from '../components/MaterialActions.vue';
 import Modal from '../components/Modal.vue';
@@ -457,6 +458,7 @@ async function materialAction(action: MaterialAction) {
   else if (action === 'remove') await remove();
   else if (action === 'preview') await showPreview(id);
   else if (action === 'open') await store.run(() => api.openMaterial(id), '已打开资料');
+  else if (action === 'quickLook') await quickLook(id);
   else if (action === 'reveal')
     await store.read(() => api.revealMaterial(id), '已在文件管理器显示');
 }
@@ -511,6 +513,15 @@ async function exportCopies() {
   const result = await store.run(() => api.exportMaterials(ids), '导出操作已结束');
   if (result) store.status = `已导出 ${result.exported} 份副本到 ${result.destination}`;
   else if (result === null) store.status = '已取消导出';
+}
+async function quickLook(id: string) {
+  const snapshot = store.snapshot;
+  if (!snapshot) return;
+  const shown = await store.read(
+    () => api.quickLookMaterial(id, { root: snapshot.root, revision: snapshot.revision }),
+    '快速查看已打开',
+  );
+  if (shown === false) await showPreview(id);
 }
 async function showPreview(id: string) {
   if (pendingPreview === id) return;
@@ -612,6 +623,11 @@ function key(e: KeyboardEvent) {
   ) {
     e.preventDefault();
     void copyFiles();
+    return;
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y' && store.selected.length === 1) {
+    e.preventDefault();
+    void quickLook(store.selected[0]);
     return;
   }
   if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
@@ -1011,9 +1027,7 @@ onUnmounted(() => {
                 aria-hidden="true"
                 >{{ store.selected.includes(m.id) ? '✓' : '' }}</span
               >
-              <div class="cover-sheet">
-                <File :size="46" /><span>{{ extension(m.originalName) }}</span>
-              </div>
+              <MaterialThumbnail :material="m" />
               <strong>{{ m.title }}</strong
               ><span>{{ m.isMissing ? '文件缺失' : m.category + ' · ' + size(m.size) }}</span
               ><Star v-if="m.isFavorite" class="cover-star" :size="14" fill="currentColor" />
@@ -1026,6 +1040,7 @@ onUnmounted(() => {
         :material="selectedMaterial"
         @close="setInspector(false)"
         @preview="showPreview"
+        @quick-look="quickLook"
       />
     </div>
     <div v-if="dropActive" class="drop-label">

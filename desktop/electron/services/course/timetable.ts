@@ -373,6 +373,7 @@ export function importUndergraduateTimetable(
         teacher,
         colorHex: palette[state.courses.length % palette.length],
         isArchived: false,
+        materialRootName: '资料',
       });
       created++;
     }

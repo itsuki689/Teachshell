@@ -2,6 +2,11 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, toRaw, watch } from 'vue';
 import {
   List,
+  Plus,
+  Minus,
+  X,
+  ArrowUp,
+  ArrowDown,
   Clock,
   Camera,
   ChevronDown,
@@ -21,6 +26,8 @@ import {
   meetingTimeRange,
   isScheduled,
   shanghaiDay,
+  inferWeekOneMonday,
+  undergraduateSectionTimes,
 } from '../../shared/timetable';
 import type { TimetableTerm, TimetableOccurrence } from '../../shared/timetable';
 import { useLibrary } from '../stores/library';
@@ -97,6 +104,9 @@ const editing = ref(false),
   monday = ref(''),
   weekCount = ref(20),
   endDate = ref(''),
+  referenceDate = ref(''),
+  referenceWeek = ref(1),
+  settingsContext = ref<{ id: string; root: string; revision: string }>(),
   times = ref<{ section: number; start: string; end: string }[]>([]);
 const fixedEditing = ref(false),
   showPlans = computed({
@@ -291,7 +301,35 @@ let gesture: ScheduleGesture | undefined, gestureTimer: ReturnType<typeof setTim
 let gestureSurface: HTMLElement | undefined,
   gestureConsumed = false,
   gestureBottom = false;
+let nativeScrollActive = false,
+  nativeScrollTail = false;
+let nativeTailTimer: ReturnType<typeof setTimeout> | undefined;
+let releaseScrollPhase: (() => void) | undefined;
+function scrollPhase(phase: 'begin' | 'end') {
+  if (!document.hasFocus() || document.querySelector('.modal-backdrop')) {
+    cancelGesture();
+    return;
+  }
+  if (phase === 'end' && !nativeScrollActive) return;
+  clearTimeout(gestureTimer);
+  clearTimeout(nativeTailTimer);
+  if (phase === 'begin') {
+    if (gesture) finishGesture();
+    nativeScrollActive = true;
+    nativeScrollTail = false;
+  } else if (nativeScrollActive) {
+    nativeScrollActive = false;
+    nativeScrollTail = true;
+    finishGesture();
+    nativeTailTimer = setTimeout(() => {
+      nativeScrollTail = false;
+    }, 100);
+  }
+}
 function cancelGesture() {
+  nativeScrollActive = false;
+  nativeScrollTail = false;
+  clearTimeout(nativeTailTimer);
   clearTimeout(gestureTimer);
   gesture = undefined;
   gestureSurface = undefined;
@@ -299,6 +337,7 @@ function cancelGesture() {
   weekMotion.reset();
 }
 function finishGesture() {
+  clearTimeout(gestureTimer);
   const current = gesture;
   gesture = undefined;
   gestureSurface = undefined;
@@ -309,6 +348,13 @@ function finishGesture() {
   else weekMotion.settle(weekMotion.stop(), current.velocity());
 }
 function scheduleWheel(event: WheelEvent) {
+  if (nativeScrollTail) {
+    clearTimeout(nativeTailTimer);
+    nativeTailTimer = setTimeout(() => {
+      nativeScrollTail = false;
+    }, 100);
+    return;
+  }
   const target = event.target as HTMLElement;
   if (
     event.ctrlKey ||
@@ -334,7 +380,7 @@ function scheduleWheel(event: WheelEvent) {
   }
   const axis = gesture.feed(event.deltaX, event.deltaY, performance.now());
   clearTimeout(gestureTimer);
-  gestureTimer = setTimeout(finishGesture, 100);
+  if (!nativeScrollActive) gestureTimer = setTimeout(finishGesture, 100);
   if (axis === 'x' && scheduleMode.value === 'week' && !undatedWeek.value && weekStrip.value) {
     event.preventDefault();
     if (!gestureConsumed) weekMotion.drag(gesture.x);
@@ -940,6 +986,29 @@ async function timeKey(event: KeyboardEvent, item: TimelineEvent, edge?: 'start'
         ?.focus({ preventScroll: true });
   }
 }
+function canNudge(item: TimelineEvent, minutes = 0, days = 0, edge?: 'start' | 'end') {
+  if (store.busy || item.clipped || drag.value || (item.fixed && !fixedEditing.value)) return false;
+  const range = edge
+    ? resizedRange(item.range, edge, item.range[edge] + minutes, 1)
+    : shiftedRange(item.range, minutes);
+  // resizedRange clamps at the edge; disable controls that cannot move farther.
+  if (!range || (edge && range[edge] !== item.range[edge] + minutes)) return false;
+  return !(
+    item.course &&
+    term.value &&
+    timetableWeek(term.value, addPlanDays(item.date, days)) === undefined
+  );
+}
+async function nudgeChosen(minutes = 0, days = 0, edge?: 'start' | 'end') {
+  const item = chosen.value,
+    expected = guard();
+  if (!item || !expected || !canNudge(item, minutes, days, edge)) return;
+  const range = edge
+    ? resizedRange(item.range, edge, item.range[edge] + minutes, 1)
+    : shiftedRange(item.range, minutes);
+  if (range)
+    await applyEventTime(item, addPlanDays(item.date, days), range, expected, term.value?.id);
+}
 function resizeStyle(
   item: TimelineEvent & { top: number; height: number; lane: number; laneCount: number },
   edge: 'start' | 'end',
@@ -965,7 +1034,6 @@ watch(
     () => store.snapshot?.root,
     () => term.value?.id,
     () => ui.day,
-    viewportHeight,
     week,
     mode,
     showPlans,
@@ -977,6 +1045,9 @@ watch(
     selectedEventID.value = '';
   },
 );
+// Resize invalidates pointer geometry, but the selected occurrence still exists
+// and its details should remain available when the window becomes narrower.
+watch(viewportHeight, clearDrag);
 watch(fixedEditing, () => {
   clearDrag();
   if (chosen.value?.fixed) selectedEventID.value = '';
@@ -991,6 +1062,7 @@ watch(
   },
 );
 onMounted(() => {
+  releaseScrollPhase = api.onScrollPhase(scrollPhase);
   window.addEventListener('pointermove', movePointer);
   window.addEventListener('pointerup', endPointer);
   window.addEventListener('pointercancel', clearDrag);
@@ -998,6 +1070,7 @@ onMounted(() => {
   window.addEventListener('blur', lostFocus);
 });
 onUnmounted(() => {
+  releaseScrollPhase?.();
   cancelGesture();
   clearDrag();
   viewportObserver?.disconnect();
@@ -1015,6 +1088,11 @@ function clock(minutes: number) {
 function openSettings() {
   const t = term.value;
   if (!t) return;
+  const expected = guard();
+  if (!expected) return;
+  settingsContext.value = { id: t.id, ...expected };
+  referenceDate.value = shanghaiDayKey(swiftNow());
+  referenceWeek.value = timetableWeek(t, swiftNow()) ?? 1;
   monday.value = t.weekOneMonday == null ? '' : shanghaiDayKey(t.weekOneMonday);
   weekCount.value = t.weekCount;
   endDate.value = t.endDate == null ? '' : shanghaiDayKey(t.endDate);
@@ -1030,7 +1108,43 @@ function openSettings() {
   });
   editing.value = true;
 }
+const inferredMonday = computed(() => {
+  const value = inferWeekOneMonday(referenceDate.value + 'T00:00:00+08:00', referenceWeek.value);
+  return value === undefined ? '' : shanghaiDayKey(value);
+});
+function applyUndergraduateTimes() {
+  for (const row of times.value) {
+    const time = undergraduateSectionTimes.find((time) => time.section === row.section);
+    if (time) {
+      row.start = clock(time.startMinute);
+      row.end = clock(time.endMinute);
+    }
+  }
+}
+async function removeTerm() {
+  const context = settingsContext.value;
+  if (!context || !guardCurrent(context)) {
+    store.error = '资料库已变化，请重新打开学期设置。';
+    return;
+  }
+  const name = terms.value.find((t) => t.id === context.id)?.name ?? '此学期';
+  if (
+    !(await store.confirm(
+      '移除「' + name + '」的课表？',
+      '仅移除上课时段与学期设置。课程、资料和计划会保留；可重新导入课表。',
+      '移除课表',
+    ))
+  )
+    return;
+  const result = await store.change(
+    () => api.deleteTimetableTerm(context.id, { root: context.root, revision: context.revision }),
+    '已移除课表，课程与资料已保留',
+  );
+  if (result) editing.value = false;
+}
 async function save() {
+  const context = settingsContext.value;
+  if (!context || !guardCurrent(context)) throw new Error('资料库已变化，请重新打开学期设置。');
   const sections = times.value
     .filter((t) => t.start || t.end)
     .map((t) => {
@@ -1040,12 +1154,16 @@ async function save() {
     });
   const result = await store.change(
     () =>
-      api.saveTimetableSettings(term.value!.id, {
-        weekOneMonday: monday.value ? monday.value + 'T00:00:00+08:00' : null,
-        weekCount: weekCount.value,
-        endDate: endDate.value ? endDate.value + 'T00:00:00+08:00' : null,
-        sectionTimes: sections,
-      }),
+      api.saveTimetableSettings(
+        context.id,
+        {
+          weekOneMonday: monday.value ? monday.value + 'T00:00:00+08:00' : null,
+          weekCount: weekCount.value,
+          endDate: endDate.value ? endDate.value + 'T00:00:00+08:00' : null,
+          sectionTimes: sections,
+        },
+        { root: context.root, revision: context.revision },
+      ),
     '学期设置已保存',
   );
   if (result) editing.value = false;
@@ -1328,12 +1446,71 @@ function time(item: TimetableOccurrence) {
             aria-label="选中时间安排"
           >
             <template v-if="chosen">
-              <strong>{{ chosen.title }}</strong
-              ><span
+              <div class="selection-heading">
+                <strong>{{ chosen.title }}</strong>
+                <button class="icon-button" aria-label="取消选中计划" @click="selectedEventID = ''">
+                  <X :size="14" />
+                </button>
+              </div>
+              <span
                 >{{ clock(chosen.range.start) }} – {{ clock(chosen.range.end) }} ·
                 {{ chosen.location }}</span
               >
-              <span class="spacer" />
+              <template v-if="!chosen.clipped">
+                <div v-for="edge in ['start', 'end'] as const" :key="edge" class="selection-edge">
+                  <span>{{ edge === 'start' ? '开始' : '结束' }}</span
+                  ><time>{{ clock(chosen.range[edge]) }}</time>
+                  <button
+                    :aria-label="(edge === 'start' ? '开始' : '结束') + '提前1分钟'"
+                    :disabled="!canNudge(chosen, -1, 0, edge)"
+                    @click="nudgeChosen(-1, 0, edge)"
+                  >
+                    <Minus :size="13" />
+                  </button>
+                  <button
+                    :aria-label="(edge === 'start' ? '开始' : '结束') + '推迟1分钟'"
+                    :disabled="!canNudge(chosen, 1, 0, edge)"
+                    @click="nudgeChosen(1, 0, edge)"
+                  >
+                    <Plus :size="13" />
+                  </button>
+                </div>
+                <div class="selection-moves">
+                  <button
+                    title="整体前一天"
+                    aria-label="整体前一天"
+                    :disabled="!canNudge(chosen, 0, -1)"
+                    @click="nudgeChosen(0, -1)"
+                  >
+                    <ChevronLeft :size="14" />
+                  </button>
+                  <button
+                    title="整体提前10分钟"
+                    aria-label="整体提前10分钟"
+                    :disabled="!canNudge(chosen, -10)"
+                    @click="nudgeChosen(-10)"
+                  >
+                    <ArrowUp :size="14" />
+                  </button>
+                  <button
+                    title="整体推迟10分钟"
+                    aria-label="整体推迟10分钟"
+                    :disabled="!canNudge(chosen, 10)"
+                    @click="nudgeChosen(10)"
+                  >
+                    <ArrowDown :size="14" />
+                  </button>
+                  <button
+                    title="整体后一天"
+                    aria-label="整体后一天"
+                    :disabled="!canNudge(chosen, 0, 1)"
+                    @click="nudgeChosen(0, 1)"
+                  >
+                    <ChevronRight :size="14" />
+                  </button>
+                </div>
+              </template>
+              <button v-if="chosen.plan" @click="editingOccurrence = chosen.plan">编辑详情</button>
               <template v-if="chosen.course">
                 <label class="meeting-month-toggle"
                   ><input
@@ -1796,10 +1973,11 @@ function time(item: TimetableOccurrence) {
                         >
                           <strong v-if="item.height >= 12">{{ item.title }}</strong
                           ><small v-if="item.height >= 48" class="card-detail"
-                            >{{ clock(item.range.start) }}–{{ clock(item.range.end)
-                            }}<template v-if="item.location">
-                              · {{ item.location }}</template
-                            ></small
+                            ><span class="card-time"
+                              >{{ clock(item.range.start) }}–{{ clock(item.range.end) }}</span
+                            ><span v-if="item.location" class="card-location">{{
+                              item.location
+                            }}</span></small
                           >
                         </button>
                         <template
@@ -2051,6 +2229,19 @@ function time(item: TimetableOccurrence) {
       ><form class="form-stack" @submit.prevent="store.run(save)">
         <label>第一周周一（北京时间）<input type="date" v-model="monday" /></label>
         <p class="field-note">留空时课表仅按周次展示，设置日期后与日历中的活动计划对应。</p>
+        <details>
+          <summary>按已知日期和周次推算</summary>
+          <div class="form-stack reference-date">
+            <label>参考日期<input type="date" v-model="referenceDate" /></label>
+            <label
+              >参考周次<input type="number" min="1" max="60" v-model.number="referenceWeek"
+            /></label>
+            <p v-if="inferredMonday" class="field-note">第 1 周周一：{{ inferredMonday }}</p>
+            <button type="button" :disabled="!inferredMonday" @click="monday = inferredMonday">
+              应用推算日期
+            </button>
+          </div>
+        </details>
         <div class="form-row">
           <label
             >学期周数<input
@@ -2062,6 +2253,22 @@ function time(item: TimetableOccurrence) {
           ><label>结束日期（可选）<input v-model="endDate" type="date" /></label>
         </div>
         <p class="field-note">节次时间请依据本学期学校安排填写。留空时仍按节次展示。</p>
+        <div class="section-time-actions">
+          <strong>每节课的时间</strong>
+          <button type="button" @click="applyUndergraduateTimes">填入本科作息</button>
+          <button
+            type="button"
+            aria-label="清空作息"
+            @click="
+              times.forEach((row) => {
+                row.start = '';
+                row.end = '';
+              })
+            "
+          >
+            清空
+          </button>
+        </div>
         <div class="section-times">
           <div v-for="s in times" :key="s.section">
             <span>第 {{ s.section }} 节</span
@@ -2078,6 +2285,9 @@ function time(item: TimetableOccurrence) {
           添加节次
         </button>
         <div class="dialog-actions">
+          <button type="button" class="danger-text" :disabled="!!store.busy" @click="removeTerm">
+            移除此课表…
+          </button>
           <span class="spacer" /><button type="button" @click="editing = false">取消</button
           ><button class="primary" :disabled="!!store.busy">保存学期设置</button>
         </div>
@@ -2545,15 +2755,30 @@ function time(item: TimetableOccurrence) {
   font-size: 13px;
   line-height: 15px;
   max-height: 60px;
-  flex-shrink: 1;
+  flex-shrink: 0;
   overflow: hidden;
 }
 :is(.timeline-event, .timeline-ghost-event) .card-detail {
   font-size: 11px;
   line-height: 14px;
-  overflow-wrap: anywhere;
+  max-width: 100%;
+  min-height: 0;
   overflow: hidden;
-  flex-shrink: 0;
+  flex-shrink: 1;
+}
+:is(.timeline-event, .timeline-ghost-event) :is(.card-time, .card-location) {
+  display: block;
+  font-size: inherit;
+  line-height: inherit;
+  overflow: hidden;
+}
+:is(.timeline-event, .timeline-ghost-event) .card-time {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+:is(.timeline-event, .timeline-ghost-event) .card-location {
+  max-height: 28px;
+  overflow-wrap: anywhere;
 }
 :is(.timeline-event, .timeline-ghost-event).compact-card {
   padding-block: 0;
@@ -2568,6 +2793,11 @@ function time(item: TimetableOccurrence) {
 @container (max-width: 46px) {
   :is(.timeline-event, .timeline-ghost-event) strong {
     font-size: 11px;
+  }
+}
+@container (max-width: 60px) {
+  :is(.timeline-event, .timeline-ghost-event) .card-detail {
+    display: none;
   }
 }
 </style>
@@ -2592,5 +2822,42 @@ function time(item: TimetableOccurrence) {
 .timeline-selection:has(strong) {
   background: color-mix(in srgb, var(--selected-event-color) 12%, var(--bg));
   border: 1px solid color-mix(in srgb, var(--selected-event-color) 55%, var(--border));
+}
+</style>
+
+<style scoped>
+.selection-heading,
+.selection-edge,
+.selection-moves,
+.section-time-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.selection-heading strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.selection-edge time {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.selection-edge > span {
+  color: var(--muted);
+}
+.selection-edge button,
+.selection-moves button {
+  padding: 5px 7px;
+  min-height: 27px;
+}
+.section-time-actions {
+  flex-wrap: wrap;
+}
+.section-time-actions strong {
+  flex: 1;
+}
+.reference-date {
+  padding-top: 12px;
 }
 </style>

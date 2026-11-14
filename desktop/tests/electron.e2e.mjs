@@ -793,7 +793,7 @@ try {
       await folder.getByLabel('名称', { exact: true }).fill('作业批次');
       await folder.getByRole('button', { name: '保存名称', exact: true }).click();
       await folder.waitFor({ state: 'hidden' });
-      await page.locator('.homework-entry').filter({ hasText: '作业批次' }).click();
+      await page.locator('.homework-entry').filter({ hasText: '作业批次' }).dblclick();
       await app.evaluate(({ dialog }, file) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
       }, source2);

@@ -1,5 +1,5 @@
-/** Chromium has wheel deltas, but no AppKit gesture phase. End a precision gesture
- * after 100 ms without deltas; line/page mouse wheels always remain ordinary scroll. */
+/** Accumulate precision wheel deltas. The caller uses Electron gesture phases when
+ * available, with a 100 ms idle fallback for input sources without native phases. */
 export class ScheduleGesture {
   x = 0;
   y = 0;

@@ -47,6 +47,7 @@ import {
 } from './atomic.ts';
 import type { FileOp } from './atomic.ts';
 import { assertNativeLibrarySettled } from './native-transactions.ts';
+import { recoverBackupRestore, restoreBackupTransaction } from './backup-restore.ts';
 import { prepareLegacyHomework } from './legacy-homework.ts';
 import * as teachingMaterials from '../resource/versions.ts';
 import {
@@ -111,7 +112,10 @@ function planChangeMatches(tasks: StudyTask[], change: PlanChange) {
 let snapshotSequence = 0;
 export class Repository {
   readonly root: string;
-  readonly workspaceID = randomUUID();
+  private workspaceIdentity = randomUUID();
+  get workspaceID() {
+    return this.workspaceIdentity;
+  }
   private stateValue: LibraryState = emptyLibrary();
   private planUndo?: PlanChange;
   private canUndoPlan() {
@@ -130,6 +134,10 @@ export class Repository {
   private observations: Record<string, Observation> = {};
   private removed = new Set<string>();
   warnings: string[] = [];
+  private requestWorkspace = new AsyncLocalStorage<string>();
+  withRequestWorkspace<T>(action: () => Promise<T>): Promise<T> {
+    return this.requestWorkspace.run(this.workspaceID, action);
+  }
   private mutationGuard = new AsyncLocalStorage<(state: LibraryState) => void>();
   withMutationGuard<T>(guard: (state: LibraryState) => void, action: () => Promise<T>): Promise<T> {
     return this.mutationGuard.run(guard, action);
@@ -267,6 +275,7 @@ export class Repository {
         await atomicWrite(root, 'library.json', JSON.stringify(emptyLibrary(), null, 2) + '\n');
         await atomicWrite(root, marker, JSON.stringify({ version: 1 }));
       }
+      await recoverBackupRestore(root);
       await recoverTransaction(root);
       repo.stateValue = decodeLibrary(JSON.parse(await fs.readFile(index, 'utf8')));
       await beforeLoad?.(root, existing);
@@ -349,8 +358,11 @@ export class Repository {
   }
   private serial<T>(action: () => Promise<T>): Promise<T> {
     if (this.closing) return Promise.reject(new Error('资料库正在关闭或已关闭'));
-    const p = this.queue.then(() => {
+    const workspace = this.requestWorkspace.getStore() ?? this.workspaceID;
+    const p = this.queue.then(async () => {
       if (!this.release) throw new Error('资料库已关闭或写入锁失效');
+      if (workspace !== this.workspaceID) throw new Error('资料库已还原，请重新操作');
+      await this.assertRestoreSettled();
       return action();
     });
     this.queue = p.catch(() => {});
@@ -424,6 +436,9 @@ export class Repository {
         teacher: textValue(input.teacher ?? ''),
         colorHex: input.colorHex ?? '#39786B',
         isArchived: input.isArchived ?? false,
+        // Persist the directory name that synchronize() will observe so a new
+        // course does not immediately invalidate the mutation guard we return.
+        materialRootName: '资料',
       };
       assertID(c.id);
       if (typeof c.isArchived !== 'boolean') throw new Error('无效归档状态');
@@ -780,6 +795,13 @@ export class Repository {
   async saveTimetableSettings(termID: string, input: TimetableSettingsInput) {
     return this.changeTimetable((s) => updateTimetableSettings(s, termID, input));
   }
+  async deleteTimetableTerm(termID: string) {
+    return this.changeTimetable((s) => {
+      if (!s.timetableTerms.some((term) => term.id === termID)) throw new Error('学期课表不存在');
+      // Course folders, materials and independent plans outlive their timetable.
+      s.timetableTerms = s.timetableTerms.filter((term) => term.id !== termID);
+    });
+  }
   private async changeTimetable(change: (state: LibraryState) => boolean | void) {
     return this.serial(async () => {
       await this.synchronize();
@@ -1045,7 +1067,12 @@ export class Repository {
       return this.snapshot();
     });
   }
+  private async assertRestoreSettled() {
+    if (await exists(await safePath(this.root, '.desktop-restore.json', true)))
+      throw new Error('备份恢复尚未完成，已暂停资料库写入，请退出后重新打开');
+  }
   private async synchronize() {
+    await this.assertRestoreSettled();
     await recoverTransaction(this.root);
     const diskIndex = decodeLibrary(
       JSON.parse(await fs.readFile(await safePath(this.root, 'library.json', true), 'utf8')),
@@ -1201,6 +1228,42 @@ export class Repository {
       return destination;
     });
   }
+  async restoreBackup(source: string) {
+    return this.serial(async () => {
+      await this.synchronize();
+      this.mutationGuard.getStore()?.(this.state);
+      const expected = digest(JSON.stringify(this.stateValue));
+      await restoreBackupTransaction(this.root, source, {
+        prepare: async (from, stage) => {
+          await copyLibrary(from, stage);
+          const prepared = await Repository.open(stage);
+          await prepared.close();
+        },
+        guard: async () => {
+          this.mutationGuard.getStore()?.(this.state);
+          const disk = decodeLibrary(
+            JSON.parse(await fs.readFile(path.join(this.root, 'library.json'), 'utf8')),
+          );
+          if (digest(JSON.stringify(disk)) !== expected)
+            throw new Error('资料库在恢复期间发生变化，请重新确认');
+        },
+      });
+      this.stateValue = decodeLibrary(
+        JSON.parse(await fs.readFile(path.join(this.root, 'library.json'), 'utf8')),
+      );
+      this.workspaceIdentity = randomUUID();
+      this.planUndo = undefined;
+      this.timetableUndo = undefined;
+      this.observations = {};
+      const removed = await safePath(this.root, '.desktop-removed.json', true);
+      this.removed = new Set(
+        (await exists(removed)) ? JSON.parse(await fs.readFile(removed, 'utf8')) : [],
+      );
+      await this.refreshObservations();
+      this.onChanged?.(this.snapshot());
+      return this.snapshot();
+    });
+  }
 }
 /** Copies all managed/orphan files and history. The source is never opened for writing. */
 export async function copyLibrary(
@@ -1220,13 +1283,16 @@ export async function copyLibrary(
   if (await exists(to)) {
     if ((await fs.readdir(to)).length) throw new Error('目标目录必须为空');
   }
-  await assertNativeLibrarySettled(from);
+  const assertSourceSettled = async () => {
+    await assertNativeLibrarySettled(from);
+    for (const name of ['.desktop-transaction.json', '.desktop-restore.json'])
+      if (await exists(await safePath(from, name, true)))
+        throw new Error('原库有未完成事务，请先用原版打开恢复');
+  };
+  await assertSourceSettled();
   await fs.mkdir(to, { recursive: true });
   const before = await fs.readFile(await safePath(from, 'library.json', true), 'utf8');
   const state = decodeLibrary(JSON.parse(before));
-  for (const name of ['.desktop-transaction.json'])
-    if (await exists(await safePath(from, name, true)))
-      throw new Error('原库有未完成事务，请先用原版打开恢复');
   const stage = path.join(path.dirname(to), '.teachshelf-import-' + randomUUID());
   await fs.mkdir(stage, { mode: 0o700 });
   try {
@@ -1265,7 +1331,7 @@ export async function copyLibrary(
         continue;
       await copy(path.join(from, name), path.join(stage, name));
     }
-    await assertNativeLibrarySettled(from);
+    await assertSourceSettled();
     if ((await fs.readFile(path.join(from, 'library.json'), 'utf8')) !== before)
       throw new Error('复制期间原索引已变化，请关闭原版再试');
     for (const m of state.materials)
@@ -1276,7 +1342,7 @@ export async function copyLibrary(
       marker,
       JSON.stringify({ version: 1, importedAt: new Date().toISOString(), source: from }),
     );
-    await assertNativeLibrarySettled(from);
+    await assertSourceSettled();
     await fs.rmdir(to);
     await fs.rename(stage, to);
   } catch (e) {
