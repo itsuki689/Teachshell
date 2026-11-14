@@ -5,6 +5,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tests = [
   'electron.e2e.mjs',
   'schedule-drag.e2e.mjs',
+  'media-preview.e2e.mjs',
+  'plan-undo.e2e.mjs',
   'schedule-workspace.e2e.mjs',
   'schedule-interactions.e2e.mjs',
   'schedule-quick-add.e2e.mjs',

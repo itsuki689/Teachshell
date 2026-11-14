@@ -219,6 +219,10 @@ async function undoTimetable() {
   const expected = guard();
   if (expected) await store.change(() => api.undoTimetableChange(expected), '已撤销上次课表修改');
 }
+async function undoPlan() {
+  const expected = guard();
+  if (expected) await store.change(() => api.undoPlanChange(expected), '已撤销上次计划修改');
+}
 
 const daySections = [
   { id: 'allDay', title: '全天计划' },
@@ -1014,10 +1018,8 @@ function openSettings() {
   monday.value = t.weekOneMonday == null ? '' : shanghaiDayKey(t.weekOneMonday);
   weekCount.value = t.weekCount;
   endDate.value = t.endDate == null ? '' : shanghaiDayKey(t.endDate);
-  const count = Math.min(
-    30,
-    Math.max(11, ...t.meetings.map((m) => m.startSection + m.sectionCount - 1)),
-  );
+  // Keep saved and moved sections even when no ordinary meeting uses them.
+  const count = sections.value;
   times.value = Array.from({ length: count }, (_, i) => {
     const existing = t.sectionTimes.find((s) => s.section === i + 1);
     return {
@@ -1383,6 +1385,14 @@ function time(item: TimetableOccurrence) {
           @click="undoTimetable"
         >
           <Undo2 :size="14" />撤销上次课表修改
+        </button>
+        <button
+          v-if="store.snapshot?.canUndoPlan"
+          class="undo-timetable"
+          :disabled="!!store.busy"
+          @click="undoPlan"
+        >
+          <Undo2 :size="14" />撤销计划修改
         </button>
         <div class="selected-day-plans" role="complementary" aria-label="选中日期安排">
           <strong>{{ selectedLabel }}</strong>
@@ -2039,7 +2049,8 @@ function time(item: TimetableOccurrence) {
       </form></Modal
     ><Modal v-if="editing" title="学期设置" @close="editing = false"
       ><form class="form-stack" @submit.prevent="store.run(save)">
-        <label>第一周周一（北京时间）<input type="date" v-model="monday" required /></label>
+        <label>第一周周一（北京时间）<input type="date" v-model="monday" /></label>
+        <p class="field-note">留空时课表仅按周次展示，设置日期后与日历中的活动计划对应。</p>
         <div class="form-row">
           <label
             >学期周数<input
@@ -2059,6 +2070,13 @@ function time(item: TimetableOccurrence) {
             ><input type="time" v-model="s.end" :aria-label="`第${s.section}节结束时间`" />
           </div>
         </div>
+        <button
+          type="button"
+          :disabled="times.length >= 30"
+          @click="times.push({ section: times.length + 1, start: '', end: '' })"
+        >
+          添加节次
+        </button>
         <div class="dialog-actions">
           <span class="spacer" /><button type="button" @click="editing = false">取消</button
           ><button class="primary" :disabled="!!store.busy">保存学期设置</button>

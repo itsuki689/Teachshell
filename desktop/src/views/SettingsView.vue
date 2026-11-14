@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const api = window.teachshelf;
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
   Archive,
   Palette,
@@ -44,13 +44,18 @@ const form = reactive({
     baseURL: '',
     model: '',
     apiKey: '',
+    reasoningDisabled: false,
     mcpEnabled: false,
     mcpPort: 53142,
   }),
   showToken = ref(false),
   loaded = ref(false),
   saving = ref(false),
-  baseline = ref('');
+  baseline = ref(''),
+  testing = ref(false),
+  testMessage = ref(''),
+  testSucceeded = ref(false);
+let testSequence = 0;
 let active = true,
   readSequence = 0;
 const dirty = computed(() => loaded.value && JSON.stringify(form) !== baseline.value);
@@ -68,6 +73,7 @@ const releaseLeaveGuard = store.registerLeaveGuard(async () => {
 });
 onUnmounted(() => {
   active = false;
+  cancelTest();
   releaseLeaveGuard();
 });
 function fill() {
@@ -76,6 +82,7 @@ function fill() {
     Object.assign(form, {
       baseURL: s.ai.baseURL,
       model: s.ai.model,
+      reasoningDisabled: s.ai.reasoningDisabled ?? false,
       mcpEnabled: s.mcp.enabled,
       mcpPort: s.mcp.port,
     });
@@ -110,7 +117,7 @@ onMounted(async () => {
   await refresh();
 });
 async function saveAI() {
-  if (!loaded.value || saving.value) return;
+  if (!loaded.value || saving.value || testing.value) return;
   const submitted = { ...form };
   saving.value = true;
   const result = await store.run(
@@ -118,6 +125,7 @@ async function saveAI() {
       api.saveSettings({
         baseURL: submitted.baseURL,
         model: submitted.model,
+        reasoningDisabled: submitted.reasoningDisabled,
         ...(submitted.apiKey ? { apiKey: submitted.apiKey } : {}),
       }),
     '模型设置已保存',
@@ -125,10 +133,78 @@ async function saveAI() {
   saving.value = false;
   if (result && active) {
     store.settings = result;
-    const committed = { baseURL: result.ai.baseURL, model: result.ai.model, apiKey: '' };
+    const committed = {
+      baseURL: result.ai.baseURL,
+      model: result.ai.model,
+      apiKey: '',
+      reasoningDisabled: result.ai.reasoningDisabled ?? false,
+    };
     for (const key of ['baseURL', 'model', 'apiKey'] as const)
       if (form[key] === submitted[key]) form[key] = committed[key];
+    if (form.reasoningDisabled === submitted.reasoningDisabled)
+      form.reasoningDisabled = committed.reasoningDisabled;
     baseline.value = JSON.stringify({ ...JSON.parse(baseline.value), ...committed });
+  }
+}
+function cancelTest() {
+  testSequence++;
+  testMessage.value = '';
+  testSucceeded.value = false;
+  if (testing.value) {
+    testing.value = false;
+    void api.cancelAIConnectionTest().catch(() => {});
+  }
+}
+watch(() => [form.baseURL, form.model, form.apiKey, form.reasoningDisabled], cancelTest, {
+  flush: 'sync',
+});
+watch(() => ui.settingsTab, cancelTest);
+async function testConnection() {
+  if (!loaded.value || testing.value || saving.value || !form.baseURL.trim() || !form.model.trim())
+    return;
+  cancelTest();
+  const request = ++testSequence;
+  testing.value = true;
+  try {
+    const result = await api.testAIConnection({
+      baseURL: form.baseURL,
+      model: form.model,
+      ...(form.apiKey ? { apiKey: form.apiKey } : {}),
+      reasoningDisabled: form.reasoningDisabled,
+    });
+    if (active && request === testSequence) {
+      testSucceeded.value = true;
+      testMessage.value = result.message;
+    }
+  } catch (error) {
+    if (active && request === testSequence)
+      testMessage.value = error instanceof Error ? error.message : String(error);
+  } finally {
+    if (active && request === testSequence) testing.value = false;
+  }
+}
+function restoreAI() {
+  cancelTest();
+  const saved = JSON.parse(baseline.value) as typeof form;
+  form.baseURL = saved.baseURL;
+  form.model = saved.model;
+  form.apiKey = saved.apiKey;
+  form.reasoningDisabled = saved.reasoningDisabled;
+}
+async function rotateToken() {
+  if (!loaded.value || saving.value) return;
+  saving.value = true;
+  try {
+    const result = await store.run(
+      () => api.saveSettings({ mcpRotateToken: true }),
+      '令牌已更换，请重新复制 HTTP 客户端配置',
+    );
+    if (result && active) {
+      store.settings = result;
+      showToken.value = false;
+    }
+  } finally {
+    saving.value = false;
   }
 }
 async function unlockKey() {
@@ -295,7 +371,38 @@ async function copyMCP(mode: 'http' | 'stdio' = 'http') {
             <p v-if="store.settings?.ai.keyWarning" class="field-note" role="status">
               {{ store.settings.ai.keyWarning }}
             </p>
+            <details>
+              <summary>高级兼容选项</summary>
+              <div class="setting-row">
+                <div>
+                  <strong>关闭模型推理</strong>
+                  <p>仅在服务要求此模式以使用工具调用时开启。</p>
+                </div>
+                <label class="switch">
+                  <input
+                    v-model="form.reasoningDisabled"
+                    :disabled="!loaded"
+                    type="checkbox"
+                    aria-label="关闭模型推理"
+                  /><span />
+                </label>
+              </div>
+            </details>
             <div class="setting-actions">
+              <button
+                type="button"
+                aria-label="测试 AI 连接与工具调用"
+                :disabled="
+                  !loaded || testing || !!store.busy || !form.baseURL.trim() || !form.model.trim()
+                "
+                @click="testConnection"
+              >
+                {{ testing ? '正在测试…' : '测试连接' }}
+              </button>
+              <button v-if="testing" type="button" @click="cancelTest">停止测试</button>
+              <button type="button" :disabled="!loaded || saving" @click="restoreAI">
+                还原模型设置
+              </button>
               <button
                 v-if="store.settings?.ai.needsUnlock"
                 type="button"
@@ -306,7 +413,7 @@ async function copyMCP(mode: 'http' | 'stdio' = 'http') {
               </button>
               <button
                 class="primary"
-                :disabled="!loaded || !!store.busy || !form.baseURL || !form.model"
+                :disabled="!loaded || testing || !!store.busy || !form.baseURL || !form.model"
               >
                 <Save :size="15" />保存模型设置</button
               ><button
@@ -318,6 +425,17 @@ async function copyMCP(mode: 'http' | 'stdio' = 'http') {
                 移除密钥
               </button>
             </div>
+            <p
+              v-if="testMessage"
+              role="status"
+              class="field-note ai-test-result"
+              :class="{ 'danger-text': !testSucceeded }"
+            >
+              {{ testMessage }}
+            </p>
+            <p class="field-note">
+              连接测试仅发送测试消息并验证工具调用，不读取资料库，也不会保存草稿。
+            </p>
             <p class="field-note">
               发送消息后，对话与工具查询到的课程、计划、资料元数据会发送到此服务。聊天记录保存在本机。
             </p>
@@ -360,16 +478,20 @@ async function copyMCP(mode: 'http' | 'stdio' = 'http') {
                 }}</span
               >
             </div>
-            <template v-if="store.settings?.mcp.enabled && store.settings.mcp.token"
+            <template v-if="store.settings?.mcp.token"
               ><div class="token-row">
                 <code>{{ showToken ? store.settings.mcp.token : '••••••••••••••••••••••••' }}</code
                 ><button type="button" @click="showToken = !showToken">
                   {{ showToken ? '隐藏' : '显示令牌' }}</button
                 ><button type="button" @click="copyMCP('http')"><Copy :size="14" />复制 HTTP</button
                 ><button type="button" @click="copyMCP('stdio')">复制 stdio</button>
+                <button type="button" :disabled="!!store.busy || saving" @click="rotateToken">
+                  更换令牌
+                </button>
               </div>
               <p class="field-note">
-                持有令牌的本机客户端可调用已启用工具，请只配置到信任的客户端。
+                持有令牌的本机客户端可调用已启用工具，请只配置到信任的客户端。更换令牌后，原 HTTP
+                配置立即失效，请重新复制。
               </p></template
             >
           </form>

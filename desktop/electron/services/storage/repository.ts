@@ -88,11 +88,35 @@ interface Entry extends Observation {
   directory: boolean;
 }
 const marker = '.teachshelf-electron.json';
+interface PlanChange {
+  before: StudyTask[];
+  after: StudyTask[];
+}
+const planFingerprint = (value: unknown): string | undefined =>
+  JSON.stringify(value, (key, v) =>
+    key === 'overriddenFields' && Array.isArray(v)
+      ? [...v].sort()
+      : v && typeof v === 'object' && !Array.isArray(v)
+        ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+        : v,
+  );
+function planChangeMatches(tasks: StudyTask[], change: PlanChange) {
+  const ids = new Set([...change.before, ...change.after].map((p) => p.id.toUpperCase()));
+  return [...ids].every(
+    (id) =>
+      planFingerprint(tasks.find((p) => p.id.toUpperCase() === id)) ===
+      planFingerprint(change.after.find((p) => p.id.toUpperCase() === id)),
+  );
+}
 let snapshotSequence = 0;
 export class Repository {
   readonly root: string;
   readonly workspaceID = randomUUID();
   private stateValue: LibraryState = emptyLibrary();
+  private planUndo?: PlanChange;
+  private canUndoPlan() {
+    return !!this.planUndo && planChangeMatches(this.stateValue.tasks, this.planUndo);
+  }
   private timetableUndo?: { before: LibraryState['timetableTerms']; after: string };
   private canUndoTimetable() {
     return (
@@ -119,16 +143,6 @@ export class Repository {
   }
   restorePlanChanges(before: StudyTask[], after: StudyTask[]) {
     return this.mutate((state) => {
-      const fingerprint = (value: unknown): string | undefined =>
-        JSON.stringify(value, (key, v) =>
-          key === 'overriddenFields' && Array.isArray(v)
-            ? [...v].sort()
-            : v && typeof v === 'object' && !Array.isArray(v)
-              ? Object.fromEntries(
-                  Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-                )
-              : v,
-        );
       for (const items of [before, after]) {
         const seen = new Set<string>();
         for (const plan of items) {
@@ -138,12 +152,8 @@ export class Repository {
         }
       }
       const ids = new Set([...before, ...after].map((p) => p.id.toUpperCase()));
-      for (const id of ids) {
-        const current = state.tasks.find((p) => p.id.toUpperCase() === id),
-          expected = after.find((p) => p.id.toUpperCase() === id);
-        if (fingerprint(current) !== fingerprint(expected))
-          throw new Error('这些计划后来已被修改，无法撤销');
-      }
+      if (!planChangeMatches(state.tasks, { before, after }))
+        throw new Error('这些计划后来已被修改，无法撤销');
       state.tasks = state.tasks.filter((p) => !ids.has(p.id.toUpperCase()));
       state.tasks.push(...structuredClone(before));
       validatePlans(state);
@@ -168,7 +178,7 @@ export class Repository {
   }
   createQuickPlan(input: QuickPlanInput) {
     const values = quickPlanValues(input);
-    return this.mutate((state) => {
+    return this.changePlans((state) => {
       if (state.allowQuickPlans === false) throw new Error('快捷添加已关闭');
       saveAdvancedPlan(state, values);
     });
@@ -334,6 +344,7 @@ export class Repository {
       revision: digest(JSON.stringify(this.stateValue)),
       warnings: [...this.warnings],
       canUndoTimetable: this.canUndoTimetable(),
+      canUndoPlan: this.canUndoPlan(),
     };
   }
   private serial<T>(action: () => Promise<T>): Promise<T> {
@@ -358,7 +369,7 @@ export class Repository {
       }
     }
   }
-  private async write(next: LibraryState, ops: FileOp[] = []) {
+  private async write(next: LibraryState, ops: FileOp[] = [], didCommit?: () => void) {
     decodeLibrary(next);
     const disk = decodeLibrary(
       JSON.parse(await fs.readFile(await safePath(this.root, 'library.json', true), 'utf8')),
@@ -374,6 +385,9 @@ export class Repository {
       guard ? () => guard(this.state) : undefined,
     );
     this.stateValue = next;
+    // Publish session metadata in the same turn as the committed state. Read-only
+    // snapshots may arrive while a write is waiting for filesystem operations.
+    didCommit?.();
     await this.refreshObservations();
     this.onChanged?.(this.snapshot());
     return this.snapshot();
@@ -840,7 +854,7 @@ export class Repository {
     scope: PlanEditScope = 'all',
     originalDate?: SwiftDate,
   ) {
-    return this.mutate((s) => saveAdvancedPlan(s, input, scope, originalDate));
+    return this.changePlans((s) => saveAdvancedPlan(s, input, scope, originalDate));
   }
   async setPlanOccurrenceTime(
     id: string,
@@ -848,7 +862,7 @@ export class Repository {
     day: SwiftDate,
     range: { start: number; end: number },
   ) {
-    return this.mutate((state) => setPlanOccurrenceTime(state, id, originalDate, day, range));
+    return this.changePlans((state) => setPlanOccurrenceTime(state, id, originalDate, day, range));
   }
   async setPlanStatus(
     planID: string,
@@ -856,13 +870,55 @@ export class Repository {
     scope: PlanEditScope = 'all',
     originalDate?: SwiftDate,
   ) {
-    return this.mutate((s) => changePlanStatus(s, planID, status, scope, originalDate));
+    return this.changePlans((s) => changePlanStatus(s, planID, status, scope, originalDate));
   }
   async deletePlan(planID: string, scope: PlanEditScope = 'all', originalDate?: SwiftDate) {
-    return this.mutate((s) => removeAdvancedPlan(s, planID, scope, originalDate));
+    return this.changePlans((s) => removeAdvancedPlan(s, planID, scope, originalDate));
+  }
+  /** Keep only the latest actual plan edit, including every ID in a future-series split. */
+  private changePlans(change: (state: LibraryState) => unknown) {
+    return this.serial(async () => {
+      await this.synchronize();
+      this.mutationGuard.getStore()?.(this.state);
+      const next = this.state;
+      const before = structuredClone(next.tasks);
+      change(next);
+      const ids = new Set([...before, ...next.tasks].map((p) => p.id));
+      const changed = new Set(
+        [...ids].filter(
+          (id) =>
+            planFingerprint(before.find((p) => p.id === id)) !==
+            planFingerprint(next.tasks.find((p) => p.id === id)),
+        ),
+      );
+      if (!changed.size) return this.snapshot();
+      const record = {
+        before: before.filter((p) => changed.has(p.id)),
+        after: structuredClone(next.tasks.filter((p) => changed.has(p.id))),
+      };
+      return this.write(next, [], () => {
+        this.planUndo = record;
+      });
+    });
+  }
+  async undoPlanChange() {
+    return this.serial(async () => {
+      await this.synchronize();
+      this.mutationGuard.getStore()?.(this.state);
+      if (!this.canUndoPlan()) throw new Error('这些计划后来已被修改或撤销记录已失效，无法撤销');
+      const record = this.planUndo!,
+        next = this.state;
+      const ids = new Set([...record.before, ...record.after].map((p) => p.id.toUpperCase()));
+      next.tasks = next.tasks.filter((p) => !ids.has(p.id.toUpperCase()));
+      next.tasks.push(...structuredClone(record.before));
+      validatePlans(next);
+      return this.write(next, [], () => {
+        this.planUndo = undefined;
+      });
+    });
   }
   async saveTask(input: Partial<StudyTask> & { title: string }) {
-    return this.mutate((s) => {
+    return this.changePlans((s) => {
       const existing = s.tasks.find((t) => t.id === input.id);
       const now = swiftNow();
       const t: StudyTask = existing
@@ -904,7 +960,7 @@ export class Repository {
     });
   }
   async deleteTasks(ids: string[]) {
-    return this.mutate((s) => {
+    return this.changePlans((s) => {
       s.tasks = s.tasks.filter((t) => !ids.includes(t.id));
     });
   }

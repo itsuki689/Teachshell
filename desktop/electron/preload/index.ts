@@ -76,6 +76,7 @@ const api: DesktopAPI = {
     invoke('setTimetableMeetingColor', id, mid, hex, guard),
   deleteTimetableMeeting: (id, mid, guard) => invoke('deleteTimetableMeeting', id, mid, guard),
   undoTimetableChange: (guard) => invoke('undoTimetableChange', guard),
+  undoPlanChange: (guard) => invoke('undoPlanChange', guard),
   savePlan: (input, scope, originalDate, expectedRevision) =>
     invoke('savePlan', input, scope, originalDate, expectedRevision),
   setPlanStatus: (id, action, scope, date) => invoke('setPlanStatus', id, action, scope, date),
@@ -84,6 +85,8 @@ const api: DesktopAPI = {
   deleteTasks: (ids) => invoke('deleteTasks', ids),
   copyMCPConfiguration: (mode) => invoke('copyMCPConfiguration', mode),
   unlockAIKey: () => invoke('unlockAIKey'),
+  testAIConnection: (input) => invoke('testAIConnection', input),
+  cancelAIConnectionTest: () => invoke('cancelAIConnectionTest'),
   settings: () => invoke('settings'),
   saveSettings: (input) => invoke('saveSettings', input),
   chatHistory: () => invoke('chatHistory'),

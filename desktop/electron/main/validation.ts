@@ -82,6 +82,7 @@ export const settingsInput = z
   .object({
     baseURL: z.string().url().max(2000).optional(),
     model: z.string().max(200).optional(),
+    reasoningDisabled: z.boolean().optional(),
     apiKey: z
       .string()
       .max(8192)
@@ -89,9 +90,13 @@ export const settingsInput = z
       .optional(),
     mcpEnabled: z.boolean().optional(),
     mcpPort: z.number().int().min(1024).max(65535).optional(),
+    mcpRotateToken: z.boolean().optional(),
     theme: z.enum(['system', 'light', 'dark']).optional(),
   })
   .strict();
+export const aiConnectionInput = settingsInput
+  .pick({ baseURL: true, model: true, apiKey: true, reasoningDisabled: true })
+  .required({ baseURL: true, model: true });
 export const schemas = { id, ids: z.array(id).min(1).max(5000), empty: z.undefined(), importInput };
 export function trustedSender(
   senderID: number,

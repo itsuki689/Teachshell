@@ -29,6 +29,7 @@ import { DataUpgradeService, startupLibraryPath } from '../services/update/data-
 import { ReleaseService } from '../services/update/releases.ts';
 import { WebsiteBrowser } from '../services/website/browser.ts';
 import { ChatService } from '../services/ai/chat.ts';
+import { AIConnectionTest } from '../services/ai/connection.ts';
 import { MCPServer } from '../services/mcp/server.ts';
 import type { ToolProvider } from '../services/mcp/tools.ts';
 import { createRepositoryTools } from '../services/mcp/repository-tools.ts';
@@ -41,6 +42,7 @@ import {
   importInput,
   taskInput,
   settingsInput,
+  aiConnectionInput,
   schemas,
   trustedSender,
 } from './validation.ts';
@@ -90,6 +92,7 @@ protocol.registerSchemesAsPrivileged([
 let mainWindow: BrowserWindow;
 let repository: Repository;
 let settings: SettingsService;
+const aiConnectionTest = new AIConnectionTest();
 let dataUpgrades: DataUpgradeService;
 const releases = new ReleaseService({
   version: app.getVersion(),
@@ -140,6 +143,18 @@ const mimeTypes: Record<string, string> = {
   '.md': 'text/plain',
   '.csv': 'text/plain',
 };
+async function validatePreviewFile(file: string, mime: string) {
+  if (mime !== 'application/pdf') return;
+  const handle = await fs.open(file, 'r');
+  try {
+    const signature = Buffer.alloc(5);
+    const { bytesRead } = await handle.read(signature, 0, signature.length, 0);
+    if (bytesRead !== 5 || signature.toString('ascii') !== '%PDF-')
+      throw new Error('文件内容不是有效的 PDF，无法预览');
+  } finally {
+    await handle.close();
+  }
+}
 const post = (name: string, value: unknown) => {
   if (mainWindow && !mainWindow.isDestroyed())
     mainWindow.webContents.send('teachshelf:' + name, value);
@@ -221,6 +236,7 @@ async function switchLibrary(root: string) {
   if (switching || quitting) throw new Error('资料库正在切换或关闭，请稍候');
   if (resolved === repository.root) return repository.snapshot();
   switching = true;
+  aiConnectionTest.cancel();
   const previous = repository;
   const nextUpgrades = new DataUpgradeService(app.getPath('userData'), app.getVersion());
   let next: Repository | undefined;
@@ -453,6 +469,8 @@ function installIPC() {
     if (repo !== repository) throw new Error('资料库已切换，请重试');
     const mime = mimeTypes[path.extname(file).toLowerCase()];
     if (!mime) throw new Error('该格式请使用系统应用打开');
+    await validatePreviewFile(file, mime);
+    if (repo !== repository) throw new Error('资料库已切换，请重试');
     const token = randomUUID();
     if (previews.size > 100) previews.clear();
     previews.set(token, { id, root: repo.root, mime });
@@ -815,6 +833,9 @@ function installIPC() {
   handle('undoTimetableChange', z.tuple([workspaceGuard]), (guard) =>
     guarded(guard, (repo) => repo.undoTimetableChange()),
   );
+  handle('undoPlanChange', z.tuple([workspaceGuard]), (guard) =>
+    guarded(guard, (repo) => repo.undoPlanChange()),
+  );
   handle(
     'setPlanOccurrenceTime',
     z.tuple([
@@ -974,6 +995,10 @@ function installIPC() {
     return updateDownload;
   });
   handle('settings', none, settingsView);
+  handle('testAIConnection', z.tuple([aiConnectionInput]), (input) =>
+    aiConnectionTest.test(settings.aiConnection(input)),
+  );
+  handle('cancelAIConnectionTest', none, () => aiConnectionTest.cancel());
   handle('unlockAIKey', none, async () => {
     await settings.unlockKey();
     return settingsView();
@@ -983,6 +1008,7 @@ function installIPC() {
     const operation = settingsChanges.then(async () => {
       const previous = settings.view();
       const restart =
+        input.mcpRotateToken === true ||
         (input.mcpEnabled !== undefined && input.mcpEnabled !== previous.mcp.enabled) ||
         (input.mcpPort !== undefined && input.mcpPort !== previous.mcp.port) ||
         ((input.mcpEnabled !== undefined || input.mcpPort !== undefined) &&
@@ -1151,17 +1177,32 @@ async function start() {
     try {
       const url = new URL(request.url);
       const item = previews.get(url.hostname);
-      if (!item || item.root !== repository.root || url.pathname !== '/content')
+      const repo = repository;
+      if (!item || item.root !== repo.root || url.pathname !== '/content')
         return new Response('Not found', { status: 404 });
-      const file = await repository.resolveMaterial(item.id);
+      const file = await repo.resolveMaterial(item.id);
+      await validatePreviewFile(file, item.mime);
       const response = await net.fetch(pathToFileURL(file).href, { headers: request.headers });
+      if (repo !== repository || previews.get(url.hostname) !== item) {
+        await response.body?.cancel();
+        return new Response('Not found', { status: 404 });
+      }
       const headers = new Headers(response.headers);
       headers.set(
         'Content-Type',
         item.mime === 'text/plain' ? 'text/plain; charset=utf-8' : item.mime,
       );
-      headers.set('Content-Security-Policy', "default-src 'none'; sandbox");
+      // Chromium's PDF viewer cannot load inside an HTML sandbox. It remains
+      // isolated by Chromium, the preview origin and the main-process IPC gate.
+      headers.set(
+        'Content-Security-Policy',
+        item.mime === 'application/pdf' ? "default-src 'none'" : "default-src 'none'; sandbox",
+      );
       headers.set('X-Content-Type-Options', 'nosniff');
+      headers.set(
+        'Content-Disposition',
+        "inline; filename*=UTF-8''" + encodeURIComponent(path.basename(file)),
+      );
       return new Response(response.body, { status: response.status, headers });
     } catch {
       return new Response('File unavailable', { status: 404 });
@@ -1246,6 +1287,7 @@ app.on('will-quit', (event) => {
   if (quitting) return;
   event.preventDefault();
   quitting = true;
+  aiConnectionTest.cancel();
   if (timer) clearTimeout(timer);
   void (async () => {
     await Promise.allSettled([websiteAction, settingsChanges, chat?.close(), watcher?.close()]);

@@ -22,6 +22,7 @@ export interface Snapshot {
   revision: string;
   warnings: string[];
   canUndoTimetable?: boolean;
+  canUndoPlan?: boolean;
 }
 export interface WorkspaceGuard {
   root: string;
@@ -36,6 +37,7 @@ export interface Settings {
   ai: {
     baseURL: string;
     model: string;
+    reasoningDisabled: boolean;
     hasKey: boolean;
     hasStoredKey?: boolean;
     needsUnlock?: boolean;
@@ -229,6 +231,7 @@ export interface DesktopAPI {
     guard: WorkspaceGuard,
   ): Promise<Snapshot>;
   undoTimetableChange(guard: WorkspaceGuard): Promise<Snapshot>;
+  undoPlanChange(guard: WorkspaceGuard): Promise<Snapshot>;
   saveQuickPlanCreation(enabled: boolean, guard: WorkspaceGuard): Promise<Snapshot>;
   createQuickPlan(input: QuickPlanInput, guard: WorkspaceGuard): Promise<Snapshot>;
   savePlan(
@@ -249,12 +252,21 @@ export interface DesktopAPI {
   copyMCPConfiguration(mode?: 'http' | 'stdio'): Promise<void>;
   settings(): Promise<Settings>;
   unlockAIKey(): Promise<Settings>;
+  testAIConnection(input: {
+    baseURL: string;
+    model: string;
+    apiKey?: string;
+    reasoningDisabled?: boolean;
+  }): Promise<{ message: string }>;
+  cancelAIConnectionTest(): Promise<void>;
   saveSettings(input: {
     baseURL?: string;
     model?: string;
     apiKey?: string;
+    reasoningDisabled?: boolean;
     mcpEnabled?: boolean;
     mcpPort?: number;
+    mcpRotateToken?: boolean;
     theme?: string;
   }): Promise<Settings>;
   chatHistory(): Promise<ChatMessage[]>;

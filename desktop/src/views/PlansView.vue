@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Search,
   Trash2,
+  Undo2,
   XCircle,
 } from 'lucide-vue-next';
 import { dateMs } from '../../shared/model';
@@ -208,6 +209,14 @@ function editException(occurrence: PlanOccurrence) {
   historyID.value = null;
   editing.value = { task: base(occurrence.task), occurrence };
 }
+async function undoPlan() {
+  const snapshot = store.snapshot;
+  if (!snapshot) return;
+  await store.change(
+    () => api.undoPlanChange({ root: snapshot.root, revision: snapshot.revision }),
+    '已撤销上次计划修改',
+  );
+}
 defineExpose({
   create: () => {
     editing.value = {};
@@ -227,6 +236,9 @@ defineExpose({
         <p>安排学习与作业，按北京时间管理执行与截止时间。</p>
       </div>
       <div class="toolbar-controls">
+        <button v-if="store.snapshot?.canUndoPlan" :disabled="!!store.busy" @click="undoPlan">
+          <Undo2 :size="16" />撤销计划修改
+        </button>
         <div class="segmented">
           <button class="active" aria-label="计划列表视图" aria-pressed="true">
             <List :size="16" />列表</button

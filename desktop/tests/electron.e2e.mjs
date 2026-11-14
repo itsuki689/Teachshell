@@ -759,6 +759,10 @@ try {
         (s) => s.timetableTerms[0].meetings.find((m) => m.id === before.id)?.showInMonth === false,
       );
       await details.getByRole('button', { name: '关闭', exact: true }).last().click();
+      // The committed IPC snapshot can arrive before Vue renders the updated agenda.
+      await agenda
+        .getByRole('button', { name: '查看月历课程 高等数学 A', exact: true })
+        .waitFor({ state: 'hidden' });
       assert.equal(
         await agenda.getByRole('button', { name: '查看月历课程 高等数学 A', exact: true }).count(),
         0,

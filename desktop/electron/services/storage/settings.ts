@@ -22,6 +22,7 @@ export interface SettingsKeyOptions {
 interface Stored {
   baseURL: string;
   model: string;
+  reasoningDisabled: boolean;
   encryptedKey?: string;
   aiKeyProfile?: string;
   keyEndpoint?: string;
@@ -41,6 +42,7 @@ export class SettingsService {
   private value: Stored = {
     baseURL: 'https://api.openai.com/v1',
     model: '',
+    reasoningDisabled: false,
     mcpEnabled: false,
     mcpPort: 53142,
     mcpToken: randomBytes(32).toString('hex'),
@@ -111,6 +113,7 @@ export class SettingsService {
       ai: {
         baseURL: value.baseURL,
         model: value.model,
+        reasoningDisabled: value.reasoningDisabled,
         hasKey: !!key,
         hasStoredKey: !!(value.encryptedKey || value.aiKeyProfile),
         needsUnlock: !key && !!(value.encryptedKey || value.aiKeyProfile),
@@ -121,7 +124,32 @@ export class SettingsService {
     };
   }
   ai() {
-    return { baseURL: this.value.baseURL, model: this.value.model, apiKey: this.key };
+    return {
+      baseURL: this.value.baseURL,
+      model: this.value.model,
+      apiKey: this.key,
+      reasoningDisabled: this.value.reasoningDisabled,
+    };
+  }
+  aiConnection(input: {
+    baseURL: string;
+    model: string;
+    apiKey?: string;
+    reasoningDisabled?: boolean;
+  }) {
+    const endpoint = applyAIEndpoint(this.value, this.key, input.baseURL);
+    if (
+      input.apiKey === undefined &&
+      completionURL(input.baseURL) === completionURL(this.value.baseURL) &&
+      this.view().ai.needsUnlock
+    )
+      throw new Error('请先解锁已有密钥，或输入本次测试使用的 API Key');
+    return {
+      baseURL: endpoint.value.baseURL,
+      model: input.model,
+      apiKey: input.apiKey ?? endpoint.apiKey,
+      reasoningDisabled: input.reasoningDisabled ?? false,
+    };
   }
   get libraryPath() {
     return this.value.libraryPath;
@@ -148,8 +176,10 @@ export class SettingsService {
       baseURL?: string;
       model?: string;
       apiKey?: string;
+      reasoningDisabled?: boolean;
       mcpEnabled?: boolean;
       mcpPort?: number;
+      mcpRotateToken?: boolean;
       theme?: string;
     },
     effect?: SettingsEffect,
@@ -161,8 +191,10 @@ export class SettingsService {
       baseURL?: string;
       model?: string;
       apiKey?: string;
+      reasoningDisabled?: boolean;
       mcpEnabled?: boolean;
       mcpPort?: number;
+      mcpRotateToken?: boolean;
       theme?: string;
     },
     effect?: SettingsEffect,
@@ -174,8 +206,10 @@ export class SettingsService {
     let createdProfile: string | undefined;
     const oldProfile = this.value.aiKeyProfile;
     if (input.model !== undefined) next.model = input.model;
+    if (input.reasoningDisabled !== undefined) next.reasoningDisabled = input.reasoningDisabled;
     if (input.mcpEnabled !== undefined) next.mcpEnabled = input.mcpEnabled;
     if (input.mcpPort !== undefined) next.mcpPort = input.mcpPort;
+    if (input.mcpRotateToken) next.mcpToken = randomBytes(32).toString('hex');
     if (input.theme !== undefined) next.theme = input.theme;
     if (input.apiKey !== undefined) {
       if (input.apiKey) {

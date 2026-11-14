@@ -8,6 +8,8 @@ const executable = path.resolve(
 );
 await fs.access(executable);
 for (const test of [
+  'media-preview.e2e.mjs',
+  'plan-undo.e2e.mjs',
   'schedule-workspace.e2e.mjs',
   'schedule-interactions.e2e.mjs',
   'page-refresh.e2e.mjs',

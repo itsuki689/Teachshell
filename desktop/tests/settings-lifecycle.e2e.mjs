@@ -4,6 +4,7 @@ import electronPath from 'electron';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import net from 'node:net';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -175,8 +176,148 @@ try {
       await page.locator('.settings-workspace').waitFor({ state: 'hidden' });
     },
   );
+  await check(
+    'AI connection probe verifies draft tool calling without saving settings or library data',
+    async () => {
+      const requests = [];
+      const server = http.createServer(async (request, response) => {
+        let body = '';
+        for await (const part of request) body += part;
+        const input = JSON.parse(body);
+        requests.push({ input, url: request.url, authorization: request.headers.authorization });
+        if (input.model === 'slow-model') return;
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(
+          JSON.stringify({
+            choices: [
+              {
+                message:
+                  input.model === 'no-tools'
+                    ? { role: 'assistant', content: 'Only a plain reply' }
+                    : {
+                        role: 'assistant',
+                        content: null,
+                        tool_calls: [
+                          {
+                            id: 'probe-call',
+                            type: 'function',
+                            function: { name: 'connection_test', arguments: '{"ok":true}' },
+                          },
+                        ],
+                      },
+              },
+            ],
+          }),
+        );
+      });
+      await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+      try {
+        await openSettings();
+        await idle();
+        const beforeSettings = await fs.readFile(path.join(root, 'app-data/desktop-settings.json'));
+        const beforeLibrary = await page.evaluate(() => window.teachshelf.snapshot());
+        const beforeChat = await page.evaluate(() => window.teachshelf.chatHistory());
+        await page
+          .getByLabel('API 基础地址', { exact: true })
+          .fill(`http://127.0.0.1:${server.address().port}/v1/chat/completions`);
+        await page.getByLabel('模型名称', { exact: true }).fill('draft-model');
+        await page.getByLabel('API 密钥', { exact: true }).fill('synthetic-probe-secret');
+        await page.getByText('高级兼容选项', { exact: true }).click();
+        await page.getByLabel('关闭模型推理', { exact: true }).check();
+        await page.getByRole('button', { name: '测试 AI 连接与工具调用', exact: true }).click();
+        await page.getByText('连接成功，模型支持工具调用。', { exact: true }).waitFor();
+        assert.equal(requests.length, 1);
+        assert.equal(requests[0].url, '/v1/chat/completions');
+        assert.equal(requests[0].input.model, 'draft-model');
+        assert.equal(requests[0].input.reasoning_effort, 'none');
+        assert.equal(requests[0].authorization, 'Bearer synthetic-probe-secret');
+        assert.equal(requests[0].input.tools.length, 1);
+        assert.equal(requests[0].input.tools[0].function.name, 'connection_test');
+        assert.equal(requests[0].input.messages.length, 1);
+        assert.deepEqual(
+          await fs.readFile(path.join(root, 'app-data/desktop-settings.json')),
+          beforeSettings,
+        );
+        assert.deepEqual(
+          (await page.evaluate(() => window.teachshelf.snapshot())).state,
+          beforeLibrary.state,
+        );
+        assert.deepEqual(await page.evaluate(() => window.teachshelf.chatHistory()), beforeChat);
+        await page.screenshot({ path: path.join(evidence, 'teachshell-ai-connection-test.png') });
+        await page.getByLabel('模型名称', { exact: true }).fill('no-tools');
+        assert.equal(await page.locator('.ai-test-result').count(), 0);
+        await page.getByRole('button', { name: '测试 AI 连接与工具调用', exact: true }).click();
+        await page.locator('.ai-test-result').filter({ hasText: '模型未正确调用工具' }).waitFor();
+        await page.getByLabel('模型名称', { exact: true }).fill('slow-model');
+        await page.getByRole('button', { name: '测试 AI 连接与工具调用', exact: true }).click();
+        await page.getByRole('button', { name: '停止测试', exact: true }).click();
+        await page
+          .getByRole('button', { name: '停止测试', exact: true })
+          .waitFor({ state: 'hidden' });
+        assert.equal(await page.locator('.ai-test-result').count(), 0);
+        await page.getByRole('button', { name: '测试 AI 连接与工具调用', exact: true }).click();
+        await page.getByLabel('模型名称', { exact: true }).fill('edited-during-probe');
+        await page
+          .getByRole('button', { name: '停止测试', exact: true })
+          .waitFor({ state: 'hidden' });
+        assert.equal(await page.locator('.ai-test-result').count(), 0);
+        await page.getByRole('button', { name: '还原模型设置', exact: true }).click();
+        assert.equal(await page.getByLabel('关闭模型推理', { exact: true }).isChecked(), false);
+        await page.getByLabel('关闭模型推理', { exact: true }).check();
+        await page.getByRole('button', { name: '保存模型设置', exact: true }).click();
+        await idle();
+        assert.equal((await settings()).ai.reasoningDisabled, true);
+        await page
+          .locator('.sidebar')
+          .getByRole('button', { name: '全部资料', exact: true })
+          .click();
+        await page.locator('.settings-workspace').waitFor({ state: 'hidden' });
+      } finally {
+        server.closeAllConnections();
+        await new Promise((resolve) => server.close(resolve));
+      }
+    },
+  );
   const firstPort = await port();
   await save({ mcpEnabled: true, mcpPort: firstPort });
+  await check(
+    'MCP token rotation revokes old access and preserves unsaved port drafts',
+    async () => {
+      await openSettings('MCP');
+      await idle();
+      const before = (await settings()).mcp;
+      const draftPort = before.port === 54000 ? 54001 : 54000;
+      await page.getByLabel('服务端口', { exact: true }).fill(String(draftPort));
+      await page.getByRole('button', { name: '显示令牌', exact: true }).click();
+      await page.getByRole('button', { name: '更换令牌', exact: true }).click();
+      await idle();
+      const after = (await settings()).mcp;
+      assert.notEqual(after.token, before.token);
+      assert.equal(after.port, before.port);
+      assert.equal(
+        await page.getByLabel('服务端口', { exact: true }).inputValue(),
+        String(draftPort),
+      );
+      assert.equal(
+        await page.getByRole('button', { name: '显示令牌', exact: true }).isVisible(),
+        true,
+      );
+      const revoked = await fetch(`http://127.0.0.1:${after.port}/mcp`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${before.token}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+      });
+      assert.equal(revoked.status, 401);
+      await ping(after);
+      await page.screenshot({ path: path.join(evidence, 'teachshell-mcp-token-rotation.png') });
+      await page.locator('.sidebar').getByRole('button', { name: '全部资料', exact: true }).click();
+      await page
+        .getByRole('dialog', { name: '丢弃未保存的设置？', exact: true })
+        .getByRole('button', { name: '丢弃修改', exact: true })
+        .click();
+      await page.locator('.settings-workspace').waitFor({ state: 'hidden' });
+    },
+  );
   await app.evaluate(async () => {
     const { Server } = process.getBuiltinModule('node:net');
     const original = Server.prototype.listen;

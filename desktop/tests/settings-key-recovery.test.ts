@@ -153,3 +153,69 @@ test('Windows retains automatic DPAPI restore; Linux only accesses keyring on ex
     assert.equal(store.ai().apiKey, 'fixture-key');
   }
 });
+
+test('connection draft reuses only the matching unlocked credential and never changes saved settings', async (t) => {
+  const f = await fixture(t),
+    store = await new SettingsService(f.root, f.options).load();
+  const input = {
+    baseURL: 'https://example.test/v1',
+    model: 'draft-model',
+    reasoningDisabled: true,
+  };
+  const before = await fs.readFile(f.file);
+  assert.throws(() => store.aiConnection(input), /解锁/);
+  assert.equal(store.aiConnection({ ...input, apiKey: 'explicit-key' }).apiKey, 'explicit-key');
+  assert.deepEqual(await fs.readFile(f.file), before);
+  await store.unlockKey();
+  const unlocked = await fs.readFile(f.file),
+    saved = store.view();
+  assert.equal(store.aiConnection(input).apiKey, 'fixture-key');
+  assert.equal(
+    store.aiConnection({ ...input, baseURL: 'https://example.test/v1/chat/completions/' }).apiKey,
+    'fixture-key',
+  );
+  assert.equal(store.aiConnection({ ...input, baseURL: 'https://other.test/v1' }).apiKey, '');
+  assert.equal(store.aiConnection({ ...input, baseURL: 'https://example.test/v2' }).apiKey, '');
+  assert.equal(store.aiConnection({ ...input, apiKey: '' }).apiKey, '');
+  assert.throws(() => store.aiConnection({ ...input, baseURL: 'http://remote.test/v1' }), /HTTPS/);
+  assert.deepEqual(store.view(), saved);
+  assert.deepEqual(await fs.readFile(f.file), unlocked);
+});
+
+test('reasoning preference persists and MCP token rotation applies atomically with rollback', async (t) => {
+  const f = await fixture(t),
+    store = await new SettingsService(f.root, f.options).load();
+  assert.equal(store.view().ai.reasoningDisabled, false);
+  await store.update({ reasoningDisabled: true });
+  assert.equal(store.ai().reasoningDisabled, true);
+  assert.equal((await new SettingsService(f.root, f.options).load()).ai().reasoningDisabled, true);
+  const token = store.view().mcp.token,
+    before = await fs.readFile(f.file);
+  let applied: string | undefined, rolledBack: string | undefined;
+  await assert.rejects(
+    store.update(
+      { mcpRotateToken: true },
+      {
+        apply: async (next) => {
+          applied = next.mcp.token;
+          throw new Error('restart failed');
+        },
+        rollback: async (old) => {
+          rolledBack = old.mcp.token;
+        },
+      },
+    ),
+    /restart failed/,
+  );
+  assert.notEqual(applied, token);
+  assert.equal(rolledBack, token);
+  assert.equal(store.view().mcp.token, token);
+  assert.deepEqual(await fs.readFile(f.file), before);
+  await store.update({ mcpRotateToken: true });
+  assert.notEqual(store.view().mcp.token, token);
+  assert.match(store.view().mcp.token!, /^[a-f0-9]{64}$/);
+  assert.equal(
+    (await new SettingsService(f.root, f.options).load()).view().mcp.token,
+    store.view().mcp.token,
+  );
+});

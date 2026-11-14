@@ -32,7 +32,7 @@ const type = computed(() => {
         v-else-if="type === 'pdf' || type === 'text'"
         :src="preview.url"
         :title="preview.name"
-        sandbox="allow-same-origin"
+        :sandbox="type === 'pdf' ? undefined : 'allow-same-origin'"
         referrerpolicy="no-referrer"
       />
       <div v-else class="empty-state">
