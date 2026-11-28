@@ -77,6 +77,32 @@ async function openTools() {
 }
 try {
   await launch();
+  await check('Registry metadata and unknown adapter rejection use real IPC', async () => {
+    const adapters = await page.evaluate(() => window.teachshelf.listWebsiteAdapters());
+    assert.deepEqual(
+      adapters.map((a) => a.id),
+      ['nju-teaching', 'nju-undergraduate-timetable'],
+    );
+    assert.equal(adapters[0].canRememberLogin, true);
+    assert.equal(adapters[1].canRememberLogin, false);
+    assert.equal(
+      adapters.some((a) => 'parser' in a || 'allowedHosts' in a),
+      false,
+    );
+    for (const method of ['open', 'inspect']) {
+      const error = await page.evaluate(async (method) => {
+        try {
+          if (method === 'open')
+            await window.teachshelf.openWebsite('https://ehallapp.nju.edu.cn/', 'unknown-school');
+          else await window.teachshelf.inspectWebsite('unknown-school');
+          return '';
+        } catch (e) {
+          return String(e);
+        }
+      }, method);
+      assert.match(error, /未注册/);
+    }
+  });
   await check(
     'Legacy data survives launch; removed preload API and main IPC channels are absent',
     async () => {
@@ -101,7 +127,7 @@ try {
           return String(e);
         }
       });
-      assert.match(denied, /timetable/);
+      assert.match(denied, /仅支持浏览/);
       assert.equal(
         await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length),
         1,
@@ -207,7 +233,9 @@ try {
   await check(
     'Timetable DOM read and explicit import still create the correct course and meeting',
     async () => {
-      await dialog.getByLabel('网站类型', { exact: true }).selectOption('timetable');
+      await dialog
+        .getByLabel('网站类型', { exact: true })
+        .selectOption('nju-undergraduate-timetable');
       assert.equal(await dialog.locator('.website-login').count(), 0);
       await dialog.getByRole('button', { name: '打开登录窗口', exact: true }).click();
       await idle();
@@ -234,10 +262,13 @@ try {
     'Stale timetable approval is rejected, and minimum dark window stays usable',
     async () => {
       dialog = await openTools();
-      await dialog.getByLabel('网站类型', { exact: true }).selectOption('timetable');
+      await dialog
+        .getByLabel('网站类型', { exact: true })
+        .selectOption('nju-undergraduate-timetable');
       await dialog.getByRole('button', { name: '读取当前课表', exact: true }).click();
       await dialog.locator('.website-result').waitFor();
       const proposal = await page.evaluate(() => window.teachshelf.inspectWebsite('timetable'));
+      assert.equal(proposal.adapterID, 'nju-undergraduate-timetable');
       await page.evaluate(() => window.teachshelf.createCourse({ name: '预览后的本地变化' }));
       await dialog.getByText('资料库已变化，请重新读取当前课表。', { exact: true }).waitFor();
       assert.equal(

@@ -28,6 +28,7 @@ import { SettingsService } from '../services/storage/settings.ts';
 import { DataUpgradeService, startupLibraryPath } from '../services/update/data-upgrade.ts';
 import { ReleaseService } from '../services/update/releases.ts';
 import { WebsiteBrowser } from '../services/website/browser.ts';
+import { websiteAdapters, loginAdapterID } from '../services/website/adapters/index.ts';
 import { ChatService } from '../services/ai/chat.ts';
 import { AIConnectionTest } from '../services/ai/connection.ts';
 import { MCPServer } from '../services/mcp/server.ts';
@@ -1172,14 +1173,14 @@ function installIPC() {
     chat.confirm(id, approved),
   );
   handle('clearChat', none, () => chat.clear());
-  handle(
-    'openWebsite',
-    z.tuple([z.string().url().max(3000), z.enum(['teaching', 'timetable'])]),
-    (url, kind) => website.open(url, kind),
+  handle('listWebsiteAdapters', none, () => websiteAdapters.list(loginAdapterID));
+  const websiteSelector = z.string().min(1).max(80);
+  handle('openWebsite', z.tuple([z.string().url().max(3000), websiteSelector]), (url, adapterID) =>
+    website.open(url, adapterID),
   );
-  handle('inspectWebsite', z.tuple([z.literal('timetable')]), async (kind) => {
+  handle('inspectWebsite', z.tuple([websiteSelector]), async (adapterID) => {
     const repo = repository;
-    const result = await website.inspect(kind);
+    const result = await website.inspect(adapterID);
     if (repo !== repository) throw new Error('资料库已切换，请重新读取');
     await repo.sync();
     const proposalID = randomUUID();

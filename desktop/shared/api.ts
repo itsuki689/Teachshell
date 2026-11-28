@@ -1,4 +1,5 @@
 import type { QuickPlanInput } from './schedule-quick-add';
+import type { WebsiteAdapterInfo } from './website';
 import type { AppearancePatch } from './appearance';
 export type { LoginStatus } from '../electron/services/website/login-session';
 import type { LoginStatus } from '../electron/services/website/login-session';
@@ -61,6 +62,7 @@ export interface ChatEvent {
   arguments?: unknown;
 }
 export interface WebsiteResult {
+  adapterID?: string;
   proposalID?: string;
   url: string;
   title: string;
@@ -298,8 +300,10 @@ export interface DesktopAPI {
   cancelChat(): Promise<void>;
   confirmTool(requestID: string, approved: boolean): Promise<void>;
   clearChat(): Promise<void>;
-  openWebsite(url: string, kind: 'teaching' | 'timetable'): Promise<void>;
-  inspectWebsite(kind: 'timetable'): Promise<WebsiteResult>;
+  listWebsiteAdapters(): Promise<WebsiteAdapterInfo[]>;
+  /** Accepts registered IDs and the original teaching/timetable aliases. */
+  openWebsite(url: string, adapterID: string): Promise<void>;
+  inspectWebsite(adapterID: string): Promise<WebsiteResult>;
   onChanged(callback: (snapshot: Snapshot) => void): () => void;
   onChat(callback: (event: ChatEvent) => void): () => void;
   onMenu(callback: (action: string) => void): () => void;

@@ -1,6 +1,22 @@
 # 教学网站与更多学校课表
 
-2026-10-31，适用于 v0.3.12 之后的当前开发分支；已发布 v0.3.12 不受本地改动影响。
+2026-11-28：南京大学课表已抽为内置适配器，教学网站入口统一从注册表读取。适用于 v0.3.12 之后的当前开发分支；已发布 v0.3.12 不受本地改动影响。
+
+## 内置适配器注册机制
+
+`desktop/electron/services/website/adapters/index.ts` 是唯一的生产注册入口。`nju.ts` 声明南京大学教学平台（`nju-teaching`，仅浏览）和本科课表（`nju-undergraduate-timetable`）；`registry.ts` 校验稳定 ID、精确 HTTPS 域名、入口地址、随包解析脚本和旧类型别名，创建不可变注册表。不扫描用户目录、不下载脚本，也不开放第三方插件安装。
+
+主进程 `listWebsiteAdapters` 仅返回 ID、类型、名称、入口、说明及登录记忆能力。`WebsiteDialog.vue` 据此生成选项与操作；`openWebsite` / `inspectWebsite` 根据注册 ID 分派，未知 ID 在打开窗口或读取脚本前被拒绝。渲染进程不能传入域名白名单或解析器路径。各适配器的窗口、导航、重定向及弹窗使用自己的注册策略；不同适配器与资料库使用不同的内存会话。
+
+课表解析器仍在隔离世界仅读 DOM，返回 `encodeURIComponent(JSON.stringify(...))`，内容使用下文的统一 JSON。南京大学继续使用未经本次改写的 `scripts/timetable.js`，保留 Apache-2.0 授权与来源说明。解析器文件名必须是资源目录内的 `.js` 文件名，不能是 URL、绝对路径或带目录穿越的路径。此机制面向经过审核、随应用构建的内置代码，不把隔离世界当作不可信插件的完整安全沙箱。
+
+兼容性约定：
+
+- 原 `teaching` / `timetable` IPC 参数仍映射到对应南京大学适配器；现有 `teachshelf-<资料库范围>-teaching/timetable` 分区名保持不变。新适配器使用自己的稳定 ID，不能占用旧别名。
+- 南京大学教学平台的登录存储、Cookie 策略、钥匙串 service 和资料库隔离保持不变；其他适配器不继承其登录记忆能力。
+- 预览增加 `adapterID` 标识，仅存在于运行时。切换适配器丢弃旧预览；导入仍用主进程保存的 proposal、15 分钟期限、资料库 revision 和用户确认。
+- `library.json` schema 9、学期身份与课程匹配规则不变，不给旧资料添加适配器字段，也不迁移或重写旧课表。已有计划、停调课、未知字段与离线版本历史继续由原 Repository 事务处理。
+- 离线 JSON 导入不依赖注册表，跨学校 JSON 仍按原格式工作。解析器应为不同学校生成不会冲突的学期名称；境外时区和跨校身份模型尚未扩展。
 
 ## 当前保留与移除
 
@@ -44,16 +60,18 @@ Moodle 课程/附件/作业导入、课程绑定、DDL 合并、批量审核、�
 
 ## 增加网页一键导入的开发方式
 
-当前网页解析仅支持南京大学本科教务。仅在地址栏换网址，既不通过主进程域名校验，也无法适配不同页面结构。建议按学校增加适配器，复用本地课表事务：
+当前生产注册表仅包含南京大学。仅在地址栏换网址，既不通过所选适配器的域名校验，也无法适配不同页面结构。新增学校复用本地课表事务：
 
 1. 收集目标学校、官方教务/认证域名、教务系统名称及版本、脱敏课表 HTML 或导出样例、节次表和学期周次规则。需要真实结构，不能仅靠一张截图猜测字段；不需要用户密码、Cookie 或认证票据。
-2. 在主进程定义适配器注册表：稳定 ID、显示名称、入口 URL、允许的精确 HTTPS 教务和认证域名、解析器资源路径。导航与重定向继续走域名校验，会话按学校和资料库隔离。网页只能选择已注册的适配器，不能传入任意 JS 执行。
-3. 在 `electron/services/website/scripts/` 添加仅读 DOM 的解析脚本，将该校字段转换为上面的统一 JSON；新学期、跨校同名课程要使用不会碰撞的身份规则。若同一系统存在不同版本或定制模板，应分别测试，不能认为适配一家就支持所有学校。
-4. 调整 `WebsiteBrowser.inspect` 与 `WebsiteDialog.vue` 的学校选择和预览。继续使用隔离世界、来源 URL 采样、大小限制、15 分钟预览期限、资料库 revision 检查和用户确认；最后通过 `Repository.importTimetable` 写入。
+2. 在 `electron/services/website/adapters/` 新增 `WebsiteAdapter` 定义，设置唯一 `id`、`kind: 'timetable'`、显示名称、入口 URL、`allowedHosts`、`parser`、操作说明和提示；不要设置 `legacyKind`。将定义加入 `adapters/index.ts` 的注册数组，无须修改浏览器分派、IPC 或 UI。
+3. 在 `electron/services/website/scripts/` 添加仅读 DOM 的解析脚本，将该校字段转换为上面的统一 JSON，并遵守 URI 编码返回约定。脚本由既有构建步骤随包复制；来源及授权同时入库。新学期、跨校同名课程要使用不会碰撞的身份规则。若同一系统存在不同版本或定制模板，应分别测试，不能认为适配一家就支持所有学校。
+4. 宿主自动提供学校选择与预览，并继续执行隔离世界、来源 URL 采样、大小限制、15 分钟预览期限、资料库 revision 检查和用户确认；最后通过 `Repository.importTimetable` 写入。
 5. 添加脱敏 DOM 夹具，覆盖单/双周、分段周次、多地点、无节次、隐藏/重复表格、页面未加载、登录失效、站外跳转、重复导入及停调课保留；在 Windows/macOS/Linux 的实际 Electron 窗口测试后才列为支持。
 
-本次只清理 Moodle 导入并保留现有课表能力，没有虚构其他学校已完成适配。相关实现入口：`website/browser.ts`、`website/scripts/timetable.js`、`main/index.ts` 的 `inspectWebsite/importTimetable`、`course/timetable.ts` 及 `shared/timetable.ts`。
+第二学校仅作为测试夹具验证注册、脚本分派和会话隔离，不进入生产注册表，也不代表真实学校已完成适配。相关实现入口：`website/adapters/`、`website/browser.ts`、`website/scripts/timetable.js`、`main/index.ts` 的 `listWebsiteAdapters/inspectWebsite/importTimetable`、`course/timetable.ts` 及 `shared/timetable.ts`。
 
 ## 验证入口
 
-在 `desktop/` 运行 `npm test`、`npm run build`、`node tests/website-access.e2e.mjs`、`node tests/website-login-ui.e2e.mjs`。网站验收使用离线 HTTPS 夹具，覆盖移除入口、登录浏览隔离、课表读取/导入、过期预览、旧资料保留、深色最小窗口和重启；不代表已用真实学校账号登录。旧版本恢复回归见 `tests/legacy-website.test.ts`。
+在 `desktop/` 运行 `npm test`、`npm run build`、`node tests/website-access.e2e.mjs`、`node tests/website-login-ui.e2e.mjs`、`node tests/website-login.e2e.mjs`、`node tests/website-adapters.e2e.mjs`。新增注册表业务测试为 `tests/website-adapters.test.ts`；第二学校测试通过构造生产 `WebsiteBrowser` 的独立注册表验证，已加入源码 E2E 入口。
+
+网站验收使用离线 HTTPS 夹具，覆盖注册元数据、未知适配器拒绝、旧 IPC 别名、登录浏览隔离、课表读取/导入、过期预览、旧资料保留、深色最小窗口和重启；不代表已用真实学校账号登录。旧版本恢复回归见 `tests/legacy-website.test.ts`。截图和临时日志放在仓库外；打包应用可用 `TEACHSHELF_EXECUTABLE` 运行 `website-access.e2e.mjs` 和 `website-login-ui.e2e.mjs`。

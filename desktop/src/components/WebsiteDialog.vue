@@ -1,20 +1,20 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Download, ExternalLink, FileSearch, Globe } from 'lucide-vue-next';
 import type { WebsiteResult } from '../../shared/api';
+import type { WebsiteAdapterInfo, WebsiteKind } from '../../shared/website';
 import { useLibrary } from '../stores/library';
 import Modal from './Modal.vue';
 import WebsiteLoginSettings from './WebsiteLoginSettings.vue';
-const props = defineProps<{ initialKind?: 'teaching' | 'timetable' }>();
+const props = defineProps<{ initialKind?: WebsiteKind }>();
 const emit = defineEmits<{ close: [] }>();
 const api = window.teachshelf,
   store = useLibrary();
-const kind = ref(props.initialKind ?? 'teaching');
-const addresses = {
-  teaching: 'https://selearning.nju.edu.cn/',
-  timetable: 'https://ehallapp.nju.edu.cn/jwapp/sys/wdkb/*default/index.do',
-};
-const url = ref(addresses[kind.value]);
+const adapters = ref<WebsiteAdapterInfo[]>([]),
+  adapterID = ref(''),
+  adapter = computed(() => adapters.value.find((item) => item.id === adapterID.value)),
+  loading = ref(true),
+  url = ref('');
 const result = ref<WebsiteResult>();
 const observedRevision = ref('');
 const stale = computed(() => !!result.value && observedRevision.value !== store.snapshot?.revision);
@@ -32,30 +32,49 @@ watch(
     emit('close');
   },
 );
-watch(kind, (value) => {
-  generation++;
-  url.value = addresses[value];
-  result.value = undefined;
-});
+watch(
+  adapterID,
+  () => {
+    generation++;
+    url.value = adapter.value?.entryURL ?? '';
+    result.value = undefined;
+  },
+  { flush: 'sync' },
+);
 function requestContext() {
   const request = ++generation,
     workspace = store.workspaceID;
   return () => active && request === generation && workspace === store.workspaceID;
 }
+onMounted(async () => {
+  const current = requestContext();
+  const available = await store.read(() => api.listWebsiteAdapters(), '教学网站已就绪', current);
+  if (!current()) return;
+  loading.value = false;
+  if (!available) return;
+  adapters.value = available;
+  adapterID.value =
+    available.find((item) => item.kind === (props.initialKind ?? 'teaching'))?.id ??
+    available[0]?.id ??
+    '';
+});
 async function open() {
+  if (!adapter.value) return;
   const current = requestContext(),
-    address = url.value;
+    address = url.value,
+    selected = adapterID.value;
   const ok = await store.run(async () => {
-    await api.openWebsite(address, kind.value);
+    await api.openWebsite(address, selected);
     return true;
   }, '教学网站窗口已打开');
   if (ok && current()) result.value = undefined;
 }
 async function inspect() {
-  if (kind.value !== 'timetable') return;
-  const current = requestContext();
-  const value = await store.run(() => api.inspectWebsite('timetable'), '当前课表已解析');
-  if (value && current()) {
+  if (adapter.value?.kind !== 'timetable') return;
+  const current = requestContext(),
+    selected = adapterID.value;
+  const value = await store.run(() => api.inspectWebsite(selected), '当前课表已解析');
+  if (value && current() && value.adapterID === selected) {
     result.value = value;
     observedRevision.value = store.snapshot?.revision ?? '';
   }
@@ -78,37 +97,28 @@ async function importSchedule() {
     <div class="form-stack website-browser-tools">
       <div class="form-row">
         <label
-          >网站类型<select v-choice aria-label="网站类型" v-model="kind">
-            <option value="teaching">南京大学教学平台</option>
-            <option value="timetable">南京大学课表</option>
+          >网站类型<select v-choice aria-label="网站类型" v-model="adapterID" :disabled="loading">
+            <option v-for="item in adapters" :key="item.id" :value="item.id">
+              {{ item.name }}
+            </option>
           </select></label
         >
         <label class="grow">页面地址<input v-model="url" type="url" /></label>
       </div>
-      <p class="muted">
-        {{
-          kind === 'teaching'
-            ? '在独立窗口访问教学平台并登录，查看课程与作业。'
-            : '在独立窗口登录教务系统，打开本科课表列表后读取课表。'
-        }}
-      </p>
-      <WebsiteLoginSettings v-if="kind === 'teaching'" />
+      <p class="muted">{{ loading ? '正在读取可用教学网站…' : adapter?.description }}</p>
+      <WebsiteLoginSettings v-if="adapter?.canRememberLogin" />
       <div class="setting-actions">
-        <button class="primary" @click="open" :disabled="!!store.busy">
+        <button class="primary" @click="open" :disabled="!!store.busy || !adapter">
           <ExternalLink :size="15" />打开登录窗口
         </button>
-        <button v-if="kind === 'timetable'" @click="inspect" :disabled="!!store.busy">
+        <button v-if="adapter?.kind === 'timetable'" @click="inspect" :disabled="!!store.busy">
           <FileSearch :size="15" />读取当前课表
         </button>
       </div>
-      <div class="info-note">
-        <Globe :size="17" /><span>{{
-          kind === 'teaching'
-            ? '教学网页在隔离窗口中运行。网站课程、作业和附件不会导入或同步到本地资料库。'
-            : '课表读取仅用于导入上课安排。当前网页适配南京大学本科教务；其他学校可在计划页导入兼容格式的课表 JSON。'
-        }}</span>
+      <div v-if="adapter" class="info-note">
+        <Globe :size="17" /><span>{{ adapter.notice }}</span>
       </div>
-      <div v-if="result && kind === 'timetable'" class="website-result">
+      <div v-if="result && adapter?.kind === 'timetable'" class="website-result">
         <h3>{{ result.title || '课表解析结果' }}</h3>
         <p class="small muted wrap">{{ result.url }}</p>
         <p class="info-note">

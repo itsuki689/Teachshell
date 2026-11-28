@@ -1,5 +1,13 @@
 # 当前验证记录
 
+2026-11-28 内置学校适配器：基于 `73b9988` 抽取南京大学教学平台/本科课表定义，统一注册表、域名与解析器分派、公开元数据 IPC 和网站选项。旧 `teaching/timetable` 调用、会话分区、登录安全存储与 schema 9 保持兼容。范围和接入契约见[适配器说明](school-timetable-adapters.md)。
+
+本机 macOS ARM64 **370/370 业务测试通过**，包含新增 6 项注册表测试；`npm run build` 的类型检查与生产构建通过。真实 Electron 专项：`website-access` **8 项**、`website-login-ui` **9 项**通过，`website-login` 安全存储/会话专项和新增 `website-adapters` 第二学校分派、跨学校/资料库会话隔离、拒绝未注册来源、清理专项通过。第二学校仅为离线测试夹具，不进入生产列表。原有跨校 JSON、未知字段、停调课、旧资料与离线版本兼容业务测试全部通过。
+
+Browser 插件不可用，使用 Playwright Electron。验证路径为网站弹窗 → 选择南京大学课表 → 离线 HTTPS 页面 → 读取预览 → 显式导入 → 重启核对；并验证过期预览拒绝。页面身份、非空内容、无框架遮罩、控制台无错误及真实操作均通过，截图核对 1260×800 浅色和 1020×680 深色窗口。日志为 `/private/tmp/teachshell-adapters-tests.log`、`teachshell-adapters-build.log`、`teachshell-adapters-ui.log`，截图在 `/private/tmp/teachshell-adapters-qa/`。Keychain helper 构建仍有既有 macOS API 弃用警告。本轮未在 Windows/Linux 原生环境或真实校园账号下重验。
+
+源码提交后使用 `npm run release:mac` 从提交快照构建并安装 `.app`；安装结果以忽略的 `desktop/release/installed-macos.json` 及独立安装验证回执为准。本段源码结果不代替安装验收，未 push 或公开发布。
+
 2026-11-13 上游增量同步最终源码回归：macOS ARM64 **324/324 业务测试、25/25 完整窗口套件通过**，生产构建、类型检查、改动代码格式与差异检查通过。新增窗口同步专项共 10 项，另有资料专项 5 项及显式密钥恢复专项。完整主流程实际发现开始时间不联动结束时间，修复为与 Swift 相同的时长保持；顶栏计划同步所选日午夜默认值。没有把保存校验或失败测试禁用。
 
 再次对照上游补齐日夜云层/星光/月面动效、月球转入、失焦/隐藏/减少动态效果时暂停，以及二级面板标题、间距和固定底部操作。截图核对 1260×800 浅色周网格、1020×680 深色游标面板与资料右键菜单、最小窗口长表单。动效失焦测试使用浏览器焦点事件夹具（Playwright 默认强制目标聚焦），不冒充物理触控板/桌面切窗验收。日志与截图在 `/private/tmp/teachshell-sync-final-*`，测试库均为临时目录。

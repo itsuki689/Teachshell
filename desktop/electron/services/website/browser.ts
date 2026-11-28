@@ -8,27 +8,16 @@ import type { LoginStatus } from './login-session.ts';
 import type { LoginStorage } from './login-storage.ts';
 import { desktopLoginStorage, clearLegacyLoginPartitions } from './login-electron.ts';
 import type { LoginBrowserOptions } from './login-electron.ts';
-export type WebsiteKind = 'teaching' | 'timetable';
-export function websiteURL(raw: string, kind: WebsiteKind): URL {
-  const url = new URL(raw);
-  const hosts =
-    kind === 'teaching'
-      ? ['selearning.nju.edu.cn', 'authserver.nju.edu.cn']
-      : ['ehallapp.nju.edu.cn', 'authserver.nju.edu.cn', 'ehall.nju.edu.cn'];
-  if (
-    url.protocol !== 'https:' ||
-    url.username ||
-    url.password ||
-    (url.port && url.port !== '443') ||
-    !hosts.includes(url.hostname)
-  )
-    throw new Error('只允许学校官方 HTTPS 教学与登录页面');
-  return url;
-}
+import { websiteAdapters, loginAdapterID } from './adapters/index.ts';
+import { adapterURL, WebsiteAdapterRegistry } from './adapters/registry.ts';
+export type { WebsiteKind } from '../../../shared/website.ts';
+export const websiteURL = (raw: string, selector: string): URL =>
+  adapterURL(raw, websiteAdapters.resolve(selector));
 export class WebsiteBrowser {
-  private windows = new Map<WebsiteKind, BrowserWindow>();
+  private windows = new Map<string, BrowserWindow>();
   private scripts: string;
   private scope: string;
+  private adapters: WebsiteAdapterRegistry;
   private login?: TeachingLoginSession;
   private initialization: Promise<void>;
   private preferenceIssue = '';
@@ -38,9 +27,15 @@ export class WebsiteBrowser {
   private closing?: Promise<void>;
   private visibleRecovery = new TeachingLoginRecovery();
   private cookieChanged = () => this.login?.cookiesChanged();
-  constructor(scripts: string, scope: string, options: LoginBrowserOptions = {}) {
+  constructor(
+    scripts: string,
+    scope: string,
+    options: LoginBrowserOptions = {},
+    adapters: WebsiteAdapterRegistry = websiteAdapters,
+  ) {
     this.scripts = scripts;
     this.scope = scope;
+    this.adapters = adapters;
     const isolated = session.fromPartition(this.partition('teaching'));
     isolated.cookies.on('changed', this.cookieChanged);
     const storage = desktopLoginStorage(scope, options);
@@ -77,8 +72,8 @@ export class WebsiteBrowser {
     })();
     isolated.on('will-download', (event) => event.preventDefault());
   }
-  partition(kind: WebsiteKind) {
-    return 'teachshelf-' + this.scope + '-' + kind;
+  partition(selector: string) {
+    return this.adapters.partition(this.scope, selector);
   }
   async prepareLogin() {
     await this.initialization;
@@ -153,28 +148,30 @@ export class WebsiteBrowser {
       this.login?.failCheck(check);
     }
   }
-  async open(url: string, kind: WebsiteKind) {
-    websiteURL(url, kind);
+  async open(url: string, selector: string) {
+    const adapter = this.adapters.resolve(selector);
+    adapterURL(url, adapter);
+    const remembersLogin = adapter.id === loginAdapterID;
     await this.prepareLogin();
     if (this.closed) throw new Error('网站会话已关闭');
-    if (kind === 'teaching') {
+    if (remembersLogin) {
       this.visibleRecovery.begin(url);
       this.login!.setLoginState('checking');
     }
-    let win = this.windows.get(kind);
+    let win = this.windows.get(adapter.id);
     if (win && !win.isDestroyed()) {
       await win.loadURL(url);
       win.show();
       return;
     }
-    const partition = this.partition(kind);
+    const partition = this.partition(adapter.id);
     const isolated = session.fromPartition(partition);
     isolated.setPermissionRequestHandler((_web, _permission, callback) => callback(false));
     isolated.setPermissionCheckHandler(() => false);
     win = new BrowserWindow({
       width: 1120,
       height: 800,
-      title: kind === 'teaching' ? '教学网站' : '本科课表',
+      title: adapter.name,
       webPreferences: {
         partition,
         nodeIntegration: false,
@@ -184,19 +181,19 @@ export class WebsiteBrowser {
         allowRunningInsecureContent: false,
       },
     });
-    this.windows.set(kind, win);
+    this.windows.set(adapter.id, win);
     win.webContents.setWindowOpenHandler(({ url }) => {
       try {
-        websiteURL(url, kind);
+        adapterURL(url, adapter);
         void win!.loadURL(url);
       } catch {}
       return { action: 'deny' };
     });
     win.webContents.on('will-navigate', (e, url) => {
       try {
-        websiteURL(url, kind);
+        adapterURL(url, adapter);
         if (
-          kind === 'teaching' &&
+          remembersLogin &&
           new URL(url).hostname === 'selearning.nju.edu.cn' &&
           new URL(url).pathname === '/login/logout.php'
         ) {
@@ -209,14 +206,14 @@ export class WebsiteBrowser {
     });
     win.webContents.on('will-redirect', (e, url) => {
       try {
-        websiteURL(url, kind);
+        adapterURL(url, adapter);
       } catch {
         e.preventDefault();
       }
     });
     isolated.on('will-download', (event) => event.preventDefault());
     win.webContents.on('did-finish-load', () => {
-      if (kind !== 'teaching' || this.closed || win!.isDestroyed()) return;
+      if (!remembersLogin || this.closed || win!.isDestroyed()) return;
       const loaded = win!.webContents.getURL(),
         next = this.visibleRecovery.next(loaded);
       if (next) {
@@ -230,7 +227,9 @@ export class WebsiteBrowser {
       }
       void this.observeLogin(win!);
     });
-    win.on('closed', () => this.windows.delete(kind));
+    win.on('closed', () => {
+      if (this.windows.get(adapter.id) === win) this.windows.delete(adapter.id);
+    });
     await win.loadURL(url);
   }
   private isLoginURL(raw: string) {
@@ -244,18 +243,26 @@ export class WebsiteBrowser {
       return false;
     }
   }
-  async inspect(kind: 'timetable'): Promise<WebsiteResult> {
+  async inspect(selector: string): Promise<WebsiteResult> {
+    const adapter = this.adapters.resolve(selector);
+    if (adapter.kind !== 'timetable' || !adapter.parser)
+      throw new Error('教学平台仅支持浏览，不提供课程或资料导入');
     await this.prepareLogin();
-    if (kind !== 'timetable') throw new Error('教学平台仅支持浏览，不提供课程或资料导入');
-    const win = this.windows.get(kind);
+    if (this.closed) throw new Error('网站会话已关闭');
+    const win = this.windows.get(adapter.id);
     if (!win || win.isDestroyed()) throw new Error('请先打开网站并登录，进入课程或课表页面');
     const url = win.webContents.getURL();
-    websiteURL(url, kind);
-    const script = await fs.readFile(path.join(this.scripts, 'timetable.js'), 'utf8');
+    adapterURL(url, adapter);
+    const script = await fs.readFile(path.join(this.scripts, adapter.parser), 'utf8');
+    if (this.closed || win.isDestroyed()) throw new Error('网站会话已关闭');
     const observation = await win.webContents.executeJavaScriptInIsolatedWorld(999, [
       { code: observationSource(script, 'timetable') },
     ]);
-    return readObservation(observation, 'timetable', url, win.webContents.getURL());
+    if (this.closed || win.isDestroyed()) throw new Error('网站会话已关闭');
+    return {
+      ...readObservation(observation, 'timetable', url, win.webContents.getURL()),
+      adapterID: adapter.id,
+    };
   }
   close(): Promise<void> {
     if (this.closing) return this.closing;
@@ -271,8 +278,8 @@ export class WebsiteBrowser {
       for (const win of this.windows.values()) if (!win.isDestroyed()) win.close();
       this.windows.clear();
       await Promise.all(
-        ['teaching', 'timetable'].map(async (kind) => {
-          const isolated = session.fromPartition(this.partition(kind as WebsiteKind));
+        this.adapters.all().map(async (adapter) => {
+          const isolated = session.fromPartition(this.partition(adapter.id));
           await isolated.clearStorageData();
           await isolated.clearCache();
           await isolated.clearAuthCache();
