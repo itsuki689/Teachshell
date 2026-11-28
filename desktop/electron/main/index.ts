@@ -29,6 +29,9 @@ import { DataUpgradeService, startupLibraryPath } from '../services/update/data-
 import { ReleaseService } from '../services/update/releases.ts';
 import { WebsiteBrowser } from '../services/website/browser.ts';
 import { websiteAdapters, loginAdapterID } from '../services/website/adapters/index.ts';
+import { PluginHost } from '../services/plugins/host.ts';
+import type { PluginLease } from '../services/plugins/host.ts';
+import { builtinPlugins } from '../services/plugins/builtins.ts';
 import { ChatService } from '../services/ai/chat.ts';
 import { AIConnectionTest } from '../services/ai/connection.ts';
 import { MCPServer } from '../services/mcp/server.ts';
@@ -103,13 +106,26 @@ const releases = new ReleaseService({
 });
 let updateDownload: Promise<unknown> | undefined;
 let website: WebsiteBrowser;
+let plugins: PluginHost | undefined;
+let websiteSessionRevision = 0;
+function pluginHost() {
+  if (!plugins) throw new Error('插件服务暂不可用，请检查资料库警告后重新打开应用');
+  return plugins;
+}
 const closingWebsites = new WeakMap<WebsiteBrowser, Promise<void>>();
 function closeWebsite() {
   const current = website;
   if (!current) return Promise.resolve();
   let operation = closingWebsites.get(current);
   if (!operation) {
-    operation = current.flushLogin().finally(() => current.close());
+    const host = plugins;
+    operation = current.flushLogin().finally(async () => {
+      try {
+        await host?.close();
+      } finally {
+        await current.close();
+      }
+    });
     closingWebsites.set(current, operation);
   }
   return operation;
@@ -125,7 +141,15 @@ let settingsChanges: Promise<unknown> = Promise.resolve();
 let rendererURL = '';
 const proposals = new Map<
   string,
-  { result: WebsiteResult; root: string; revision: string; created: number }
+  {
+    result: WebsiteResult;
+    root: string;
+    workspaceID: string;
+    revision: string;
+    created: number;
+    host: PluginHost;
+    lease: PluginLease;
+  }
 >();
 const previews = new Map<string, { id: string; root: string; mime: string }>();
 const mimeTypes: Record<string, string> = {
@@ -162,7 +186,32 @@ const post = (name: string, value: unknown) => {
     mainWindow.webContents.send('teachshelf:' + name, value);
 };
 async function setupWebsite() {
-  const instance = new WebsiteBrowser(
+  websiteSessionRevision++;
+  const repo = repository;
+  const hostWorkspace = repo.workspaceID;
+  let initializing = true;
+  let host: PluginHost | undefined;
+  let instance: WebsiteBrowser | undefined;
+  try {
+    host = await PluginHost.open({
+      directory: path.join(app.getPath('userData'), 'Plugins', digest(repo.root)),
+      workspaceID: repo.workspaceID,
+      definitions: builtinPlugins,
+      onInvalidate: async (id) => {
+        websiteSessionRevision++;
+        for (const [key, proposal] of proposals)
+          if (proposal.host === host && proposal.result.adapterID === id) proposals.delete(key);
+        await instance?.deactivateAdapter(id);
+      },
+      onChanged: () => {
+        if (host && plugins === host) post('plugins-changed', null);
+      },
+    });
+  } catch (error) {
+    repo.warnings.push('插件授权未能安全加载，插件已暂停：' + String(error));
+  }
+  plugins = host;
+  instance = new WebsiteBrowser(
     path.join(__dirname, 'website-scripts'),
     digest(repository.root).slice(0, 16),
     {
@@ -172,9 +221,44 @@ async function setupWebsite() {
         }
       },
     },
+    websiteAdapters,
+    {
+      check: (id, permission, url) => {
+        if (
+          !host ||
+          plugins !== host ||
+          repository !== repo ||
+          repo.workspaceID !== hostWorkspace ||
+          (!initializing && (switching || quitting))
+        )
+          throw new Error('插件资料库会话已失效');
+        host.check(id, permission, url);
+      },
+    },
   );
   website = instance;
-  await instance.prepareLogin();
+  try {
+    if (host) {
+      try {
+        host.check(
+          loginAdapterID,
+          'website.open',
+          websiteAdapters.resolve(loginAdapterID).entryURL,
+        );
+      } catch {
+        return;
+      }
+      // Normal startup restore remains compatible; disabled plugins never restore a saved login.
+      await host.run(
+        loginAdapterID,
+        'website.open',
+        () => instance!.prepareLogin(),
+        websiteAdapters.resolve(loginAdapterID).entryURL,
+      );
+    }
+  } finally {
+    initializing = false;
+  }
 }
 async function startMCP(config: Settings['mcp'] = settings.view().mcp) {
   await server?.stop();
@@ -244,7 +328,10 @@ async function switchLibrary(root: string) {
   let next: Repository | undefined;
   let saved = false;
   let paused = false;
+  let websitesClosed = false;
   try {
+    websitesClosed = true;
+    await closeWebsite();
     await websiteAction?.catch(() => {});
     await settingsChanges;
     await nextUpgrades.preflight(root);
@@ -269,11 +356,6 @@ async function switchLibrary(root: string) {
     // A login-storage failure must not leave the renderer pointing at the old
     // library after the new repository has already been committed.
     try {
-      await closeWebsite();
-    } catch (error) {
-      repository.warnings.push('旧网站会话保存失败：' + String(error));
-    }
-    try {
       await setupWebsite();
     } catch (error) {
       repository.warnings.push('教学网站会话暂不可用：' + String(error));
@@ -296,6 +378,13 @@ async function switchLibrary(root: string) {
     if (repository === previous) {
       await next?.close();
       if (saved) await settings.setLibraryPath(previous.root);
+      if (websitesClosed) {
+        try {
+          await setupWebsite();
+        } catch (recoveryError) {
+          previous.warnings.push('插件会话恢复失败：' + String(recoveryError));
+        }
+      }
       if (paused) {
         setupChat();
         await watch();
@@ -305,6 +394,7 @@ async function switchLibrary(root: string) {
     throw error;
   } finally {
     switching = false;
+    post('plugins-changed', null);
   }
 }
 async function chooseDirectory(title: string) {
@@ -343,9 +433,21 @@ function installIPC() {
   const none = z.tuple([]);
   handle('websiteLoginStatus', none, () => website.loginStatus());
   handle('rememberWebsiteLogin', z.tuple([z.boolean()]), (enabled) =>
-    website.setRememberLogin(enabled),
+    pluginHost().run(
+      loginAdapterID,
+      'website.open',
+      () => website.setRememberLogin(enabled),
+      websiteAdapters.resolve(loginAdapterID).entryURL,
+    ),
   );
-  handle('retryWebsiteLogin', none, () => website.retryLogin());
+  handle('retryWebsiteLogin', none, () =>
+    pluginHost().run(
+      loginAdapterID,
+      'website.open',
+      () => website.retryLogin(),
+      websiteAdapters.resolve(loginAdapterID).entryURL,
+    ),
+  );
   const oneID = z.tuple([schemas.id]);
   const optionalID = schemas.id.nullish().transform((v) => v ?? undefined);
 
@@ -598,7 +700,10 @@ function installIPC() {
     repo.onChanged = undefined;
     let failure: unknown;
     let restoreBlocked = false;
+    let websitesClosed = false;
     try {
+      websitesClosed = true;
+      await closeWebsite();
       await websiteAction?.catch(() => {});
       await settingsChanges;
       await chat?.close();
@@ -628,6 +733,13 @@ function installIPC() {
     } finally {
       repo.onChanged = onChanged;
       if (!restoreBlocked) {
+        if (websitesClosed) {
+          try {
+            await setupWebsite();
+          } catch (error) {
+            repo.warnings.push('插件会话恢复失败：' + String(error));
+          }
+        }
         setupChat();
         try {
           await watch();
@@ -636,6 +748,7 @@ function installIPC() {
           repo.warnings.push('后台服务启动失败：' + String(error));
         }
         switching = false;
+        post('plugins-changed', null);
         post('changed', repo.snapshot());
       }
     }
@@ -657,32 +770,55 @@ function installIPC() {
 
   handle('importTimetable', z.tuple([z.string().uuid().optional()]), async (proposalID) => {
     const repo = repository;
-    let data: unknown;
     if (proposalID) {
       const proposal = proposals.get(proposalID);
-      if (!proposal || proposal.root !== repo.root || Date.now() - proposal.created > 15 * 60000)
-        throw new Error('课表预览已过期');
-      data = proposal.result.data;
-    } else {
-      const chosen = await dialog.showOpenDialog(mainWindow, {
-        title: '导入本科课表 JSON',
-        properties: ['openFile'],
-        filters: [{ name: '课表 JSON', extensions: ['json'] }],
-      });
-      if (chosen.canceled) return null;
-      const p = chosen.filePaths[0];
-      if ((await fs.stat(p)).size > 2 * 1024 * 1024) throw new Error('课表JSON过大');
-      data = JSON.parse(await fs.readFile(p, 'utf8'));
-    }
-    if (repo !== repository) throw new Error('资料库已切换，请重试');
-    const proposal = proposalID ? proposals.get(proposalID) : undefined;
-    return repo.withMutationGuard(
-      () => {
-        if (proposal && repo.snapshot().revision !== proposal.revision)
+      if (!proposal || !proposal.result.adapterID) throw new Error('课表预览已过期');
+      const host = pluginHost();
+      const guard = () => {
+        if (
+          plugins !== host ||
+          proposal.host !== host ||
+          repository !== repo ||
+          proposal.root !== repo.root ||
+          proposal.workspaceID !== repo.workspaceID ||
+          proposals.get(proposalID) !== proposal ||
+          Date.now() - proposal.created > 15 * 60000
+        )
+          throw new Error('课表预览已过期，请重新读取');
+        host.assertLease(proposal.lease, 'timetable.import', proposal.result.url);
+        if (repo.snapshot().revision !== proposal.revision)
           throw new Error('资料库已变化，请重新读取课表预览');
-      },
-      () => repo.importTimetable(data),
-    );
+      };
+      guard();
+      return host.run(
+        proposal.result.adapterID,
+        'timetable.import',
+        async (lease) => {
+          const result = await repo.withMutationGuard(
+            () => {
+              guard();
+              host.assertLease(lease, 'timetable.import', proposal.result.url);
+            },
+            () => repo.importTimetable(proposal.result.data),
+          );
+          proposals.delete(proposalID);
+          return result;
+        },
+        proposal.result.url,
+      );
+    }
+    // User-selected offline JSON imports remain a core feature, independent of plugins.
+    const chosen = await dialog.showOpenDialog(mainWindow, {
+      title: '导入本科课表 JSON',
+      properties: ['openFile'],
+      filters: [{ name: '课表 JSON', extensions: ['json'] }],
+    });
+    if (chosen.canceled) return null;
+    const p = chosen.filePaths[0];
+    if ((await fs.stat(p)).size > 2 * 1024 * 1024) throw new Error('课表JSON过大');
+    const data = JSON.parse(await fs.readFile(p, 'utf8'));
+    if (repo !== repository) throw new Error('资料库已切换，请重试');
+    return repo.importTimetable(data);
   });
   const scheduleDate = z.union([z.number().finite(), z.string().datetime({ offset: true })]);
   handle(
@@ -1173,27 +1309,88 @@ function installIPC() {
     chat.confirm(id, approved),
   );
   handle('clearChat', none, () => chat.clear());
-  handle('listWebsiteAdapters', none, () => websiteAdapters.list(loginAdapterID));
+  handle('listPlugins', none, () => pluginHost().list());
+  const pluginID = z.string().min(1).max(80);
+  const pluginPolicy = z
+    .object({
+      enabled: z.boolean(),
+      permissions: z
+        .array(z.enum(['website.open', 'timetable.read', 'timetable.import', 'storage']))
+        .max(4),
+      hosts: z.array(z.string().min(1).max(253)).max(64),
+    })
+    .strict();
+  handle('setPluginPolicy', z.tuple([pluginID, pluginPolicy]), (id, policy) =>
+    pluginHost().setPolicy(id, policy),
+  );
+  handle('retryPlugin', z.tuple([pluginID]), (id) => pluginHost().retry(id));
+  handle('listWebsiteAdapters', none, () =>
+    websiteAdapters.list(loginAdapterID).map((adapter) => {
+      const host = plugins;
+      const can = (permission: 'website.open' | 'timetable.read' | 'timetable.import') => {
+        try {
+          if (!host) return false;
+          host.check(adapter.id, permission, adapter.entryURL);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      let issue: string | undefined;
+      try {
+        if (!host) throw new Error('插件授权未能安全加载，插件已暂停');
+        host.check(adapter.id, 'website.open', adapter.entryURL);
+      } catch (error) {
+        issue = String(error);
+      }
+      return {
+        ...adapter,
+        sessionRevision: websiteSessionRevision,
+        canOpen: can('website.open'),
+        canReadTimetable: can('website.open') && can('timetable.read'),
+        canImportTimetable: can('timetable.import'),
+        issue,
+        canRememberLogin: adapter.canRememberLogin && can('website.open'),
+      };
+    }),
+  );
   const websiteSelector = z.string().min(1).max(80);
   handle('openWebsite', z.tuple([z.string().url().max(3000), websiteSelector]), (url, adapterID) =>
-    website.open(url, adapterID),
+    pluginHost().run(
+      websiteAdapters.resolve(adapterID).id,
+      'website.open',
+      () => website.open(url, adapterID),
+      url,
+    ),
   );
   handle('inspectWebsite', z.tuple([websiteSelector]), async (adapterID) => {
-    const repo = repository;
-    const result = await website.inspect(adapterID);
-    if (repo !== repository) throw new Error('资料库已切换，请重新读取');
-    await repo.sync();
-    const proposalID = randomUUID();
-    for (const [key, value] of proposals)
-      if (Date.now() - value.created > 15 * 60000) proposals.delete(key);
-    while (proposals.size >= 100) proposals.delete(proposals.keys().next().value!);
-    proposals.set(proposalID, {
-      result,
-      root: repository.root,
-      revision: repository.snapshot().revision,
-      created: Date.now(),
+    const repo = repository,
+      workspaceID = repo.workspaceID,
+      host = pluginHost();
+    const adapter = websiteAdapters.resolve(adapterID);
+    if (adapter.kind !== 'timetable') throw new Error('教学平台仅支持浏览，不提供课程或资料导入');
+    return host.run(adapter.id, 'timetable.read', async (lease) => {
+      const result = await website.inspect(adapter.id);
+      if (repo !== repository || workspaceID !== repo.workspaceID)
+        throw new Error('资料库已切换，请重新读取');
+      await repo.sync();
+      host.assertLease(lease, 'timetable.read', result.url);
+      if (host !== plugins) throw new Error('插件会话已失效');
+      const proposalID = randomUUID();
+      for (const [key, value] of proposals)
+        if (Date.now() - value.created > 15 * 60000) proposals.delete(key);
+      while (proposals.size >= 100) proposals.delete(proposals.keys().next().value!);
+      proposals.set(proposalID, {
+        result,
+        root: repo.root,
+        workspaceID,
+        revision: repo.snapshot().revision,
+        created: Date.now(),
+        host,
+        lease,
+      });
+      return { ...result, proposalID };
     });
-    return { ...result, proposalID };
   });
 }
 function menu() {

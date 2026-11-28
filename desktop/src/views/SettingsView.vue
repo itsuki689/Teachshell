@@ -9,6 +9,7 @@ import {
   Network,
   Info,
   PanelTop,
+  Puzzle,
   Copy,
   Database,
   Download,
@@ -32,12 +33,15 @@ const tabs = [
   { id: 'backup', label: '备份', icon: History },
   { id: 'assistant', label: 'AI 助手', icon: Sparkles },
   { id: 'mcp', label: 'MCP', icon: Network },
+  { id: 'plugins', label: '插件', icon: Puzzle },
   { id: 'about', label: '关于', icon: Info },
 ];
 import ToolbarSettings from '../components/ToolbarSettings.vue';
 import AppearanceSettings from '../components/AppearanceSettings.vue';
 import AppUpdates from '../components/AppUpdates.vue';
+import PluginSettings from '../components/PluginSettings.vue';
 const application = ref<AppInfo>();
+const pluginSettings = ref<InstanceType<typeof PluginSettings>>();
 const emit = defineEmits<{ website: [] }>(),
   store = useLibrary();
 const form = reactive({
@@ -110,6 +114,8 @@ async function refresh() {
   }
   // A failed read keeps the old form editable and leaves the error visible.
   if (active && !result) loaded.value = previouslyLoaded;
+  if (current() && ui.settingsTab === 'plugins' && pluginSettings.value)
+    await pluginSettings.value.refresh();
   return !!result && !!application.value && active;
 }
 defineExpose({ refresh });
@@ -290,6 +296,7 @@ async function copyMCP(mode: 'http' | 'stdio' = 'http') {
         :aria-labelledby="'settings-tab-' + ui.settingsTab"
       >
         <ToolbarSettings v-show="ui.settingsTab === 'toolbar'" />
+        <PluginSettings v-if="ui.settingsTab === 'plugins'" ref="pluginSettings" />
         <section v-if="application" v-show="ui.settingsTab === 'about'" class="settings-section">
           <h2><Monitor :size="19" />关于 {{ application.name }}</h2>
           <div class="settings-card">

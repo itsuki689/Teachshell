@@ -9,4 +9,10 @@ export interface WebsiteAdapterInfo {
   description: string;
   notice: string;
   canRememberLogin: boolean;
+  canOpen?: boolean;
+  /** Runtime generation only; previews cannot survive a recreated plugin session. */
+  sessionRevision?: number;
+  canReadTimetable?: boolean;
+  canImportTimetable?: boolean;
+  issue?: string;
 }

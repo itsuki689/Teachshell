@@ -25,6 +25,7 @@ const tests = [
   'inline-search.e2e.mjs',
   'website-login-ui.e2e.mjs',
   'website-access.e2e.mjs',
+  'plugins.e2e.mjs',
   'workspace-sync.e2e.mjs',
   'e2e-component-sync.mjs',
   'settings-lifecycle.e2e.mjs',
@@ -39,7 +40,7 @@ const tests = [
 // The transport test bundles the source into a separate minimal Electron host.
 // The other suites exercise the actual installed app when an executable is set.
 if (!process.env.TEACHSHELF_EXECUTABLE)
-  tests.push('website-login.e2e.mjs', 'website-adapters.e2e.mjs');
+  tests.push('website-login.e2e.mjs', 'website-adapters.e2e.mjs', 'website-plugin-access.e2e.mjs');
 for (const test of tests) {
   console.log('SUITE', test);
   const code = await new Promise((resolve, reject) => {

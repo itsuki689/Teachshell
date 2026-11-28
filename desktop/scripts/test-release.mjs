@@ -25,6 +25,7 @@ for (const test of [
   'e2e-ui-parity.mjs',
   'website-login-ui.e2e.mjs',
   'website-access.e2e.mjs',
+  'plugins.e2e.mjs',
   'app-update.e2e.mjs',
 ]) {
   console.log('RELEASE SUITE', test);

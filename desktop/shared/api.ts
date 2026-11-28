@@ -1,5 +1,6 @@
 import type { QuickPlanInput } from './schedule-quick-add';
 import type { WebsiteAdapterInfo } from './website';
+import type { PluginPolicy, PluginView } from './plugins';
 import type { AppearancePatch } from './appearance';
 export type { LoginStatus } from '../electron/services/website/login-session';
 import type { LoginStatus } from '../electron/services/website/login-session';
@@ -300,6 +301,10 @@ export interface DesktopAPI {
   cancelChat(): Promise<void>;
   confirmTool(requestID: string, approved: boolean): Promise<void>;
   clearChat(): Promise<void>;
+  listPlugins(): Promise<PluginView[]>;
+  setPluginPolicy(id: string, policy: PluginPolicy): Promise<PluginView[]>;
+  retryPlugin(id: string): Promise<PluginView[]>;
+  onPluginsChanged(callback: () => void): () => void;
   listWebsiteAdapters(): Promise<WebsiteAdapterInfo[]>;
   /** Accepts registered IDs and the original teaching/timetable aliases. */
   openWebsite(url: string, adapterID: string): Promise<void>;

@@ -12,5 +12,12 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node", "vite/client"]
   },
-  "include": ["src/**/*.ts", "src/**/*.vue", "shared/**/*.ts", "electron/**/*.ts", "vite.config.ts"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.vue",
+    "shared/**/*.ts",
+    "electron/**/*.ts",
+    "plugin-sdk/**/*.ts",
+    "vite.config.ts"
+  ]
 }
