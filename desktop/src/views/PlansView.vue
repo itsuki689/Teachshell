@@ -1,6 +1,17 @@
 <script setup lang="ts">
 const api = window.teachshelf;
-import { computed, nextTick, ref, toRaw, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, toRaw, watch } from 'vue';
+import { planExecutionLabel, planIsOverdue } from '../../shared/schedule-presentation';
+const props = defineProps<{ embedded?: boolean }>();
+const emit = defineEmits<{ close: [] }>();
+const clockNow = ref(Date.now());
+let clockTimer: ReturnType<typeof setInterval>;
+onMounted(() => {
+  clockTimer = setInterval(() => {
+    clockNow.value = Date.now();
+  }, 60000);
+});
+onUnmounted(() => clearInterval(clockTimer));
 import {
   Archive,
   CalendarDays,
@@ -164,7 +175,11 @@ async function listKey(event: KeyboardEvent) {
   }
 }
 
-const selectedRow = computed(() => rows.value.find((row) => row.key === selectedKey.value));
+const selectedRow = computed(() =>
+  selection.value.length === 1
+    ? rows.value.find((row) => row.key === selectedKey.value)
+    : undefined,
+);
 const listOnly = computed(() => ['unscheduled', 'cancelled', 'archived'].includes(filter.value));
 watch(
   () => store.route,
@@ -352,7 +367,7 @@ defineExpose({
 });
 </script>
 <template>
-  <section class="workspace plans-workspace plan-list-workspace">
+  <section class="workspace plans-workspace plan-list-workspace" :class="{ embedded }">
     <header class="workspace-header">
       <div class="heading-block">
         <div class="heading-line">
@@ -367,7 +382,7 @@ defineExpose({
         <button v-if="store.snapshot?.canUndoPlan" :disabled="!!store.busy" @click="undoPlan">
           <Undo2 :size="16" />撤销计划修改
         </button>
-        <div class="segmented">
+        <div v-if="!embedded" class="segmented">
           <button class="active" aria-label="计划列表视图" aria-pressed="true">
             <List :size="16" />列表</button
           ><button
@@ -386,7 +401,8 @@ defineExpose({
             <CalendarDays :size="16" />月历
           </button>
         </div>
-        <button @click="ui.openSchedule('week')"><CalendarDays :size="16" />查看课表</button
+        <button v-if="!embedded" @click="ui.openSchedule('week')">
+          <CalendarDays :size="16" />查看课表</button
         ><button class="primary" @click="editing = {}"><Plus :size="16" />新建计划</button>
       </div>
     </header>
@@ -514,16 +530,11 @@ defineExpose({
             </div>
           </button>
           <span class="plan-date" :title="label(row.task.startsAt)">{{
-            row.task.hasExecutionTime === false
-              ? '未安排'
-              : new Date(dateMs(row.task.startsAt)).toLocaleDateString('zh-CN', {
-                  timeZone: 'Asia/Shanghai',
-                  month: 'numeric',
-                  day: 'numeric',
-                })
+            planExecutionLabel(toRaw(row.task))
           }}</span>
           <span
             class="plan-date"
+            :class="{ overdue: planIsOverdue(toRaw(row.task), clockNow) }"
             :title="row.task.deadline == null ? '' : label(row.task.deadline)"
             >{{
               row.task.deadline == null
@@ -593,7 +604,10 @@ defineExpose({
       >
         <template v-if="selectedRow">
           <h2>{{ selectedRow.task.title }}</h2>
-          <p class="muted">{{ selectedRow.task.kind }}</p>
+          <p class="muted">
+            {{ selectedRow.task.kind }} ·
+            {{ readPlan(toRaw(selectedRow.task)).origin === 'fixed' ? '固定计划' : '活动计划' }}
+          </p>
           <dl>
             <dt>执行时间</dt>
             <dd>
@@ -603,8 +617,20 @@ defineExpose({
                   : label(selectedRow.task.startsAt)
               }}
             </dd>
+            <template
+              v-if="
+                readPlan(toRaw(selectedRow.task)).hasExecutionTime &&
+                selectedRow.task.endsAt != null
+              "
+              ><dt>结束时间</dt>
+              <dd>{{ label(selectedRow.task.endsAt) }}</dd></template
+            >
+            <template v-if="selectedRow.task.repeatRule"
+              ><dt>重复</dt>
+              <dd>{{ repeatLabel(selectedRow.task) }}</dd></template
+            >
             <dt>截止时间</dt>
-            <dd>
+            <dd :class="{ overdue: planIsOverdue(toRaw(selectedRow.task), clockNow) }">
               {{
                 selectedRow.task.deadline == null ? '无截止时间' : label(selectedRow.task.deadline)
               }}
@@ -623,8 +649,12 @@ defineExpose({
         </template>
         <div v-else class="empty-state compact">
           <CalendarDays :size="32" />
-          <h3>选择一个计划</h3>
-          <p>查看时间、课程与计划详情。</p>
+          <h3>{{ selection.length > 1 ? `已选择 ${selection.length} 项计划` : '选择一个计划' }}</h3>
+          <p>
+            {{
+              selection.length > 1 ? '可批量删除，选择单项查看详情。' : '查看时间、课程与计划详情。'
+            }}
+          </p>
         </div>
       </aside>
     </div>
@@ -647,6 +677,9 @@ defineExpose({
         selectedRow && edit(selectedRow);
       "
     />
+    <footer v-if="embedded" class="embedded-footer">
+      <button @click="emit('close')">完成</button>
+    </footer>
     <TaskEditor
       v-if="editing"
       :task="editing.task"
@@ -779,5 +812,42 @@ defineExpose({
 .plan-row:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+</style>
+
+<style scoped>
+.overdue {
+  color: #d94a4a;
+}
+.plan-list-workspace .plan-row,
+.plan-list-workspace .plan-columns {
+  grid-template-columns: 30px minmax(145px, 1fr) 95px 60px 112px;
+}
+.plan-date {
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+}
+.embedded {
+  height: min(570px, calc(100vh - 160px));
+  min-height: 280px;
+}
+.embedded .workspace-header {
+  padding: 14px 18px;
+}
+.embedded .workspace-header h1 {
+  font-size: 18px;
+}
+.embedded .filter-bar {
+  padding-inline: 18px;
+}
+.embedded .plans-list-body {
+  min-height: 0;
+}
+.embedded-footer {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 10px 18px;
+  border-top: 1px solid var(--border);
 }
 </style>

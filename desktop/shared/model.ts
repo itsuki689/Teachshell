@@ -76,6 +76,7 @@ export interface StudyTask {
 export interface LibraryState {
   schemaVersion: number;
   courses: Course[];
+  sidebarCourseOrder?: string[];
   materials: Material[];
   materialFolders: MaterialFolder[];
   tasks: StudyTask[];
@@ -176,6 +177,8 @@ export function decodeLibrary(raw: unknown): LibraryState {
   };
   for (const item of [...data.courses, ...data.materials, ...data.materialFolders, ...data.tasks])
     normalizeRecord(item);
+  if (Array.isArray(data.sidebarCourseOrder))
+    data.sidebarCourseOrder = data.sidebarCourseOrder.map((id) => String(canonicalID(id)));
   for (const task of data.tasks) {
     for (const entry of task.exceptions ?? []) {
       normalizeRecord(entry);

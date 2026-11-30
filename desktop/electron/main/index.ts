@@ -15,6 +15,7 @@ import {
   session,
   clipboard,
   ClipboardItem,
+  Notification,
 } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -59,7 +60,7 @@ import {
   trustedSender,
 } from './validation.ts';
 import { digest } from '../services/storage/atomic.ts';
-import { safePath } from '../services/filesystem/paths.ts';
+import { safePath, folderDirectory } from '../services/filesystem/paths.ts';
 import type { Settings, WebsiteResult } from '../../shared/api.ts';
 import { exportMaterialZip } from '../services/resource/zip-export.ts';
 import { copyWindowsFiles, fileClipboardFormats } from '../services/resource/clipboard-files.ts';
@@ -69,6 +70,13 @@ import { HomeworkService } from '../services/resource/homework.ts';
 import { canOpenDocument } from '../services/resource/openable.ts';
 import { installMaterialVersionIPC } from './material-version-ipc.ts';
 import { swiftNow } from '../../shared/model.ts';
+import { readReminderSettings, validateReminderRule } from '../../shared/reminders.ts';
+import type { ReminderRule, ScheduledReminder } from '../../shared/reminders.ts';
+import {
+  ReminderRuntime,
+  evaluateReminderPython,
+  reminderPythonContext,
+} from '../services/reminders.ts';
 const scheduleLaunchedAt = Date.now();
 let websiteAction: Promise<unknown> | undefined;
 const websiteActions = new Set([
@@ -104,6 +112,50 @@ protocol.registerSchemesAsPrivileged([
 ]);
 let mainWindow: BrowserWindow;
 let repository: Repository;
+let reminderRuntime: ReminderRuntime;
+let reminderTimer: ReturnType<typeof setInterval> | undefined;
+const reminderTests = new Map<AbortController, Promise<unknown>>();
+async function cancelReminderTests() {
+  for (const controller of reminderTests.keys()) controller.abort();
+  await Promise.allSettled([...reminderTests.values()]);
+}
+const activeNotifications = new Set<Notification>();
+async function deliverReminder(value: ScheduledReminder) {
+  if (!Notification.isSupported()) throw new Error('当前系统不支持桌面通知');
+  if (testRoot) return;
+  const notification = new Notification({
+    title: value.title,
+    body: value.body,
+    silent: !value.sound,
+  });
+  activeNotifications.add(notification);
+  notification.on('close', () => activeNotifications.delete(notification));
+  notification.on('failed', () => activeNotifications.delete(notification));
+  notification.on('click', () => {
+    mainWindow?.show();
+    mainWindow?.focus();
+    post('menu', 'reminders');
+  });
+  notification.show();
+}
+async function authorizeReminderScript(rule: ReminderRule) {
+  const active = repository;
+  if (rule.kind !== 'python' || (await reminderRuntime.trusted(rule))) return;
+  const result = await dialog.showMessageBox(mainWindow, {
+    type: 'question',
+    title: '允许运行提醒脚本？',
+    message: `允许运行「${rule.name}」的 Python 条件？`,
+    detail: `解释器：${rule.pythonExecutable}\n该脚本以当前用户权限运行，可访问文件与网络。每次最多运行 10 秒。仅在你确认此版本源码后，应用才会执行它。`,
+    buttons: ['取消', '允许运行'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  });
+  if (result.response !== 1) throw new Error('尚未允许运行此脚本');
+  if (active !== repository || switching || quitting)
+    throw new Error('资料库已切换或正在关闭，请重试');
+  await reminderRuntime.trust(rule);
+}
 let settings: SettingsService;
 const aiConnectionTest = new AIConnectionTest();
 let dataUpgrades: DataUpgradeService;
@@ -451,6 +503,7 @@ async function switchLibrary(root: string) {
   let paused = false;
   let websitesClosed = false;
   try {
+    await Promise.allSettled([cancelReminderTests(), reminderRuntime?.cancelScripts()]);
     websitesClosed = true;
     await closeWebsite();
     await websiteAction?.catch(() => {});
@@ -594,6 +647,65 @@ function installIPC() {
       () => action(active),
     );
   };
+  handle('reminderStatus', none, () => reminderRuntime.status());
+  handle('saveReminders', z.tuple([z.unknown(), workspaceGuard]), async (input, guard) => {
+    const active = repository;
+    const value = readReminderSettings(input);
+    if (active.root !== guard.root || active.snapshot().revision !== guard.revision)
+      throw new Error('资料库已变化，请重新打开规则');
+    // Imported libraries do not confer permission to execute their embedded scripts.
+    for (const rule of value.rules.filter(
+      (rule) => value.enabled && rule.enabled && rule.kind === 'python',
+    )) {
+      await authorizeReminderScript(rule);
+      if (active !== repository || active.root !== guard.root)
+        throw new Error('资料库已切换，请重试');
+    }
+    return guarded(guard, (repo) => repo.saveReminders(value));
+  });
+  handle('testReminder', none, () =>
+    deliverReminder({
+      id: 'test-' + randomUUID(),
+      ruleID: randomUUID(),
+      fireAt: swiftNow(),
+      title: 'Teachshell 提醒已就绪',
+      body: '这是一条系统测试通知。',
+      sound: true,
+    }),
+  );
+  handle('testReminderPython', z.tuple([z.unknown(), workspaceGuard]), async (input, guard) => {
+    const active = repository,
+      rule = validateReminderRule(input);
+    if (active.root !== guard.root || active.snapshot().revision !== guard.revision)
+      throw new Error('资料库已变化，请重新打开规则');
+    await authorizeReminderScript(rule);
+    if (active !== repository || active.snapshot().revision !== guard.revision)
+      throw new Error('资料库已变化，请重新打开规则');
+    if (switching || quitting) throw new Error('资料库正在切换或关闭');
+    const controller = new AbortController();
+    const task = evaluateReminderPython(
+      rule,
+      reminderPythonContext(active.state, Date.now()),
+      controller.signal,
+    );
+    reminderTests.set(controller, task);
+    try {
+      const result = await task;
+      if (active !== repository || switching || quitting) throw new Error('资料库已切换或正在关闭');
+      return result;
+    } finally {
+      reminderTests.delete(controller);
+    }
+  });
+  handle('openNotificationSettings', none, () =>
+    shell.openExternal(
+      process.platform === 'darwin'
+        ? 'x-apple.systempreferences:com.apple.Notifications-Settings.extension'
+        : process.platform === 'win32'
+          ? 'ms-settings:notifications'
+          : 'settings://notifications',
+    ),
+  );
   const thumbnails = new MaterialThumbnails(
     () => repository,
     async (file) => {
@@ -694,6 +806,41 @@ function installIPC() {
     repository.updateCourse(id, patch),
   );
   handle('deleteCourse', oneID, (id) => repository.deleteCourse(id));
+  handle(
+    'reorderCourse',
+    z.tuple([schemas.id, optionalID, schemas.ids, workspaceGuard]),
+    (id, beforeID, visibleIDs, guard) =>
+      guarded(guard, (repo) => repo.reorderCourse(id, beforeID, visibleIDs)),
+  );
+  handle(
+    'reorderMaterials',
+    z.tuple([schemas.ids, optionalID, workspaceGuard]),
+    (ids, beforeID, guard) => guarded(guard, (repo) => repo.reorderMaterials(ids, beforeID)),
+  );
+  handle('relinkMaterial', z.tuple([schemas.id, workspaceGuard]), async (id, guard) => {
+    const active = repository;
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: '重新关联资料文件',
+      properties: ['openFile'],
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    if (active !== repository) throw new Error('资料库已切换，请重试');
+    return guarded(guard, (repo) => repo.relinkMaterial(id, result.filePaths[0]));
+  });
+  handle('revealLibrary', none, async () => {
+    const error = await shell.openPath(repository.root);
+    if (error) throw new Error(error);
+  });
+  handle('revealFolder', oneID, async (id) => {
+    const repo = repository;
+    await repo.withWorkspace(async (state) => {
+      const folder = state.materialFolders.find((item) => item.id === id);
+      if (!folder) throw new Error('文件夹不存在');
+      const file = await safePath(repo.root, folderDirectory(state, folder));
+      if (!(await fs.stat(file)).isDirectory()) throw new Error('文件夹不存在');
+      shell.showItemInFolder(file);
+    });
+  });
   handle('exportMaterials', z.tuple([schemas.ids]), async (ids) => {
     const repo = repository;
     const selected = await chooseDirectory('选择导出资料副本的文件夹');
@@ -1718,6 +1865,17 @@ async function start() {
       }
     }
   }
+  reminderRuntime = new ReminderRuntime({
+    repository: () => repository,
+    directory: path.join(app.getPath('userData'), 'reminder-runtime'),
+    supported: () => Notification.isSupported(),
+    canRun: () => !switching && !quitting,
+    deliver: deliverReminder,
+  });
+  reminderTimer = setInterval(() => {
+    if (!switching && !quitting) void reminderRuntime.tick();
+  }, 1000);
+  reminderTimer.unref();
   repository.onChanged = (snapshot) => {
     nativeTheme.themeSource = snapshot.state.appearance as Appearance;
     post('changed', snapshot);
@@ -1849,6 +2007,7 @@ app.on('will-quit', (event) => {
   event.preventDefault();
   if (quitting) return;
   quitting = true;
+  if (reminderTimer) clearInterval(reminderTimer);
   aiConnectionTest.cancel();
   if (timer) clearTimeout(timer);
   void (async () => {
@@ -1858,6 +2017,8 @@ app.on('will-quit', (event) => {
       settingsChanges,
       chat?.close(),
       watcher?.close(),
+      reminderRuntime?.stop(),
+      cancelReminderTests(),
     ]);
     await Promise.allSettled([closeWebsite(), server?.stop()]);
     await repository?.close();

@@ -1,3 +1,4 @@
+import { jumpScheduleDate, selectedScheduleDate } from './schedule-ui.mjs';
 /** Real Electron UI, disposable library; never reads or edits the user's native library. */
 import { _electron } from 'playwright';
 import { Repository } from '../electron/services/storage/repository.ts';
@@ -90,11 +91,11 @@ try {
           /^\d{4}-\d{2}-\d{2}$/,
         ),
       );
-      const before = await page.getByLabel('跳转日期').inputValue();
+      const before = await selectedScheduleDate(page);
       await button('下一周').click();
-      assert.notEqual(await page.getByLabel('跳转日期').inputValue(), before);
+      assert.notEqual(await selectedScheduleDate(page), before);
       await button('本周').click();
-      assert.equal(await page.getByLabel('跳转日期').inputValue(), before);
+      assert.equal(await selectedScheduleDate(page), before);
       const box = await page.locator('.timeline-board').boundingBox();
       assert.ok(box.y + box.height <= (await page.evaluate(() => innerHeight)) - 20);
       await capture('week-empty');
@@ -103,7 +104,7 @@ try {
   await check(
     'Local week plans create, keyboard move, double-click edit and preserve linked metadata',
     async () => {
-      await page.getByLabel('跳转日期').fill('2026-10-26');
+      await jumpScheduleDate(page, '2026-10-26');
       await page.getByLabel('选择日期 2026-10-27', { exact: true }).click();
       await button('新建计划').click();
       const dialog = page.getByRole('dialog', { name: '新建计划', exact: true });
@@ -145,6 +146,10 @@ try {
       await button('查看课表').click();
       await button('计划列表视图').click();
       await page.locator('.plan-list-workspace').waitFor();
+      await page
+        .getByRole('dialog', { name: '计划列表', exact: true })
+        .getByRole('button', { name: '关闭', exact: true })
+        .click();
       await nav('全部资料');
       await nav('计划');
       await page.locator('.timeline-board').waitFor();

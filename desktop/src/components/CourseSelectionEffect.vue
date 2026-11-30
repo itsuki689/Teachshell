@@ -13,6 +13,10 @@ let raf = 0,
   elapsed = 0,
   visible = true,
   active = document.hasFocus();
+let hoverActive = props.hovered;
+let phase: 'idle' | 'hover' | 'selecting' | 'selected' | 'settled' | 'receding' | 'retracting' =
+  props.selected ? 'selected' : 'idle';
+progress = props.selected ? 1 : 0;
 let resize: ResizeObserver | undefined, intersection: IntersectionObserver | undefined;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 function draw() {
@@ -27,13 +31,14 @@ function draw() {
   }
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  if (!props.enabled || reduced.matches || !progress) return;
+  if (!progress) return;
   const color = /^#[a-f0-9]{6}$/i.test(props.color) ? props.color : '#39786B';
   const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)).join(',');
   const dark = document.documentElement.dataset.theme === 'dark';
+  let previousFront: number | undefined;
   for (let row = 0; row < Math.ceil(height / 6); row++) {
     const jag =
-      progress >= 1
+      progress >= 1 || phase === 'receding' || phase === 'retracting'
         ? 0
         : 6 *
           Math.round(
@@ -63,6 +68,19 @@ function draw() {
         Math.max(0, Math.min(6, height - row * 6) - 0.6),
       );
     }
+    if ((phase === 'hover' || phase === 'selecting') && end > 0 && end < width - 1) {
+      const edge = Math.min(Math.floor(end / 6) * 6 + 5, width - 1);
+      ctx.fillStyle = `rgba(${rgb},0.48)`;
+      ctx.fillRect(edge, row * 6, 1, Math.min(6, height - row * 6));
+      if (previousFront !== undefined)
+        ctx.fillRect(
+          Math.min(previousFront, edge),
+          Math.max(0, row * 6 - 1),
+          Math.abs(edge - previousFront) + 1,
+          1,
+        );
+      previousFront = edge;
+    } else previousFront = undefined;
   }
 }
 function frame(time: number) {
@@ -72,19 +90,32 @@ function frame(time: number) {
     draw();
     return;
   }
-  const target = props.selected || props.hovered;
+  const target = phase === 'hover' || phase === 'selecting' || phase === 'selected';
   if (time - last >= (progress === 1 && target ? 1000 / 12 : 1000 / 30)) {
     const delta = last ? Math.min(0.1, (time - last) / 1000) : 0;
     last = time;
     elapsed += delta;
-    progress = Math.max(0, Math.min(1, progress + delta * (target ? 1 / 4.6 : -1 / 0.72)));
+    progress = Math.max(
+      0,
+      Math.min(1, progress + delta * (target ? 1 / 4.6 : -1 / (phase === 'receding' ? 1.1 : 0.72))),
+    );
+    if (progress >= 1 && target) phase = 'selected';
+    if (progress <= 0 && !target) phase = hoverActive && active ? 'hover' : 'idle';
     draw();
   }
-  if (target || progress > 0) raf = requestAnimationFrame(frame);
+  if (phase !== 'idle' && phase !== 'settled') raf = requestAnimationFrame(frame);
 }
 function wake() {
   cancelAnimationFrame(raf);
   last = 0;
+  if (!active || document.hidden || reduced.matches) {
+    hoverActive = false;
+    progress = props.selected ? 1 : 0;
+    phase = props.selected ? 'settled' : 'idle';
+  } else if (!props.enabled) {
+    progress = props.selected || hoverActive ? 1 : 0;
+    phase = progress ? 'settled' : 'idle';
+  } else if (phase === 'settled' && (props.selected || hoverActive)) phase = 'selected';
   draw();
   raf = requestAnimationFrame(frame);
 }
@@ -92,7 +123,22 @@ function focus(event: FocusEvent) {
   active = event.type === 'focus';
   wake();
 }
-watch(() => [props.selected, props.hovered, props.enabled, props.color], wake);
+watch(
+  () => props.selected,
+  (selected) => {
+    phase = selected ? 'selecting' : 'retracting';
+    wake();
+  },
+);
+watch(
+  () => props.hovered,
+  (hovered) => {
+    hoverActive = hovered && active && !document.hidden;
+    if (!props.selected && phase !== 'retracting') phase = hovered ? 'hover' : 'receding';
+    wake();
+  },
+);
+watch(() => [props.enabled, props.color], wake);
 onMounted(() => {
   resize = new ResizeObserver(wake);
   resize.observe(canvas.value!);

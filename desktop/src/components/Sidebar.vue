@@ -1,7 +1,8 @@
 <script setup lang="ts">
 const api = window.teachshelf;
-import { computed, ref, watch } from 'vue';
-import { Archive } from 'lucide-vue-next';
+import { computed, nextTick, ref, watch } from 'vue';
+import { Archive, Bell } from 'lucide-vue-next';
+import { orderedCourses } from '../../shared/course-order';
 import CourseSelectionEffect from './CourseSelectionEffect.vue';
 import AppSymbol from './AppSymbol.vue';
 import type { Course } from '../../shared/model';
@@ -14,6 +15,107 @@ const ui = useWorkspaceUI();
 const { semester } = storeToRefs(ui);
 const archive = ref('active');
 const hoveredCourse = ref('');
+const draggingCourse = ref('');
+const insertion = ref<{ id: string; after: boolean }>();
+const courseMenu = ref<HTMLDivElement>();
+const menuCourse = ref<Course>();
+function clearDrag() {
+  draggingCourse.value = '';
+  insertion.value = undefined;
+}
+function startCourseDrag(event: DragEvent, course: Course) {
+  if (!event.dataTransfer) return;
+  draggingCourse.value = course.id;
+  event.dataTransfer.setData('application/x-teachshell-course', course.id);
+  event.dataTransfer.effectAllowed = 'move';
+}
+function dragOver(event: DragEvent, course: Course) {
+  if (!draggingCourse.value) return;
+  const bounds = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  insertion.value = { id: course.id, after: event.clientY > bounds.top + bounds.height / 2 };
+}
+async function courseDrop(event: DragEvent, course: Course) {
+  const id = event.dataTransfer?.getData('application/x-teachshell-course');
+  if (!id) {
+    await drop(event, course.id);
+    return;
+  }
+  const target = insertion.value;
+  clearDrag();
+  if (!target || !store.snapshot) return;
+  const visibleIDs = courses.value.map((item) => item.id);
+  const beforeID = target.after ? visibleIDs[visibleIDs.indexOf(target.id) + 1] : target.id;
+  await store.change(
+    () =>
+      api.reorderCourse(id, beforeID, visibleIDs, {
+        root: store.snapshot!.root,
+        revision: store.snapshot!.revision,
+      }),
+    '课程顺序已保存',
+  );
+}
+async function rowKey(event: KeyboardEvent, course: Course) {
+  if (event.target !== event.currentTarget) return;
+  const row = event.currentTarget as HTMLElement;
+  if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+    event.preventDefault();
+    event.stopPropagation();
+    const index = courses.value.findIndex((item) => item.id === course.id);
+    const target =
+      courses.value[
+        event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? courses.value.length - 1
+            : Math.max(
+                0,
+                Math.min(courses.value.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)),
+              )
+      ];
+    if (target && (await store.navigate('course:' + target.id))) {
+      row.parentElement?.querySelector<HTMLElement>(`[data-course-id="${target.id}"]`)?.focus();
+    }
+  } else if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    void store.navigate('course:' + course.id);
+  } else if ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu') {
+    event.preventDefault();
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    void openCourseMenu(course, box.left + 20, box.bottom);
+  }
+}
+async function openCourseMenu(course: Course, x: number, y: number) {
+  menuCourse.value = course;
+  await nextTick();
+  const menu = courseMenu.value!;
+  menu.showPopover();
+  const box = menu.getBoundingClientRect();
+  menu.style.left = Math.max(8, Math.min(x, innerWidth - box.width - 8)) + 'px';
+  menu.style.top = Math.max(8, Math.min(y, innerHeight - box.height - 8)) + 'px';
+  menu.querySelector('button')?.focus();
+}
+function closeCourseMenu() {
+  courseMenu.value?.hidePopover();
+}
+function menuKey(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeCourseMenu();
+    document.querySelector<HTMLElement>(`[data-course-id="${menuCourse.value?.id}"]`)?.focus();
+    return;
+  }
+  const nodes = Array.from(courseMenu.value?.querySelectorAll('button') ?? []);
+  if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
+    event.preventDefault();
+    nodes[
+      (nodes.indexOf(document.activeElement as HTMLButtonElement) +
+        (event.key === 'ArrowDown' ? 1 : -1) +
+        nodes.length) %
+        nodes.length
+    ]?.focus();
+  }
+}
 watch(
   () => ui.identity,
   () => {
@@ -37,7 +139,7 @@ const semesters = computed(() => [
   ...new Set(store.state.courses.map((c) => c.semester).filter(Boolean)),
 ]);
 const courses = computed(() =>
-  store.state.courses.filter(
+  orderedCourses(store.state).filter(
     (c) =>
       (!semester.value || c.semester === semester.value) &&
       (archive.value === 'all' || c.isArchived === (archive.value === 'archived')),
@@ -83,7 +185,7 @@ async function drop(e: DragEvent, courseID?: string) {
 <template>
   <aside class="sidebar">
     <div class="brand">
-      <AppSymbol class="brand-symbol" name="books" :size="27" />
+      <AppSymbol class="brand-symbol" name="books-filled" :size="27" />
       <div><strong>Teachshell</strong><span>每一份知识，都有位置</span></div>
     </div>
     <select v-choice v-model="semester" aria-label="学期" class="semester">
@@ -113,6 +215,12 @@ async function drop(e: DragEvent, courseID?: string) {
       >
         <AppSymbol name="calendar" :size="17" />计划</button
       ><button
+        :class="{ active: store.route === 'reminders' }"
+        :aria-current="store.route === 'reminders' ? 'page' : undefined"
+        @click="store.navigate('reminders')"
+      >
+        <Bell :size="17" />提醒</button
+      ><button
         :class="{ active: store.route === 'assistant' }"
         :aria-current="store.route === 'assistant' ? 'page' : undefined"
         @click="store.navigate('assistant')"
@@ -135,11 +243,20 @@ async function drop(e: DragEvent, courseID?: string) {
       </button>
     </div>
     <nav class="course-list" aria-label="课程">
-      <button
+      <div
         v-for="c in courses"
         :key="c.id"
         class="course-row"
-        :class="{ active: store.courseID === c.id }"
+        :class="{
+          active: store.courseID === c.id,
+          'insert-before': insertion?.id === c.id && !insertion.after,
+          'insert-after': insertion?.id === c.id && insertion.after,
+          'course-dragging': draggingCourse === c.id,
+        }"
+        role="button"
+        tabindex="0"
+        draggable="true"
+        :data-course-id="c.id"
         :aria-current="store.courseID === c.id ? 'page' : undefined"
         :aria-label="c.name"
         :aria-description="`${materialCounts.get(c.id) ?? 0} 份资料`"
@@ -149,9 +266,12 @@ async function drop(e: DragEvent, courseID?: string) {
         @mouseenter="hoveredCourse = c.id"
         @mouseleave="hoveredCourse = ''"
         @dblclick="emit('editCourse', c)"
-        @contextmenu.prevent="emit('editCourse', c)"
-        @dragover.prevent
-        @drop="drop($event, c.id)"
+        @contextmenu.prevent="openCourseMenu(c, $event.clientX, $event.clientY)"
+        @keydown="rowKey($event, c)"
+        @dragstart="startCourseDrag($event, c)"
+        @dragend="clearDrag"
+        @dragover.prevent="dragOver($event, c)"
+        @drop.prevent.stop="courseDrop($event, c)"
       >
         <CourseSelectionEffect
           :selected="store.courseID === c.id"
@@ -159,15 +279,53 @@ async function drop(e: DragEvent, courseID?: string) {
           :enabled="store.state.showCourseSelectionEffect !== false"
           :color="c.colorHex"
         />
-        <span class="course-marker" /><span class="course-label"
+        <button
+          class="course-marker"
+          :title="'编辑课程 ' + c.name"
+          :aria-label="'编辑课程 ' + c.name"
+          @click.stop="emit('editCourse', c)"
+          @dblclick.stop
+          @dragstart.prevent
+        /><span class="course-label"
           ><span>{{ c.name }}</span
           ><small v-if="c.teacher">{{ c.teacher }}</small></span
         ><Archive v-if="c.isArchived" :size="12" /><span class="count" aria-hidden="true">{{
           materialCounts.get(c.id) ?? 0
         }}</span>
-      </button>
+      </div>
       <p v-if="!courses.length" class="sidebar-empty">添加课程，开始整理资料</p>
     </nav>
+    <div
+      ref="courseMenu"
+      popover="auto"
+      role="menu"
+      aria-label="课程操作"
+      class="course-menu"
+      @keydown="menuKey"
+    >
+      <template v-if="menuCourse"
+        ><button
+          role="menuitem"
+          @click="
+            closeCourseMenu();
+            emit('editCourse', menuCourse);
+          "
+        >
+          编辑课程</button
+        ><button
+          role="menuitem"
+          @click="
+            closeCourseMenu();
+            store.change(
+              () => api.updateCourse(menuCourse!.id, { isArchived: !menuCourse!.isArchived }),
+              '课程归档状态已更新',
+            );
+          "
+        >
+          {{ menuCourse.isArchived ? '恢复课程' : '归档课程' }}
+        </button></template
+      >
+    </div>
   </aside>
 </template>
 
@@ -176,6 +334,76 @@ async function drop(e: DragEvent, courseID?: string) {
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  align-items: center;
+  cursor: default;
+  color: var(--text);
+  transition:
+    background 160ms ease,
+    border-color 200ms ease,
+    opacity 160ms ease;
+}
+.course-row:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.course-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.course-row.insert-before {
+  box-shadow: inset 0 2px var(--accent);
+}
+.course-row.insert-after {
+  box-shadow: inset 0 -2px var(--accent);
+}
+.course-row.course-dragging {
+  opacity: 0.45;
+}
+.course-marker {
+  cursor: pointer;
+  overflow: hidden;
+  padding: 0;
+  min-height: 0;
+  border: 0;
+}
+.course-marker:is(:hover, :focus-visible) {
+  background: var(--course-color);
+}
+.course-marker:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.course-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 5px;
+  width: 180px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 8px 24px #0002;
+}
+.course-menu button {
+  width: 100%;
+  justify-content: flex-start;
+  border: 0;
+  background: transparent;
+}
+.course-menu button:is(:hover, :focus-visible) {
+  background: var(--selection);
+}
+.shortcuts button svg {
+  transition: transform 160ms ease;
+}
+.shortcuts button:hover svg {
+  transform: scale(1.06);
+}
+@media (prefers-reduced-motion: reduce) {
+  .course-row,
+  .shortcuts button svg {
+    transition: none;
+  }
 }
 .course-row > :not(.course-selection-effect) {
   position: relative;

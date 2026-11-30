@@ -1,3 +1,5 @@
+import { waitForState } from './wait-for-state.mjs';
+import { jumpScheduleDate } from './schedule-ui.mjs';
 /** Browser plugin not available: real Electron UI and IPC against temporary fixtures. */
 import { _electron } from 'playwright';
 import electron from 'electron';
@@ -70,7 +72,7 @@ try {
     BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 800 }),
   );
   await page.locator('.sidebar').getByRole('button', { name: '计划', exact: true }).click();
-  await page.getByLabel('跳转日期', { exact: true }).fill('2026-11-16');
+  await jumpScheduleDate(page, '2026-11-16');
   await check(
     'Moving a recurring plan exposes UI undo and restores its complete original data',
     async () => {
@@ -107,20 +109,31 @@ try {
         assert.equal((await snapshot()).canUndoPlan, true);
       }
       await page.getByRole('button', { name: '计划列表视图', exact: true }).click();
-      await page.getByRole('button', { name: '撤销计划修改', exact: true }).click();
       await page
+        .getByRole('dialog', { name: '计划列表', exact: true })
+        .getByRole('button', { name: '撤销计划修改', exact: true })
+        .click();
+      await page
+        .getByRole('dialog', { name: '计划列表', exact: true })
         .getByRole('button', { name: '撤销计划修改', exact: true })
         .waitFor({ state: 'hidden' });
-      await page.waitForFunction(async (id) => {
-        const snapshot = await window.teachshelf.snapshot();
-        return (
-          !snapshot.canUndoPlan &&
-          snapshot.state.tasks.find((task) => task.id === id)?.exceptions.length === 0
-        );
-      }, original.id);
+      await waitForState(
+        page,
+        async (id) => {
+          const snapshot = await window.teachshelf.snapshot();
+          return (
+            !snapshot.canUndoPlan &&
+            snapshot.state.tasks.find((task) => task.id === id)?.exceptions.length === 0
+          );
+        },
+        original.id,
+      );
       assert.deepEqual((await snapshot()).state.tasks[0], original);
       assert.ok((await snapshot()).state.courses.some((c) => c.name === '撤销应保留的课程'));
-      await page.getByRole('button', { name: '查看课表', exact: true }).click();
+      await page
+        .getByRole('dialog', { name: '计划列表', exact: true })
+        .getByRole('button', { name: '完成', exact: true })
+        .click();
     },
   );
   await check(

@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { jumpScheduleDate, selectedScheduleMonth } from './schedule-ui.mjs';
 import { Repository } from '../electron/services/storage/repository.ts';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const executable = process.env.TEACHSHELF_EXECUTABLE;
@@ -220,9 +221,11 @@ try {
       await confirm.getByRole('button', { name: '取消', exact: true }).click();
       assert.equal(await selected().getAttribute('data-browser-id'), ids[0]);
       assert.equal(await notes.inputValue(), '保留未保存草稿');
-      await page.getByRole('button', { name: '取消选择', exact: true }).click();
+      await page.getByRole('button', { name: '编辑资料', exact: true }).click();
       await confirm.waitFor();
       await confirm.getByRole('button', { name: '丢弃修改', exact: true }).click();
+      await page.getByRole('button', { name: '取消选择', exact: true }).click();
+      await page.getByRole('button', { name: '完成资料编辑', exact: true }).click();
       await until(
         () => selected().count(),
         (count) => count === 0,
@@ -301,8 +304,10 @@ try {
         'Approving a guarded drag must not replay it as a click or a stale drop',
       );
       await notes.fill('清理前保留草稿');
-      await page.getByRole('button', { name: '取消选择', exact: true }).click();
+      await page.getByRole('button', { name: '编辑资料', exact: true }).click();
       await confirm.getByRole('button', { name: '丢弃修改', exact: true }).click();
+      await page.getByRole('button', { name: '取消选择', exact: true }).click();
+      await page.getByRole('button', { name: '完成资料编辑', exact: true }).click();
       await second.dragTo(sidebarCourse(courseB.name));
       await until(
         snapshot,
@@ -387,12 +392,12 @@ try {
       }, courseA.id);
       await goPlans();
       await page.getByRole('button', { name: '计划月历视图', exact: true }).click();
-      await page.getByLabel('月历月份', { exact: true }).fill('2026-09');
+      await jumpScheduleDate(page, '2026-09');
       await page.getByLabel('选择日期 2026-09-16', { exact: true }).click();
       await sidebarCourse(courseA.name).click();
       await goPlans();
       await assertActive('计划月历视图');
-      assert.equal(await page.getByLabel('月历月份', { exact: true }).inputValue(), '2026-09');
+      assert.equal(await selectedScheduleMonth(page), '2026-09');
       assert.match(await page.getByLabel('选中日期安排', { exact: true }).innerText(), /9月16日/);
       await dialogFiles([path.join(desktop, '../Resources/Timetable/Sample-undergraduate.json')]);
       const imported = await page.evaluate(() => window.teachshelf.importTimetable());
@@ -411,7 +416,7 @@ try {
       await page.getByRole('button', { name: '查看课表', exact: true }).click();
       assert.equal(await page.getByLabel('课表周次', { exact: true }).inputValue(), '2');
       await page.getByRole('button', { name: '课表时间网格', exact: true }).click();
-      await page.getByLabel('课表周次', { exact: true }).fill('4');
+      await page.getByLabel('课表周次', { exact: true }).selectOption('4');
       await sidebarCourse(courseA.name).click();
       await goPlans();
       await page.getByRole('button', { name: '计划月历视图', exact: true }).click();
@@ -506,18 +511,12 @@ try {
         month: '2-digit',
         day: '2-digit',
       }).format(new Date());
-      assert.equal(
-        await page.getByLabel('月历月份', { exact: true }).inputValue(),
-        today.slice(0, 7),
-      );
+      assert.equal(await selectedScheduleMonth(page), today.slice(0, 7));
       await switchLibrary(originalRoot);
       assert.notEqual((await snapshot()).workspaceID, originalWorkspaceID);
       assert.equal(await page.getByLabel('学期', { exact: true }).inputValue(), '');
       await goPlans();
-      assert.equal(
-        await page.getByLabel('月历月份', { exact: true }).inputValue(),
-        today.slice(0, 7),
-      );
+      assert.equal(await selectedScheduleMonth(page), today.slice(0, 7));
       const preferences = await page.evaluate(() =>
         JSON.parse(localStorage.getItem('teachshell.display-preferences.v1')),
       );

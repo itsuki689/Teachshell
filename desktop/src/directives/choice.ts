@@ -1,4 +1,5 @@
 import type { ObjectDirective } from 'vue';
+import { revealPopup } from '../composables/popup-reveal';
 
 // Keep the real select (labels, form semantics and Vue v-model). Only its popup is
 // drawn here, matching ChoiceMenu.swift without exposing any renderer Node API.
@@ -25,6 +26,7 @@ function attach(select: HTMLSelectElement) {
     query = '',
     typedAt = 0;
   let rows: HTMLElement[] = [];
+  let stopReveal: (() => void) | undefined;
   const options = () => Array.from(select.options);
   const enabled = (option: HTMLOptionElement | undefined) =>
     !!option &&
@@ -57,6 +59,8 @@ function attach(select: HTMLSelectElement) {
   function close() {
     if (!open) return;
     open = false;
+    stopReveal?.();
+    stopReveal = undefined;
     popup.hidePopover();
     popup.replaceChildren();
     rows = [];
@@ -82,6 +86,7 @@ function attach(select: HTMLSelectElement) {
     const below = innerHeight - rect.bottom - 11,
       above = rect.top - 11;
     const flip = below < desired && above > below;
+    popup.dataset.direction = flip ? 'above' : 'below';
     const height = Math.max(0, Math.min(desired, flip ? above : below, innerHeight - 12));
     Object.assign(popup.style, {
       width: `${width}px`,
@@ -132,6 +137,7 @@ function attach(select: HTMLSelectElement) {
         ? select.selectedIndex
         : options().findIndex(enabled),
     );
+    stopReveal = revealPopup(popup, popup.dataset.direction === 'below');
   }
   function choose(index: number) {
     if (!open || !options()[index] || !enabled(options()[index])) return;

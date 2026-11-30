@@ -1,13 +1,24 @@
+import { waitForState } from './wait-for-state.mjs';
 /** Runs the real packaged renderer, preload and main process against an isolated temporary library. */
 import { _electron } from 'playwright';
 import electronPath from 'electron';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import net from 'node:net';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { jumpScheduleDate, selectedScheduleMonth } from './schedule-ui.mjs';
+async function closePlanList() {
+  const list = page.getByRole('dialog', { name: '计划列表', exact: true });
+  if (await list.isVisible()) {
+    await list.getByRole('button', { name: '完成', exact: true }).click();
+    await list.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => !document.querySelector('[data-modal-exiting]'));
+  }
+}
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const packagedExecutable = process.env.TEACHSHELF_EXECUTABLE;
 if (packagedExecutable && !path.isAbsolute(packagedExecutable))
@@ -101,7 +112,7 @@ try {
     assert.equal((await snapshot()).state.courses.length, 2);
     await page
       .locator('.course-list')
-      .getByRole('button', { name: /迁移测试：计算机导论/ })
+      .getByRole('button', { name: '迁移测试：计算机导论', exact: true })
       .click();
   });
   await check(
@@ -160,17 +171,21 @@ try {
     await page.locator('.inspector').getByRole('button', { name: '收藏', exact: true }).click();
     await until((s) => s.materials.find((m) => m.id === materialID)?.isFavorite);
     await page.getByLabel('搜索资料', { exact: true }).fill('课堂笔记');
-    assert.equal(await page.locator('.materials-table tbody tr').count(), 1);
+    await page.waitForFunction(
+      () => document.querySelectorAll('.materials-table tbody tr').length === 1,
+    );
     await page.getByRole('button', { name: '清除搜索', exact: true }).click();
+    await page.getByRole('button', { name: '编辑资料', exact: true }).click();
     await page.getByRole('button', { name: '移动到…', exact: true }).click();
     const md = page.getByRole('dialog', { name: '移动资料' });
     await md.getByLabel('目标课程', { exact: true }).selectOption(second.id);
     await md.getByRole('button', { name: '移动', exact: true }).click();
     await md.waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: '完成资料编辑', exact: true }).click();
     await until((s) => s.materials.find((m) => m.id === materialID)?.courseID === second.id);
     await page
       .locator('.course-list')
-      .getByRole('button', { name: /资料接收课程/ })
+      .getByRole('button', { name: '资料接收课程', exact: true })
       .click();
     await page.getByRole('table').getByText('课堂笔记', { exact: true }).click();
   });
@@ -260,6 +275,7 @@ try {
       }, destination);
       await page.getByRole('button', { name: '全部资料', exact: true }).click();
       await page.getByLabel('选择全部资料', { exact: true }).check();
+      await page.getByRole('button', { name: '编辑资料', exact: true }).click();
       async function exportAndWait(count) {
         await page.getByRole('button', { name: '导出副本…', exact: true }).click();
         const deadline = Date.now() + 15000;
@@ -273,6 +289,7 @@ try {
       }
       await exportAndWait(3);
       await exportAndWait(5);
+      await page.getByRole('button', { name: '完成资料编辑', exact: true }).click();
       assert.equal(await fs.readFile(existing, 'utf8'), '既有目标文件，不得覆盖。');
       assert.equal(
         await fs.readFile(path.join(destination, '外部移动后的笔记 2.txt'), 'utf8'),
@@ -382,8 +399,9 @@ try {
         s.tasks.some((t) => t.title === '每周复习UI' && t.repeatRule?.frequency === 'weekly'),
       );
       const recurringID = created.state.tasks.find((t) => t.title === '每周复习UI').id;
+      await closePlanList();
       await page.getByRole('button', { name: '计划日程视图', exact: true }).click();
-      await page.getByLabel('日程日期', { exact: true }).fill('2026-10-26');
+      await jumpScheduleDate(page, '2026-10-26');
       await page.getByRole('button', { name: '编辑计划 每周复习UI', exact: true }).click();
       const occurrenceEditor = page.getByRole('dialog', { name: '编辑计划' });
       assert.equal(
@@ -415,7 +433,7 @@ try {
         s.tasks.find((t) => t.id === recurringID)?.exceptions?.some((e) => e.completedAt != null),
       );
       await page.screenshot({ path: path.join(evidence, 'teachshelf-electron-plans.png') });
-      await page.getByLabel('日程日期', { exact: true }).fill('2026-11-02');
+      await jumpScheduleDate(page, '2026-11-02');
       const nextRow = page
         .locator('.plan-row')
         .filter({ has: page.getByRole('button', { name: '编辑计划 每周复习UI', exact: true }) });
@@ -440,6 +458,7 @@ try {
         s.tasks.find((t) => t.id === recurringID)?.exceptions?.every((e) => e.cancelledAt == null),
       );
       await history.getByRole('button', { name: '关闭', exact: true }).click();
+      await closePlanList();
       await page.getByRole('button', { name: '计划日程视图', exact: true }).click();
       await page.getByRole('button', { name: '编辑计划 每周复习UI', exact: true }).waitFor();
       await page.getByRole('button', { name: '计划列表视图', exact: true }).click();
@@ -448,8 +467,9 @@ try {
   await check(
     'Month calendar changes months, projects recurring exceptions and respects month visibility with deadlines',
     async () => {
+      await closePlanList();
       await page.getByRole('button', { name: '计划月历视图', exact: true }).click();
-      await page.getByLabel('月历月份', { exact: true }).fill('2026-10');
+      await jumpScheduleDate(page, '2026-10');
       await page.getByRole('button', { name: '选择日期 2026-10-26', exact: true }).click();
       const selected = page.getByRole('complementary', { name: '选中日期安排' });
       await selected
@@ -458,7 +478,7 @@ try {
       assert.match(await selected.innerText(), /20:00/);
       assert.match(await selected.innerText(), /已完成/);
       await page.getByRole('button', { name: '下个月', exact: true }).click();
-      assert.equal(await page.getByLabel('月历月份', { exact: true }).inputValue(), '2026-11');
+      assert.equal(await selectedScheduleMonth(page), '2026-11');
       await page.getByRole('button', { name: '选择日期 2026-11-02', exact: true }).click();
       await selected.getByRole('button', { name: '编辑月历计划 每周复习UI', exact: true }).click();
       const edit = page.getByRole('dialog', { name: '编辑计划' });
@@ -472,7 +492,7 @@ try {
       );
       await edit.getByRole('button', { name: '取消', exact: true }).click();
       await page.getByRole('button', { name: '上个月', exact: true }).click();
-      assert.equal(await page.getByLabel('月历月份', { exact: true }).inputValue(), '2026-10');
+      assert.equal(await selectedScheduleMonth(page), '2026-10');
       await page.getByRole('button', { name: '新建计划', exact: true }).click();
       const create = page.getByRole('dialog', { name: '新建计划' });
       await create.getByLabel('计划名称', { exact: true }).fill('仅截止进入月历UI');
@@ -488,7 +508,7 @@ try {
           (t) => t.title === '仅截止进入月历UI' && t.showInMonth === false && t.deadline != null,
         ),
       );
-      await page.getByLabel('月历月份', { exact: true }).fill('2026-11');
+      await jumpScheduleDate(page, '2026-11');
       assert.doesNotMatch(
         await page.getByRole('button', { name: '选择日期 2026-11-03', exact: true }).innerText(),
         /仅截止进入月历UI/,
@@ -505,7 +525,10 @@ try {
   await check(
     'Plan status filters include matching occurrence exceptions and cancellation recovery',
     async () => {
-      await page.getByLabel('计划状态筛选', { exact: true }).selectOption('completed');
+      await page
+        .locator('.plans-workspace')
+        .getByLabel('计划状态筛选', { exact: true })
+        .selectOption('completed');
       await page.getByRole('button', { name: '编辑计划 UI兼容计划', exact: true }).waitFor();
       const recurring = page
         .locator('.plan-row')
@@ -522,15 +545,25 @@ try {
         .getByRole('button', { name: '确认取消', exact: true })
         .click();
       await until((s) => s.tasks.some((t) => t.title === 'UI兼容计划' && t.cancelledAt != null));
-      await page.getByLabel('计划状态筛选', { exact: true }).selectOption('cancelled');
+      await page
+        .locator('.plans-workspace')
+        .getByLabel('计划状态筛选', { exact: true })
+        .selectOption('cancelled');
       await page.getByRole('button', { name: '恢复已取消计划 UI兼容计划', exact: true }).click();
       await page
         .getByRole('dialog', { name: '恢复计划' })
         .getByRole('button', { name: '恢复计划', exact: true })
         .click();
       await until((s) => s.tasks.some((t) => t.title === 'UI兼容计划' && t.cancelledAt == null));
+      await closePlanList();
       await page.getByRole('button', { name: '待完成计划', exact: true }).click();
-      assert.equal(await page.getByLabel('计划状态筛选', { exact: true }).inputValue(), 'pending');
+      assert.equal(
+        await page
+          .locator('.plans-workspace')
+          .getByLabel('计划状态筛选', { exact: true })
+          .inputValue(),
+        'pending',
+      );
       await page.getByRole('button', { name: '编辑计划 每周复习UI', exact: true }).waitFor();
       assert.equal(
         await page.getByRole('button', { name: '编辑计划 UI兼容计划', exact: true }).count(),
@@ -543,9 +576,9 @@ try {
     async () => {
       await page
         .locator('.course-list')
-        .getByRole('button', { name: /迁移测试：计算机导论/ })
+        .getByRole('button', { name: '迁移测试：计算机导论', exact: true })
         .click();
-      await page.getByRole('button', { name: '复习资料', exact: true }).click();
+      await page.locator('.folder-open').filter({ hasText: '复习资料' }).dblclick();
       await page
         .locator('.breadcrumb-bar')
         .getByRole('button', { name: '复习资料', exact: true })
@@ -616,7 +649,8 @@ try {
     await page.getByLabel('API 基础地址', { exact: true }).fill('http://127.0.0.1:11434/v1');
     await page.getByLabel('模型名称', { exact: true }).fill('local-test-model');
     await page.getByRole('button', { name: '保存模型设置', exact: true }).click();
-    await page.waitForFunction(
+    await waitForState(
+      page,
       async () => (await window.teachshelf.settings()).ai.model === 'local-test-model',
     );
   });
@@ -627,7 +661,7 @@ try {
     await page.setViewportSize({ width: 1020, height: 680 });
     await page
       .locator('.course-list')
-      .getByRole('button', { name: /资料接收课程/ })
+      .getByRole('button', { name: '资料接收课程', exact: true })
       .click();
     await page.getByRole('table').getByText('课堂笔记', { exact: true }).click();
     assert.equal(
@@ -673,7 +707,7 @@ try {
       assert.equal(saved.state.timetableTerms[0].meetings.length, 6);
       assert.equal(saved.state.courses.length, 7);
       await page.getByRole('button', { name: '课表课程列表', exact: true }).click();
-      await page.getByLabel('课表周次', { exact: true }).fill('1');
+      await page.getByLabel('课表周次', { exact: true }).selectOption('1');
       await page.locator('.week-day').nth(0).getByText('高等数学 A', { exact: true }).waitFor();
       assert.equal(await page.locator('.timetable-event').count(), 4);
       await page.locator('.week-day').nth(0).getByText('08:00 – 09:50', { exact: true }).waitFor();
@@ -748,8 +782,9 @@ try {
       const { showInMonth: oldVisibility, ...old } = before;
       assert.deepEqual(unchanged, old);
       await page.getByRole('button', { name: '计划列表视图', exact: true }).click();
+      await closePlanList();
       await page.getByRole('button', { name: '计划月历视图', exact: true }).click();
-      await page.getByLabel('月历月份', { exact: true }).fill('2026-09');
+      await jumpScheduleDate(page, '2026-09');
       await page.getByRole('button', { name: '选择日期 2026-09-07', exact: true }).click();
       const agenda = page.getByRole('complementary', { name: '选中日期安排' });
       await agenda.getByRole('button', { name: '查看月历课程 高等数学 A', exact: true }).click();
@@ -771,14 +806,15 @@ try {
       if (await page.getByRole('button', { name: '查看课表', exact: true }).isVisible())
         await page.getByRole('button', { name: '查看课表', exact: true }).click();
       await page.getByRole('button', { name: '课表课程列表', exact: true }).click();
-      await page.getByLabel('课表周次', { exact: true }).fill('1');
+      await page.getByLabel('课表周次', { exact: true }).selectOption('1');
       await original.getByRole('checkbox', { name: '月历显示 高等数学 A', exact: true }).check();
       await until(
         (s) => s.timetableTerms[0].meetings.find((m) => m.id === before.id)?.showInMonth === true,
       );
       await page.getByRole('button', { name: '计划列表视图', exact: true }).click();
+      await closePlanList();
       await page.getByRole('button', { name: '计划月历视图', exact: true }).click();
-      await page.getByLabel('月历月份', { exact: true }).fill('2026-09');
+      await jumpScheduleDate(page, '2026-09');
       await page.getByRole('button', { name: '选择日期 2026-09-14', exact: true }).click();
       await agenda.getByRole('button', { name: '查看月历课程 高等数学 A', exact: true }).waitFor();
       await page.screenshot({ path: path.join(evidence, 'teachshelf-electron-month-course.png') });
@@ -876,10 +912,14 @@ try {
         await page.getByLabel('服务端口', { exact: true }).fill(String(port));
         await page.getByRole('checkbox', { name: '启用 MCP Server', exact: true }).check();
         await page.getByRole('button', { name: '保存 MCP 设置', exact: true }).click();
-        await page.waitForFunction(async (port) => {
-          const value = await window.teachshelf.settings();
-          return value.mcp.enabled && value.mcp.port === port;
-        }, port);
+        await waitForState(
+          page,
+          async (port) => {
+            const value = await window.teachshelf.settings();
+            return value.mcp.enabled && value.mcp.port === port;
+          },
+          port,
+        );
         // Wait for both the listening server and the renderer's committed settings baseline.
         await page
           .locator('.service-state.enabled')
@@ -1002,7 +1042,7 @@ try {
         if (bridge && bridge.exitCode === null) bridge.kill();
         await page.getByRole('checkbox', { name: '启用 MCP Server', exact: true }).uncheck();
         await page.getByRole('button', { name: '保存 MCP 设置', exact: true }).click();
-        await page.waitForFunction(async () => !(await window.teachshelf.settings()).mcp.enabled);
+        await waitForState(page, async () => !(await window.teachshelf.settings()).mcp.enabled);
         await page.locator('.service-state').getByText('服务未启用', { exact: true }).waitFor();
         await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), previousClipboard);
       }
@@ -1013,7 +1053,7 @@ try {
     async () => {
       await page
         .locator('.course-list')
-        .getByRole('button', { name: /资料接收课程/ })
+        .getByRole('button', { name: '资料接收课程', exact: true })
         .click();
       await page.getByRole('table').getByText('课堂笔记', { exact: true }).click();
       const inspector = page.locator('.inspector'),
@@ -1063,18 +1103,22 @@ try {
   await check(
     'Actual teaching BrowserWindow has no preload, Node.js or local IPC bridge',
     async () => {
-      await app.evaluate(({ BrowserWindow }) => {
-        const original = BrowserWindow.prototype.loadURL;
-        BrowserWindow.prototype.loadURL = function (url, ...args) {
-          if (url.startsWith('https://selearning.nju.edu.cn/'))
-            return original.call(
-              this,
-              'data:text/html,<title>Isolated fixture</title><p>Controlled test page</p>',
-              ...args,
-            );
-          return original.call(this, url, ...args);
-        };
-      });
+      const scope = createHash('sha256')
+        .update((await snapshot()).root)
+        .digest('hex')
+        .slice(0, 16);
+      await app.evaluate(async ({ session }, scope) => {
+        await session.fromPartition('teachshelf-' + scope + '-teaching').protocol.handle(
+          'https',
+          () =>
+            new Response(
+              '<!doctype html><title>Isolated fixture</title><p>Controlled test page</p>',
+              {
+                headers: { 'content-type': 'text/html; charset=utf-8' },
+              },
+            ),
+        );
+      }, scope);
       await page.evaluate(() =>
         window.teachshelf.openWebsite('https://selearning.nju.edu.cn/', 'teaching'),
       );

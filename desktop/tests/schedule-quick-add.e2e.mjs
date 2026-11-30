@@ -1,3 +1,4 @@
+import { jumpScheduleDate } from './schedule-ui.mjs';
 /** Browser plugin not available: shipped Electron, real pointer input and isolated library. */
 import { _electron } from 'playwright';
 import electron from 'electron';
@@ -97,7 +98,7 @@ try {
     BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 800 }),
   );
   await page.locator('.sidebar').getByRole('button', { name: '计划', exact: true }).click();
-  await page.getByLabel('跳转日期', { exact: true }).fill('2026-11-10');
+  await jumpScheduleDate(page, '2026-11-10');
   await check(
     'Click an empty teaching cell, focus title and save actual period/color/location',
     async () => {
@@ -233,7 +234,7 @@ try {
       assert.equal((await snapshot()).state.tasks.length, 1);
       await toggle().check();
       await until((s) => s.state.allowQuickPlans === true);
-      await page.getByLabel('跳转日期', { exact: true }).fill('2026-11-10');
+      await jumpScheduleDate(page, '2026-11-10');
     },
   );
   await check(

@@ -1,3 +1,5 @@
+import { waitForState } from './wait-for-state.mjs';
+import { jumpScheduleDate } from './schedule-ui.mjs';
 /** Browser plugin not available. Real Electron layout QA with a disposable library. */
 import { _electron } from 'playwright';
 import electron from 'electron';
@@ -114,7 +116,7 @@ async function layout() {
         scrollLeft: canvas.scrollLeft,
       },
       board: rect(board),
-      days: [...board.querySelectorAll('.timeline-header > button')].map(rect),
+      days: [...board.querySelectorAll('.timeline-header > .weekday-heading')].map(rect),
       sections: [...board.querySelectorAll('.axis-section')].map(rect),
       labels: [...board.querySelectorAll('.axis-time')].map(rect),
       body: rect(board.querySelector('.timeline-body')),
@@ -282,7 +284,7 @@ try {
   assert.match(await page.title(), /Teachshell/);
   await page.locator('.sidebar').getByRole('button', { name: '计划', exact: true }).click();
   await page.locator('.timeline-board').waitFor();
-  await page.getByLabel('跳转日期', { exact: true }).fill('2026-11-16');
+  await jumpScheduleDate(page, '2026-11-16');
   await event().waitFor();
   for (const [width, height] of [
     [1260, 800],
@@ -386,13 +388,15 @@ try {
         true,
       );
       await history.getByRole('button', { name: '恢复课程', exact: true }).click();
-      await page.waitForFunction(
+      await waitForState(
+        page,
         async () =>
           (await window.teachshelf.snapshot()).state.timetableTerms[0].cancellations.length === 0,
       );
       await assertFit('small-history-restored');
       await button('撤销上次课表修改').click();
-      await page.waitForFunction(
+      await waitForState(
+        page,
         async () =>
           (await window.teachshelf.snapshot()).state.timetableTerms[0].cancellations.length === 1,
       );

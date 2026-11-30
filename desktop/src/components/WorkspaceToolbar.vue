@@ -5,9 +5,13 @@ import { toolbarSymbols } from './symbols';
 import { readToolbarActions, toolbarTitles } from '../../shared/toolbar';
 import type { ToolbarAction, ToolbarRequest } from '../../shared/toolbar';
 import { useLibrary } from '../stores/library';
+import { revealPopup } from '../composables/popup-reveal';
 const store = useLibrary(),
   menu = ref(false),
-  root = ref<HTMLElement>();
+  root = ref<HTMLElement>(),
+  menuPanel = ref<HTMLElement>(),
+  focused = ref(document.hasFocus());
+let stopReveal: (() => void) | undefined;
 const props = defineProps<{ activate: (action: ToolbarRequest) => Promise<boolean> }>();
 const actions = computed(() => readToolbarActions(store.state.toolbarSettings));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -85,6 +89,14 @@ async function create(action: 'create-course' | 'create-plan' | 'connect-website
   menu.value = false;
   await props.activate(action);
 }
+async function buttonKey(event: KeyboardEvent, action: ToolbarAction) {
+  if (action !== 'create' || event.key !== 'ArrowDown' || store.busy || !store.snapshot) return;
+  event.preventDefault();
+  event.stopPropagation();
+  menu.value = true;
+  await nextTick();
+  menuPanel.value?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus();
+}
 function outside(e: PointerEvent) {
   if (!root.value?.contains(e.target as Node)) {
     menu.value = false;
@@ -121,8 +133,14 @@ function menuKey(e: KeyboardEvent) {
 }
 watch(
   menu,
-  (expanded) => {
+  async (expanded) => {
     createRotation.value += expanded ? 1125 : 315;
+    stopReveal?.();
+    stopReveal = undefined;
+    if (expanded) {
+      await nextTick();
+      if (menu.value && menuPanel.value) stopReveal = revealPopup(menuPanel.value, true, reduced);
+    }
   },
   { flush: 'sync' },
 );
@@ -138,22 +156,37 @@ function visibilityChanged() {
     for (const animation of animations) animation.finish();
   }
 }
+function focusChanged() {
+  focused.value = document.hasFocus();
+  if (!focused.value) menu.value = false;
+}
 onMounted(() => {
   window.addEventListener('pointerdown', outside);
   window.addEventListener('keydown', key);
   reduced.addEventListener('change', motionChanged);
   document.addEventListener('visibilitychange', visibilityChanged);
+  window.addEventListener('focus', focusChanged);
+  window.addEventListener('blur', focusChanged);
 });
 onUnmounted(() => {
+  stopReveal?.();
   for (const animation of animations) animation.cancel();
   window.removeEventListener('pointerdown', outside);
   window.removeEventListener('keydown', key);
   reduced.removeEventListener('change', motionChanged);
   document.removeEventListener('visibilitychange', visibilityChanged);
+  window.removeEventListener('focus', focusChanged);
+  window.removeEventListener('blur', focusChanged);
 });
 </script>
 <template>
-  <div v-if="actions.length" ref="root" class="workspace-shortcuts" aria-label="自定义顶栏">
+  <div
+    v-if="actions.length"
+    ref="root"
+    class="workspace-shortcuts"
+    :class="{ inactive: !focused }"
+    aria-label="自定义顶栏"
+  >
     <button
       v-for="action in actions"
       :key="action"
@@ -177,6 +210,7 @@ onUnmounted(() => {
       :aria-busy="action === 'update' ? pendingUpdate : undefined"
       :disabled="!store.snapshot || !!store.busy || (action === 'update' && pendingUpdate)"
       @click="activate(action)"
+      @keydown="buttonKey($event, action)"
     >
       <span
         class="toolbar-artwork"
@@ -193,7 +227,14 @@ onUnmounted(() => {
         <AppSymbol :name="toolbarSymbols[action]" :size="18" />
       </span>
     </button>
-    <div v-if="menu" class="quick-create" role="menu" aria-label="快捷新建菜单" @keydown="menuKey">
+    <div
+      v-if="menu"
+      ref="menuPanel"
+      class="quick-create"
+      role="menu"
+      aria-label="快捷新建菜单"
+      @keydown="menuKey"
+    >
       <button role="menuitem" @click="create('create-course')">
         <AppSymbol name="books" :size="16" />新建课程…</button
       ><button role="menuitem" @click="create('create-plan')">
@@ -213,10 +254,32 @@ onUnmounted(() => {
   flex: 0 0 auto;
   height: 36px;
   border-radius: 18px;
-  box-shadow:
-    inset 0 0 0 0.6px var(--border),
-    0 1px 2px #0001;
   -webkit-app-region: no-drag;
+}
+.workspace-shortcuts::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 0.6px solid #59595933;
+  box-shadow:
+    0 1px 4px #00000017,
+    inset 0 0.7px 0 #ffffffcc;
+  pointer-events: none;
+}
+.workspace-shortcuts.inactive::before {
+  border-color: #59595921;
+  box-shadow:
+    0 1px 4px #0000000a,
+    inset 0 0.7px 0 #ffffff80;
+}
+:global(:root[data-theme='dark'] .workspace-shortcuts::before) {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :global(:root[data-theme='system'] .workspace-shortcuts::before) {
+    display: none;
+  }
 }
 .workspace-shortcuts > button {
   width: 36px;
@@ -254,8 +317,9 @@ onUnmounted(() => {
   }
 }
 @media (prefers-contrast: more) {
-  .workspace-shortcuts {
-    box-shadow: inset 0 0 0 1px var(--text);
+  .workspace-shortcuts::before {
+    display: block !important;
+    border: 1px solid var(--text);
   }
 }
 .quick-create {
@@ -265,9 +329,9 @@ onUnmounted(() => {
   top: 44px;
   padding: 6px;
   width: 210px;
-  background: var(--surface);
+  background: var(--choice-surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 8px;
   box-shadow: 0 8px 24px #0002;
   -webkit-app-region: no-drag;
 }
@@ -280,11 +344,11 @@ onUnmounted(() => {
   background: transparent;
 }
 .quick-create button:hover {
-  background: var(--accent-soft);
+  background: var(--selection);
 }
 .quick-create button {
-  min-height: 34px;
-  padding: 8px 10px;
+  min-height: 30px;
+  padding: 5px 9px;
 }
 .quick-create button:last-child {
   margin-top: 5px;

@@ -2,6 +2,12 @@ import type { QuickPlanInput } from './schedule-quick-add';
 import type { WebsiteAdapterInfo } from './website';
 import type { PluginPolicy, PluginView } from './plugins';
 import type { AppearancePatch } from './appearance';
+import type {
+  ReminderRule,
+  ReminderSettings,
+  ReminderStatus,
+  ReminderPythonResult,
+} from './reminders';
 export type { LoginStatus } from '../electron/services/website/login-session';
 import type { LoginStatus } from '../electron/services/website/login-session';
 export type { MaterialVersions, MaterialVersion } from '../electron/services/resource/versions';
@@ -94,6 +100,11 @@ export interface AppInfo {
   packaged: boolean;
 }
 export interface DesktopAPI {
+  reminderStatus(): Promise<ReminderStatus>;
+  saveReminders(settings: ReminderSettings, guard: WorkspaceGuard): Promise<Snapshot>;
+  testReminder(): Promise<void>;
+  testReminderPython(rule: ReminderRule, guard: WorkspaceGuard): Promise<ReminderPythonResult>;
+  openNotificationSettings(): Promise<void>;
   copyWeekImage(rect: {
     x: number;
     y: number;
@@ -167,6 +178,12 @@ export interface DesktopAPI {
     colorHex?: string;
   }): Promise<Snapshot>;
   updateCourse(id: string, patch: Partial<Course>): Promise<Snapshot>;
+  reorderCourse(
+    id: string,
+    beforeID: string | undefined,
+    visibleIDs: string[],
+    guard: WorkspaceGuard,
+  ): Promise<Snapshot>;
   deleteCourse(id: string): Promise<Snapshot>;
   importFiles(input: {
     courseID?: string;
@@ -190,6 +207,14 @@ export interface DesktopAPI {
   dissolveFolder(id: string): Promise<Snapshot>;
   openMaterial(id: string): Promise<void>;
   revealMaterial(id: string): Promise<void>;
+  revealFolder(id: string): Promise<void>;
+  revealLibrary(): Promise<void>;
+  relinkMaterial(id: string, guard: WorkspaceGuard): Promise<Snapshot | null>;
+  reorderMaterials(
+    ids: string[],
+    beforeID: string | undefined,
+    guard: WorkspaceGuard,
+  ): Promise<Snapshot>;
   quickLookMaterial(id: string, guard: WorkspaceGuard): Promise<boolean>;
   thumbnailMaterial(id: string, root: string): Promise<string | null>;
   previewMaterial(id: string): Promise<{ url: string; mime: string; name: string }>;

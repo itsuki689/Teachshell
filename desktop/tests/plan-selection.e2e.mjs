@@ -77,10 +77,18 @@ async function selectDate(id, modifiers = []) {
   await row(id).locator('.plan-date').first().click({ modifiers });
 }
 async function openList() {
+  if (await page.getByRole('dialog', { name: '计划列表', exact: true }).count())
+    await page
+      .getByRole('dialog', { name: '计划列表', exact: true })
+      .getByRole('button', { name: '完成', exact: true })
+      .click();
   await page.locator('.sidebar').getByRole('button', { name: '计划', exact: true }).click();
   await page.getByRole('button', { name: '计划列表视图', exact: true }).click();
   await list().waitFor();
-  await page.getByLabel('计划状态筛选', { exact: true }).selectOption('all');
+  await page
+    .locator('.plan-list-workspace')
+    .getByLabel('计划状态筛选', { exact: true })
+    .selectOption('all');
 }
 try {
   app = await _electron.launch({
@@ -226,7 +234,10 @@ try {
         (await snapshot()).state.tasks,
         originalTasks.filter((task) => ![ids[1], ids[3]].includes(task.id)),
       );
-      await page.getByRole('button', { name: '撤销计划修改', exact: true }).click();
+      await page
+        .locator('.plan-list-workspace')
+        .getByRole('button', { name: '撤销计划修改', exact: true })
+        .click();
       await row(ids[1]).waitFor();
       await row(ids[3]).waitFor();
       assert.deepEqual(taskData((await snapshot()).state.tasks), taskData(originalTasks));
@@ -238,22 +249,37 @@ try {
     'Search, course and status changes clear selection even when a selected plan remains visible',
     async () => {
       await selectDate(ids[0]);
-      await page.getByLabel('搜索计划', { exact: true }).fill('甲计划');
+      await page
+        .locator('.plan-list-workspace')
+        .getByLabel('搜索计划', { exact: true })
+        .fill('甲计划');
       await selected([]);
       await row(ids[0]).waitFor();
-      await page.getByLabel('搜索计划', { exact: true }).fill('');
+      await page.locator('.plan-list-workspace').getByLabel('搜索计划', { exact: true }).fill('');
       await selectDate(ids[0]);
-      await page.getByLabel('计划课程筛选', { exact: true }).selectOption(courseID);
+      await page
+        .locator('.plan-list-workspace')
+        .getByLabel('计划课程筛选', { exact: true })
+        .selectOption(courseID);
       await selected([]);
       await selectDate(ids[0]);
-      await page.getByLabel('计划状态筛选', { exact: true }).selectOption('active');
+      await page
+        .locator('.plan-list-workspace')
+        .getByLabel('计划状态筛选', { exact: true })
+        .selectOption('active');
       await selected([]);
       await row(ids[0]).waitFor();
-      await page.getByLabel('计划状态筛选', { exact: true }).selectOption('all');
-      await page.getByLabel('计划课程筛选', { exact: true }).selectOption('');
+      await page
+        .locator('.plan-list-workspace')
+        .getByLabel('计划状态筛选', { exact: true })
+        .selectOption('all');
+      await page
+        .locator('.plan-list-workspace')
+        .getByLabel('计划课程筛选', { exact: true })
+        .selectOption('');
       const before = (await snapshot()).revision;
       await selectDate(ids[0]);
-      const search = page.getByLabel('搜索计划', { exact: true });
+      const search = page.locator('.plan-list-workspace').getByLabel('搜索计划', { exact: true });
       await search.focus();
       await search.press('Delete');
       await search.press('Backspace');

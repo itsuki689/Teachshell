@@ -8,6 +8,11 @@ const subscribe = (channel: string, callback: (value: any) => void) => {
   return () => ipcRenderer.removeListener(channel, handler);
 };
 const api: DesktopAPI = {
+  reminderStatus: () => invoke('reminderStatus'),
+  saveReminders: (settings, guard) => invoke('saveReminders', settings, guard),
+  testReminder: () => invoke('testReminder'),
+  testReminderPython: (rule, guard) => invoke('testReminderPython', rule, guard),
+  openNotificationSettings: () => invoke('openNotificationSettings'),
   appInfo: () => invoke('appInfo'),
   checkAppUpdate: () => invoke('checkAppUpdate'),
   downloadAppUpdate: () => invoke('downloadAppUpdate'),
@@ -48,6 +53,8 @@ const api: DesktopAPI = {
   snapshot: () => invoke('snapshot'),
   createCourse: (input) => invoke('createCourse', input),
   updateCourse: (id, patch) => invoke('updateCourse', id, patch),
+  reorderCourse: (id, beforeID, visibleIDs, guard) =>
+    invoke('reorderCourse', id, beforeID, visibleIDs, guard),
   deleteCourse: (id) => invoke('deleteCourse', id),
   importFiles: (input) => invoke('importFiles', input),
   importDropped: (files, input) =>
@@ -64,6 +71,10 @@ const api: DesktopAPI = {
   dissolveFolder: (id) => invoke('dissolveFolder', id),
   openMaterial: (id) => invoke('openMaterial', id),
   revealMaterial: (id) => invoke('revealMaterial', id),
+  revealFolder: (id) => invoke('revealFolder', id),
+  revealLibrary: () => invoke('revealLibrary'),
+  relinkMaterial: (id, guard) => invoke('relinkMaterial', id, guard),
+  reorderMaterials: (ids, beforeID, guard) => invoke('reorderMaterials', ids, beforeID, guard),
   previewMaterial: (id) => invoke('previewMaterial', id),
   quickLookMaterial: (id, guard) => invoke('quickLookMaterial', id, guard),
   thumbnailMaterial: (id, root) => invoke('thumbnailMaterial', id, root),

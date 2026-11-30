@@ -16,6 +16,7 @@ const props = defineProps<{
     occurrence?: PlanOccurrence;
     initialDate?: string;
     initialCourseID?: string;
+    initialMaterialIDs?: string[];
     initialPreset?: 'timed' | 'unscheduled' | 'linked' | 'empty' | 'allDay';
     initialStart?: string;
     initialEnd?: string;
@@ -51,7 +52,7 @@ function makeForm(task?: StudyTask) {
       source?.kind ??
       (props.initialPreset === 'empty' ? '空' : props.initialPreset === 'linked' ? '作业' : '任务'),
     courseID: source?.courseID ?? props.initialCourseID ?? store.courseID ?? '',
-    materialIDs: [...(source?.materialIDs ?? [])],
+    materialIDs: [...(source?.materialIDs ?? props.initialMaterialIDs ?? [])],
     startsAt: local(
       source?.startsAt ??
         props.initialStart ??

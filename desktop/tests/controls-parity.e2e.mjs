@@ -66,7 +66,7 @@ try {
   });
   await check('Sidebar and toolbar symbols match native meanings and optical sizing', async () => {
     const brand = page.locator('.brand-symbol');
-    assert.equal(await brand.getAttribute('data-symbol'), 'books');
+    assert.equal(await brand.getAttribute('data-symbol'), 'books-filled');
     assert.ok((await brand.locator('path').count()) > 0);
     const brandBox = await brand.boundingBox();
     assert.equal(brandBox.width, 27);
@@ -87,23 +87,24 @@ try {
       const course = page.locator('.course-row').filter({ hasText: 'Alpha 课程' });
       const label = course.locator('.course-label');
       const count = course.locator('.count');
+      const courseID = await course.getAttribute('data-course-id');
       await b('隐藏侧栏').hover();
       const before = await label.boundingBox();
-      await page.waitForFunction(() => {
-        const row = document.querySelector('.course-row');
+      await page.waitForFunction((id) => {
+        const row = document.querySelector(`[data-course-id="${id}"]`);
         return (
           row.querySelector('.count').getBoundingClientRect().left >=
           row.getBoundingClientRect().right
         );
-      });
+      }, courseID);
       await course.hover();
-      await page.waitForFunction(() => {
-        const row = document.querySelector('.course-row');
+      await page.waitForFunction((id) => {
+        const row = document.querySelector(`[data-course-id="${id}"]`);
         return (
           row.querySelector('.count').getBoundingClientRect().right <=
           row.getBoundingClientRect().right
         );
-      });
+      }, courseID);
       const hovered = await label.boundingBox();
       assert.equal(hovered.x, before.x);
       assert.equal(hovered.width, before.width);
@@ -149,6 +150,10 @@ try {
       assert.equal(await page.getByLabel('学期', { exact: true }).inputValue(), '2026 春季');
       assert.equal(await page.getByLabel('课程状态', { exact: true }).inputValue(), 'active');
       assert.equal(await page.locator('.course-row').count(), 9);
+      await page.waitForFunction(({ x, width }) => {
+        const canvas = document.querySelector('.main-pane').getBoundingClientRect();
+        return canvas.x === x && canvas.width === width;
+      }, before);
       const restored = await page.locator('.main-pane').boundingBox();
       assert.equal(restored.x, before.x);
       assert.equal(restored.width, before.width);
@@ -296,7 +301,8 @@ try {
     'Live choice updates preserve focus and check state; keyboard prefix search selects an existing label',
     async () => {
       await b('计划列表视图').click();
-      const control = page.getByLabel('计划课程筛选', { exact: true });
+      const list = page.getByRole('dialog', { name: '计划列表', exact: true });
+      const control = list.getByLabel('计划课程筛选', { exact: true });
       await control.click();
       await page.keyboard.type('Alpha');
       assert.equal(await popup().locator('.highlighted').textContent(), 'Alpha 课程');
@@ -312,11 +318,14 @@ try {
         courses[0].name,
       );
       await page.keyboard.press('Escape');
-      await select('计划课程筛选', '全部课程');
+      await select('计划课程筛选', '全部课程', list);
+      await list.getByRole('button', { name: '关闭', exact: true }).click();
+      await list.waitFor({ state: 'detached' });
     },
   );
   await check('Quick create exposes matching icons and arrow/escape menu navigation', async () => {
-    await b('快捷新建').click();
+    await b('快捷新建').focus();
+    await page.keyboard.press('ArrowDown');
     const menu = page.getByRole('menu', { name: '快捷新建菜单' });
     assert.deepEqual(
       await menu.locator('[data-symbol]').evaluateAll((ns) => ns.map((n) => n.dataset.symbol)),
@@ -337,6 +346,12 @@ try {
       await page.evaluate(() => document.activeElement.textContent.trim()),
       '连接教学网站…',
     );
+    const firstItem = menu.getByRole('menuitem').first();
+    await firstItem.hover();
+    assert.notEqual(
+      await firstItem.evaluate((n) => getComputedStyle(n).backgroundColor),
+      'rgba(0, 0, 0, 0)',
+    );
     await capture('quick-create');
     await page.keyboard.press('Escape');
     assert.equal(await menu.count(), 0);
@@ -344,6 +359,21 @@ try {
       await page.evaluate(() => document.activeElement.getAttribute('aria-label')),
       '快捷新建',
     );
+  });
+  await check('Reduced motion skips popup reveal while preserving keyboard selection', async () => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await b('快捷新建').focus();
+    await page.keyboard.press('ArrowDown');
+    const menu = page.getByRole('menu', { name: '快捷新建菜单' });
+    assert.equal(await menu.evaluate((n) => n.getAnimations().length), 0);
+    await page.keyboard.press('Escape');
+    await nav('全部资料');
+    await page.getByLabel('排序', { exact: true }).click();
+    assert.equal(await popup().evaluate((n) => n.getAnimations().length), 0);
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    assert.equal(await popup().count(), 0);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
   });
   await check(
     'All pages and website dropdown render in dark minimum window without clipped controls',

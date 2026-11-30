@@ -120,7 +120,15 @@
   color: var(--text);
   font-size: 10px;
   transform: translateX(27px);
-  transition: transform 180ms ease-out;
+  transition: transform 220ms ease-out;
+}
+:root[data-theme='dark'] .sidebar .course-row > .count {
+  background: color-mix(in srgb, var(--course-color) 24%, var(--sidebar));
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] .sidebar .course-row > .count {
+    background: color-mix(in srgb, var(--course-color) 24%, var(--sidebar));
+  }
 }
 .sidebar .course-row:is(.active, :hover, :focus-visible) > .count {
   transform: translateX(0);

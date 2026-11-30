@@ -1,3 +1,4 @@
+import { selectScheduleMode, jumpScheduleDate, selectedScheduleDate } from './schedule-ui.mjs';
 /** Browser plugin unavailable: real sandboxed Electron UI, disposable Swift-compatible library. */
 import { _electron } from 'playwright';
 import electron from 'electron';
@@ -74,12 +75,7 @@ const checks = [],
   errors = [];
 const button = (name) => page.getByRole('button', { name, exact: true });
 const dialog = (name) => page.getByRole('dialog', { name, exact: true });
-const mode = async (name) => {
-  await page
-    .getByRole('group', { name: '计划视图', exact: true })
-    .getByRole('button', { name, exact: true })
-    .click();
-};
+const mode = (name) => selectScheduleMode(page, name);
 const snapshot = () => page.evaluate(() => window.teachshelf.snapshot());
 async function until(fn, predicate) {
   for (let i = 0; i < 100; i++) {
@@ -126,7 +122,7 @@ try {
     BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 800 }),
   );
   await page.locator('.sidebar').getByRole('button', { name: '计划', exact: true }).click();
-  await page.getByLabel('跳转日期', { exact: true }).fill('2026-10-26');
+  await jumpScheduleDate(page, '2026-10-26');
   await check(
     'Month, week and day share full meeting details and free-course entry points',
     async () => {
@@ -181,7 +177,7 @@ try {
       const t = (await snapshot()).state.timetableTerms[0];
       assert.equal(t.meetings[0].weekday, 2);
       assert.equal(t.reschedules[0].meeting.classroom, '临时教室');
-      await page.getByLabel('日程日期', { exact: true }).fill('2026-10-27');
+      await jumpScheduleDate(page, '2026-10-27');
       await openDetails();
       assert.match(await dialog('课程详情').innerText(), /202/);
       await close('课程详情');
@@ -205,7 +201,7 @@ try {
       await edit.getByLabel('课程结束时间', { exact: true }).fill('18:20');
       await edit.getByRole('button', { name: '保存安排', exact: true }).click();
       await edit.waitFor({ state: 'hidden' });
-      assert.equal(await page.getByLabel('日程日期', { exact: true }).inputValue(), '2026-10-28');
+      assert.equal(await selectedScheduleDate(page), '2026-10-28');
       await openDetails();
       assert.match(await dialog('课程详情').innerText(), /17:10 – 18:20/);
       await close('课程详情');
@@ -339,7 +335,7 @@ try {
       assert.equal(state.tasks.find((t) => t.title === '默认定时计划').colorHex, '#8058A1');
       assert.equal(state.tasks.find((t) => t.title === '全天新建').isAllDay, true);
       assert.equal(state.tasks.find((t) => t.title === '空').completionRequired, false);
-      await page.getByLabel('日程日期', { exact: true }).fill('2026-10-26');
+      await jumpScheduleDate(page, '2026-10-26');
       await button('完成此项 侧栏完成计划').click();
       await until(
         snapshot,
@@ -388,7 +384,7 @@ try {
   await check(
     'Unsaved meeting edits prompt on dismiss; stale and invalid IPC writes leave state intact',
     async () => {
-      await page.getByLabel('跳转日期', { exact: true }).fill('2026-10-28');
+      await jumpScheduleDate(page, '2026-10-28');
       await openDetails();
       await button('调整安排').click();
       const edit = dialog('调整课程安排');
@@ -435,7 +431,7 @@ try {
         window.teachshelf.saveTimetableSettings(termID, { weekOneMonday: null, endDate: null }),
       { termID },
     );
-    await page.getByLabel('课表周次', { exact: true }).fill('4');
+    await page.getByLabel('课表周次', { exact: true }).selectOption('4');
     await button('查看未关联日期课程 详细课程').click();
     assert.match(await dialog('课程详情').innerText(), /尚未对应具体上课日期/);
     await button('调整安排').click();

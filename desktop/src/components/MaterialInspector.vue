@@ -6,6 +6,33 @@ import { dateMs } from '../../shared/model';
 import type { Material } from '../../shared/model';
 import { useLibrary } from '../stores/library';
 import MaterialVersions from './MaterialVersions.vue';
+import MaterialThumbnail from './MaterialThumbnail.vue';
+import TaskEditor from './TaskEditor.vue';
+const creatingPlan = ref(false);
+async function createLinkedPlan() {
+  if (await store.requestLeave()) creatingPlan.value = true;
+}
+async function relink() {
+  if (!(await store.requestLeave()) || !store.snapshot) return;
+  const result = await store.run(() =>
+    api.relinkMaterial(props.material.id, {
+      root: store.snapshot!.root,
+      revision: store.snapshot!.revision,
+    }),
+  );
+  if (result) {
+    store.accept(result);
+    store.status = '文件位置已更新';
+  }
+}
+async function moveCourse(event: Event) {
+  const select = event.target as HTMLSelectElement;
+  const courseID = select.value || undefined;
+  select.value = props.material.courseID || '';
+  if (courseID === props.material.courseID || !(await store.requestLeave())) return;
+  await store.change(() => api.moveMaterials([props.material.id], courseID), '课程已更新');
+}
+
 const showVersions = ref(false);
 const nativePreview = /Mac/.test(navigator.platform);
 async function openVersions() {
@@ -119,9 +146,7 @@ const size = computed(() =>
       </button>
     </header>
     <div class="inspector-main">
-      <div class="file-badge large">
-        {{ material.originalName.split('.').at(-1)?.toUpperCase().slice(0, 6) || 'FILE' }}
-      </div>
+      <MaterialThumbnail class="inspector-cover" :material="material" />
       <h3 class="wrap">{{ material.title }}</h3>
       <p class="muted small wrap">{{ material.originalName }}</p>
       <div v-if="material.isMissing" class="warning-banner">文件缺失；索引与备注已保留。</div>
@@ -195,6 +220,16 @@ const size = computed(() =>
       >
         <History :size="15" />版本历史
       </button>
+      <div class="inspector-followups">
+        <button @click="createLinkedPlan">创建关联计划</button
+        ><button
+          v-if="!material.isManaged && material.isMissing"
+          :disabled="!!store.busy"
+          @click="relink"
+        >
+          重新定位文件…
+        </button>
+      </div>
       <dl class="metadata">
         <dt>存储方式</dt>
         <dd>{{ material.isManaged ? '库内副本' : '外部引用' }}</dd>
@@ -207,9 +242,28 @@ const size = computed(() =>
       </dl>
     </div>
   </aside>
+  <TaskEditor
+    v-if="creatingPlan"
+    :initialCourseID="material.courseID"
+    :initialMaterialIDs="[material.id]"
+    initial-preset="timed"
+    @close="creatingPlan = false"
+  />
   <MaterialVersions v-if="showVersions" :material-id="material.id" @close="showVersions = false" />
 </template>
 <style scoped>
+.inspector-cover {
+  width: 130px;
+  height: 175px;
+  margin: 5px auto 18px;
+}
+.inspector-followups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
 .native-preview {
   width: 100%;
   justify-content: center;

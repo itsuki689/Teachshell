@@ -41,6 +41,7 @@ export const useLibrary = defineStore('library', () => {
         homework: '作业文件夹',
         pending: '待完成计划',
         assistant: 'AI 助手',
+        reminders: '提醒',
         settings: '设置',
       }[route.value] ??
       '资料库',

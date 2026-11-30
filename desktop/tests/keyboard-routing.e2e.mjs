@@ -130,6 +130,11 @@ try {
       await page.keyboard.press('Space');
       await page.getByRole('dialog', { name: material.originalName, exact: true }).waitFor();
       await page.keyboard.press('Escape');
+      assert.equal(
+        await page.locator('.preview-stage iframe').count(),
+        0,
+        'Closing a preview must not clone or reload its document',
+      );
       const count = await app.evaluate(() => globalThis.keyboardOpened.length);
       await row().focus();
       await page.keyboard.press('Enter');
@@ -137,7 +142,7 @@ try {
       assert.equal(await app.evaluate(() => globalThis.keyboardOpened.length), count + 1);
       await row().focus();
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a');
-      await page.getByText('已选择 2 份', { exact: true }).waitFor();
+      await page.waitForFunction(() => document.querySelectorAll('tbody tr.selected').length === 2);
       await page.keyboard.press('Delete');
       await page.getByRole('dialog', { name: '移除 2 份资料记录？', exact: true }).waitFor();
       await page.keyboard.press('Escape');

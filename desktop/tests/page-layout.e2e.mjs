@@ -159,8 +159,9 @@ try {
     'Plan list retains a permanent detail pane; month and agenda controls occupy the right side',
     async () => {
       await nav('计划');
-      if (await button('计划列表视图').isVisible()) await button('计划列表视图').click();
       await button('计划列表视图').click();
+      const planList = page.getByRole('dialog', { name: '计划列表', exact: true });
+      await planList.waitFor();
       const detail = await page.locator('.plan-detail').boundingBox();
       assert.ok(detail.width >= 230 && detail.width <= 290);
       await page.locator('.plan-row').click({ position: { x: 35, y: 12 } });
@@ -176,11 +177,12 @@ try {
       assert.ok(Math.abs(headings[2] - dates[0]) < 2, JSON.stringify({ headings, dates }));
       assert.ok(Math.abs(headings[3] - dates[1]) < 2, JSON.stringify({ headings, dates }));
       await capture('plans-list');
-      await button('新建计划').first().click();
+      await planList.getByRole('button', { name: '新建计划', exact: true }).click();
       const planEditor = page.getByRole('dialog', { name: '新建计划', exact: true });
       assert.equal((await planEditor.boundingBox()).width, 650);
       await capture('plan-editor');
       await planEditor.getByRole('button', { name: '取消', exact: true }).click();
+      await planList.getByRole('button', { name: '关闭', exact: true }).click();
       await button('计划月历视图').click();
       const board = await page.locator('.month-board').boundingBox(),
         controls = await page.locator('.schedule-options .schedule-filters').boundingBox();
@@ -223,7 +225,6 @@ try {
       );
       await capture('settings-dark-minimum');
       await nav('计划');
-      if (await button('计划列表视图').isVisible()) await button('计划列表视图').click();
       await button('计划月历视图').click();
       await capture('month-dark-minimum');
       await button('查看课表').click();

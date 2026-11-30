@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Repository } from '../electron/services/storage/repository.ts';
 import { dateMs } from '../shared/model.ts';
+import { jumpScheduleDate } from './schedule-ui.mjs';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-feedback-')));
 const evidence = process.env.TEACHSHELF_SCREENSHOT_DIR ?? os.tmpdir();
@@ -143,8 +144,8 @@ try {
       );
       assert.equal(
         await page
-          .locator('.brand-app-icon')
-          .evaluate((img) => img.complete && img.naturalWidth > 0),
+          .locator('.brand-symbol[data-symbol="books-filled"]')
+          .evaluate((svg) => svg.querySelectorAll('path').length > 0 && svg.getBBox().width > 0),
         true,
       );
       for (const action of ['update', 'settings', 'import', 'create']) {
@@ -156,7 +157,9 @@ try {
         );
         assert.equal(area, 'no-drag');
       }
-      await page.locator('.brand').screenshot({ path: path.join(evidence, 'brand-app-icon.png') });
+      await page
+        .locator('.brand')
+        .screenshot({ path: path.join(evidence, 'brand-books-symbol.png') });
       await page
         .locator('.titlebar')
         .screenshot({ path: path.join(evidence, 'toolbar-feedback-light.png') });
@@ -243,7 +246,10 @@ try {
       const website = page.getByRole('dialog', { name: '教学网站', exact: true });
       await openWebsite();
       await website.getByRole('button', { name: '打开登录窗口', exact: true }).waitFor();
-      assert.equal(await website.getByLabel('网站类型', { exact: true }).inputValue(), 'teaching');
+      assert.equal(
+        await website.getByLabel('网站类型', { exact: true }).inputValue(),
+        'nju-teaching',
+      );
       assert.equal(await website.getByRole('navigation', { name: '已连接网站课程' }).count(), 0);
       assert.equal(await page.getByRole('dialog').count(), 1);
       assert.equal(
@@ -366,7 +372,7 @@ try {
     'Toolbar plan creation uses the selected calendar day and saves that actual date',
     async () => {
       await page.locator('.sidebar').getByRole('button', { name: '计划', exact: true }).click();
-      await page.getByLabel('跳转日期', { exact: true }).fill('2031-04-17');
+      await jumpScheduleDate(page, '2031-04-17');
       await button('create').click();
       await page.getByRole('menuitem', { name: '新建计划…', exact: true }).click();
       const editor = page.getByRole('dialog', { name: '新建计划', exact: true });

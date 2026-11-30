@@ -39,11 +39,13 @@ export function useWeekMotion(strip: Ref<HTMLElement | undefined>, enabled: () =
       return;
     }
     el.style.transform = 'translate3d(0,0,0)';
+    const duration = button ? 240 : weekSettleDuration(from, velocity, el.clientWidth);
+    const tangent = Math.min(3, Math.max(0, (velocity * duration) / 1000 / -from));
     animation = el.animate(
       [{ transform: `translate3d(${from}px,0,0)` }, { transform: 'translate3d(0,0,0)' }],
       {
-        duration: button ? 240 : weekSettleDuration(from, velocity, el.clientWidth),
-        easing: 'cubic-bezier(.2,.7,.2,1)',
+        duration,
+        easing: `cubic-bezier(.2,${tangent * 0.2},.65,1)`,
       },
     );
     const current = animation;

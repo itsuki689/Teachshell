@@ -7,6 +7,7 @@ import {
   ChevronRight,
   LoaderCircle,
   PanelLeft,
+  Folder,
   X,
 } from 'lucide-vue-next';
 import type { Course, StudyTask } from '../shared/model';
@@ -30,8 +31,54 @@ import TimetableView from './views/TimetableView.vue';
 import HomeworkView from './views/HomeworkView.vue';
 import ChatView from './views/ChatView.vue';
 import SettingsView from './views/SettingsView.vue';
+import RemindersView from './views/RemindersView.vue';
 const hasAPI = !!api;
 const sidebarVisible = ref(true);
+const sidebarWidth = ref<number>();
+try {
+  const saved = Number(localStorage.getItem('teachshell.sidebar-width'));
+  if (saved >= 210 && saved <= 300) sidebarWidth.value = saved;
+} catch {
+  /* Display preferences are optional. */
+}
+const resizingSidebar = ref(false);
+function setSidebarWidth(width: number) {
+  sidebarWidth.value = Math.max(210, Math.min(300, width));
+}
+function saveSidebarWidth() {
+  try {
+    localStorage.setItem('teachshell.sidebar-width', String(sidebarWidth.value));
+  } catch {
+    /* Keep in-memory preference. */
+  }
+}
+function resizeSidebar(event: PointerEvent) {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  const handle = event.currentTarget as HTMLElement;
+  handle.setPointerCapture(event.pointerId);
+  resizingSidebar.value = true;
+}
+function moveSidebar(event: PointerEvent) {
+  if (resizingSidebar.value) setSidebarWidth(event.clientX);
+}
+function finishSidebarResize() {
+  if (!resizingSidebar.value) return;
+  resizingSidebar.value = false;
+  saveSidebarWidth();
+}
+function resizeSidebarKey(event: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  setSidebarWidth(
+    event.key === 'Home'
+      ? 210
+      : event.key === 'End'
+        ? 300
+        : (sidebarWidth.value ?? 235) + (event.key === 'ArrowRight' ? 10 : -10),
+  );
+  saveSidebarWidth();
+}
 const store = useLibrary(),
   courseEditor = ref<Course | null | undefined>(undefined),
   showImport = ref(false),
@@ -181,6 +228,9 @@ function menu(action: string) {
     case 'ai':
       store.navigate('assistant');
       break;
+    case 'reminders':
+      store.navigate('reminders');
+      break;
     case 'new-task':
     case 'new-plan':
       void toolbarAction('create-plan');
@@ -256,7 +306,11 @@ onUnmounted(() => {
 });
 </script>
 <template>
-  <div class="app-shell" :class="{ 'sidebar-collapsed': !sidebarVisible }">
+  <div
+    class="app-shell"
+    :class="{ 'sidebar-collapsed': !sidebarVisible, 'resizing-sidebar': resizingSidebar }"
+    :style="sidebarWidth ? { '--sidebar-width': sidebarWidth + 'px' } : undefined"
+  >
     <div class="titlebar">
       <div class="titlebar-sidebar">
         <button
@@ -296,13 +350,37 @@ onUnmounted(() => {
       </div>
     </div>
     <div v-if="store.snapshot" :key="store.workspaceID" class="app-body">
-      <Sidebar v-show="sidebarVisible" id="workspace-sidebar" @edit-course="editCourse" />
+      <Transition name="sidebar-slide"
+        ><div v-show="sidebarVisible" id="workspace-sidebar" class="sidebar-shell">
+          <Sidebar @edit-course="editCourse" />
+          <div
+            class="sidebar-resizer"
+            role="separator"
+            aria-label="调整侧栏宽度"
+            aria-orientation="vertical"
+            :aria-valuenow="sidebarWidth ?? 235"
+            :aria-valuemin="210"
+            :aria-valuemax="300"
+            tabindex="0"
+            @pointerdown="resizeSidebar"
+            @pointermove="moveSidebar"
+            @pointerup="finishSidebarResize"
+            @lostpointercapture="finishSidebarResize"
+            @keydown="resizeSidebarKey"
+          /></div
+      ></Transition>
       <main class="main-pane">
         <LibraryView
           v-if="
-            !['plans', 'pending', 'timetable', 'homework', 'assistant', 'settings'].includes(
-              store.route,
-            )
+            ![
+              'plans',
+              'pending',
+              'timetable',
+              'homework',
+              'assistant',
+              'settings',
+              'reminders',
+            ].includes(store.route)
           "
           :key="store.route + ':' + store.searchNavigationID"
           @import="showImport = true"
@@ -317,7 +395,10 @@ onUnmounted(() => {
           ref="settingsView"
           v-else-if="store.route === 'settings'"
           @website="openWebsite()"
-        /><ChatView ref="chatView" v-show="store.route === 'assistant'" />
+        /><RemindersView v-else-if="store.route === 'reminders'" /><ChatView
+          ref="chatView"
+          v-show="store.route === 'assistant'"
+        />
         <footer class="statusbar">
           <LoaderCircle v-if="store.busy || store.reading" :size="12" class="spinning" /><span
             v-else
@@ -326,7 +407,15 @@ onUnmounted(() => {
           ><span class="spacer" /><span
             >{{ store.state.courses.length }} 门课程 ·
             {{ store.state.materials.length }} 份资料</span
-          ><span class="status-separator" /><span>本地资料库</span>
+          ><span class="status-separator" /><span>本地资料库</span
+          ><button
+            class="status-folder icon-button"
+            aria-label="打开资料库文件夹"
+            title="打开资料库文件夹"
+            @click="store.run(() => api.revealLibrary(), '资料库文件夹已打开')"
+          >
+            <Folder :size="14" />
+          </button>
         </footer>
       </main>
     </div>
@@ -377,3 +466,63 @@ onUnmounted(() => {
     >
   </div>
 </template>
+<style>
+.sidebar-shell {
+  flex: 0 0 var(--sidebar-width);
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+}
+.sidebar-shell > .sidebar {
+  height: 100%;
+  border-right: 0;
+  backdrop-filter: blur(24px) saturate(1.1);
+}
+.sidebar-resizer {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 5px;
+  cursor: col-resize;
+  touch-action: none;
+  border-right: 1px solid var(--border);
+}
+.sidebar-resizer:hover,
+.sidebar-resizer:focus-visible {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  outline: 0;
+}
+.sidebar-slide-enter-active,
+.sidebar-slide-leave-active {
+  transition:
+    flex-basis 240ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 200ms ease;
+}
+.sidebar-slide-enter-from,
+.sidebar-slide-leave-to {
+  flex-basis: 0;
+  opacity: 0;
+}
+.titlebar-sidebar {
+  transition: flex-basis 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.resizing-sidebar {
+  cursor: col-resize;
+  user-select: none;
+}
+.resizing-sidebar .titlebar-sidebar {
+  transition: none;
+}
+.statusbar .status-folder {
+  width: 23px;
+  height: 22px;
+  min-height: 0;
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-slide-enter-active,
+  .sidebar-slide-leave-active,
+  .titlebar-sidebar {
+    transition: none;
+  }
+}
+</style>

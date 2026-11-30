@@ -1,3 +1,4 @@
+import { selectScheduleMode, jumpScheduleDate, selectedScheduleDate } from './schedule-ui.mjs';
 /** No Browser plugin is available; real packaged Electron/Playwright, temporary data only. */
 import { _electron } from 'playwright';
 import electron from 'electron';
@@ -79,8 +80,14 @@ try {
     assert.equal(await page.locator('.timeline-day .schedule-time-cursor').count(), 1);
     const before = (await snapshot()).revision;
     await page.getByRole('button', { name: '当前时间游标设置', exact: true }).click();
-    const save = panel().getByRole('button', { name: '保存', exact: true }),
-      y = (await save.boundingBox()).y;
+    const save = panel().getByRole('button', { name: '保存', exact: true });
+    await save.scrollIntoViewIfNeeded();
+    await panel().evaluate((el) =>
+      Promise.all(
+        el.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {})),
+      ),
+    );
+    const y = (await save.boundingBox()).y;
     await panel().getByRole('button', { name: '不显示', exact: true }).click();
     assert.ok(Math.abs((await save.boundingBox()).y - y) < 1);
     assert.equal(await page.getByLabel('游标颜色 HEX').isDisabled(), true);
@@ -136,7 +143,7 @@ try {
     'Day cursor, hidden mode, and launch timestamp survive renderer refresh',
     async () => {
       const launch = await page.evaluate(() => window.teachshelf.scheduleLaunchedAt());
-      await page.getByRole('button', { name: '计划日程视图', exact: true }).click();
+      await selectScheduleMode(page, '计划日程视图');
       assert.equal(await page.locator('.schedule-day-view .schedule-time-cursor').count(), 1);
       await patch({
         scheduleCursor: { style: 'hidden', colorHex: '#D95763', refresh: 'onLaunch' },
@@ -151,17 +158,17 @@ try {
       await patch({
         scheduleCursor: { style: 'line', colorHex: '#D95763', refresh: 'tenMinutes' },
       });
-      await page.getByRole('button', { name: '查看课表', exact: true }).click();
+      await selectScheduleMode(page, '查看课表');
     },
   );
   await check(
     'Rapid next/previous navigation preserves live pages and immediate dates',
     async () => {
-      await page.getByLabel('跳转日期', { exact: true }).fill('2026-11-10');
+      await jumpScheduleDate(page, '2026-11-10');
       await page.getByRole('button', { name: '下一周', exact: true }).click();
-      assert.equal(await page.getByLabel('跳转日期', { exact: true }).inputValue(), '2026-11-17');
+      assert.equal(await selectedScheduleDate(page), '2026-11-17');
       await page.getByRole('button', { name: '上一周', exact: true }).click();
-      assert.equal(await page.getByLabel('跳转日期', { exact: true }).inputValue(), '2026-11-10');
+      assert.equal(await selectedScheduleDate(page), '2026-11-10');
       await settle();
       assert.equal(await page.locator('.timeline-day').count(), 7);
       const bounds = await page.locator('.timeline-board').boundingBox(),
@@ -183,30 +190,30 @@ try {
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].focus());
       await wheel(36, 1, 7);
       await settle();
-      assert.equal(await page.getByLabel('跳转日期', { exact: true }).inputValue(), '2026-11-17');
+      assert.equal(await selectedScheduleDate(page), '2026-11-17');
       await wheel(-2, 0, 2);
       await settle();
-      assert.equal(await page.getByLabel('跳转日期', { exact: true }).inputValue(), '2026-11-17');
+      assert.equal(await selectedScheduleDate(page), '2026-11-17');
       await page
         .locator('.timeline-day')
         .first()
         .dispatchEvent('wheel', { deltaX: 400, deltaY: 0, deltaMode: 1, bubbles: true });
-      assert.equal(await page.getByLabel('跳转日期', { exact: true }).inputValue(), '2026-11-17');
+      assert.equal(await selectedScheduleDate(page), '2026-11-17');
     },
   );
   await check('Month/week/day hierarchy and modal gesture exclusion', async () => {
     await wheel(0, 20, 5);
-    await page.locator('[data-view="month"]').waitFor();
+    await page.locator('.month-board').waitFor();
     await wheel(0, -20, 5);
     await page.waitForTimeout(160);
-    await page.locator('[data-view="week"]').waitFor();
+    await page.locator('.timeline-board').waitFor();
     await wheel(0, -20, 5);
-    await page.locator('[data-view="agenda"]').waitFor();
-    await page.getByRole('button', { name: '查看课表', exact: true }).click();
+    await page.locator('.schedule-day-view').waitFor();
+    await selectScheduleMode(page, '查看课表');
     await page.getByRole('button', { name: '当前时间游标设置', exact: true }).click();
-    const before = await page.getByLabel('跳转日期', { exact: true }).inputValue();
+    const before = await selectedScheduleDate(page);
     await wheel(40, 0, 7);
-    assert.equal(await page.getByLabel('跳转日期', { exact: true }).inputValue(), before);
+    assert.equal(await selectedScheduleDate(page), before);
     await panel().getByRole('button', { name: '取消', exact: true }).click();
   });
   await check(

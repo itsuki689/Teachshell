@@ -1,7 +1,10 @@
 <script setup lang="ts">
 /** Layer geometry and ambient motion from DayNightArtwork.swift, with no renderer timer. */
-import { onMounted, onUnmounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref, useId } from 'vue';
 defineProps<{ dark: boolean }>();
+const artworkID = useId();
+const paintID = (name: string) => `${artworkID}-${name}`;
+const paint = (name: string) => `url(#${paintID(name)})`;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const motion = ref(!reduced.matches && !document.hidden && document.hasFocus());
 let focused = document.hasFocus();
@@ -63,18 +66,38 @@ const stars = [
     aria-hidden="true"
   >
     <defs>
-      <clipPath id="day-night-orb-clip"><circle cx="50" cy="50" r="40" /></clipPath>
-      <radialGradient id="day-night-sun" cx="35%" cy="30%">
-        <stop stop-color="#FFE88F" />
-        <stop offset="0.75" stop-color="#F2C426" />
-        <stop offset="1" stop-color="#C39A1C" />
-      </radialGradient>
-      <radialGradient id="day-night-moon" cx="35%" cy="30%">
-        <stop stop-color="#F0F1F3" />
-        <stop offset="0.75" stop-color="#C5C8CF" />
-        <stop offset="1" stop-color="#9C9FA8" />
-      </radialGradient>
-      <radialGradient id="day-night-crater">
+      <clipPath :id="paintID('orb-clip')"><circle cx="50" cy="50" r="40" /></clipPath>
+      <clipPath :id="paintID('capsule')"><rect width="250" height="100" rx="50" /></clipPath>
+      <filter
+        :id="paintID('orb-shadow')"
+        x="-30%"
+        y="-30%"
+        width="170%"
+        height="170%"
+        color-interpolation-filters="sRGB"
+      >
+        <feDropShadow dx="4" dy="4" stdDeviation="2.5" flood-color="black" flood-opacity="0.3" />
+      </filter>
+      <filter :id="paintID('surface')" color-interpolation-filters="sRGB">
+        <feOffset in="SourceAlpha" dx="-2" dy="-2" result="dark-offset" />
+        <feGaussianBlur in="dark-offset" stdDeviation="2.5" result="dark-blur" />
+        <feComposite in="SourceAlpha" in2="dark-blur" operator="out" result="dark-edge" />
+        <feFlood flood-color="black" flood-opacity="0.4" />
+        <feComposite in2="dark-edge" operator="in" result="inner-dark" />
+        <feOffset in="SourceAlpha" dx="2" dy="2" result="light-offset" />
+        <feGaussianBlur in="light-offset" stdDeviation="2.5" result="light-blur" />
+        <feComposite in="SourceAlpha" in2="light-blur" operator="out" result="light-edge" />
+        <feFlood flood-color="white" flood-opacity="0.9" />
+        <feComposite in2="light-edge" operator="in" result="inner-light" />
+        <feMerge>
+          <feMergeNode in="SourceGraphic" />
+          <feMergeNode in="inner-dark" />
+          <feMergeNode in="inner-light" />
+        </feMerge>
+      </filter>
+      <filter :id="paintID('rim-top')"><feGaussianBlur stdDeviation="2.5" /></filter>
+      <filter :id="paintID('rim-bottom')"><feGaussianBlur stdDeviation="4.5" /></filter>
+      <radialGradient :id="paintID('crater')">
         <stop stop-color="#969DB0" />
         <stop offset="0.72" stop-color="#969DB0" />
         <stop offset="0.9" stop-color="#798090" />
@@ -117,16 +140,18 @@ const stars = [
         fill="white"
         opacity="0.07"
       />
-      <circle cx="50" cy="50" r="40" fill="url(#day-night-sun)" />
-      <g clip-path="url(#day-night-orb-clip)">
-        <g class="moon">
-          <circle cx="50" cy="50" r="40" fill="url(#day-night-moon)" />
-          <g clip-path="url(#day-night-orb-clip)">
-            <g class="craters">
-              <g v-for="tile in [-1, 0, 1]" :key="tile" :transform="`translate(${tile * 80} 0)`">
-                <circle cx="38" cy="57" r="14" fill="url(#day-night-crater)" />
-                <circle cx="50" cy="30" r="8" fill="url(#day-night-crater)" />
-                <circle cx="70" cy="64" r="8" fill="url(#day-night-crater)" />
+      <g :filter="paint('orb-shadow')">
+        <circle cx="50" cy="50" r="40" fill="#F2C426" :filter="paint('surface')" />
+        <g :clip-path="paint('orb-clip')">
+          <g class="moon">
+            <circle cx="50" cy="50" r="40" fill="#C5C8CF" :filter="paint('surface')" />
+            <g :clip-path="paint('orb-clip')">
+              <g class="craters">
+                <g v-for="tile in [-1, 0, 1]" :key="tile" :transform="`translate(${tile * 80} 0)`">
+                  <circle cx="38" cy="57" r="14" :fill="paint('crater')" />
+                  <circle cx="50" cy="30" r="8" :fill="paint('crater')" />
+                  <circle cx="70" cy="64" r="8" :fill="paint('crater')" />
+                </g>
               </g>
             </g>
           </g>
@@ -145,6 +170,32 @@ const stars = [
         />
       </g>
     </g>
+    <g :clip-path="paint('capsule')" class="capsule-rim">
+      <rect
+        x="0"
+        y="5"
+        width="250"
+        height="100"
+        rx="50"
+        fill="none"
+        stroke="black"
+        stroke-opacity="0.5"
+        stroke-width="8"
+        :filter="paint('rim-top')"
+      />
+      <rect
+        x="0"
+        y="-5"
+        width="250"
+        height="100"
+        rx="50"
+        fill="none"
+        stroke="black"
+        stroke-opacity="0.3"
+        stroke-width="8"
+        :filter="paint('rim-bottom')"
+      />
+    </g>
   </svg>
 </template>
 <style scoped>
@@ -155,8 +206,14 @@ const stars = [
   border-radius: 30px;
   overflow: hidden;
   box-shadow:
-    inset 0 2px 4px #0005,
-    0 1px 2px #0003;
+    0 -1px 1px #0003,
+    0 1px 1px #fffffff2;
+  transition: box-shadow 0.65s;
+}
+.day-night-art.night {
+  box-shadow:
+    0 -1px 1px #0003,
+    0 1px 1px #ffffff2e;
 }
 .sky {
   fill: #397ab0;
@@ -217,6 +274,9 @@ const stars = [
   animation-play-state: paused;
 }
 .motion-off :is(.sky, .orb, .clouds, .stars, .moon) {
+  transition: none;
+}
+.day-night-art.motion-off {
   transition: none;
 }
 @keyframes cloud-breathe {

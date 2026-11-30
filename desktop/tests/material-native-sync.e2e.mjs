@@ -100,6 +100,7 @@ try {
     'Folder selection includes nested real materials and copies actual native file references',
     async () => {
       await page.getByLabel('选择文件夹内资料 第一章 中文资料', { exact: true }).check();
+      await page.getByRole('button', { name: '编辑资料', exact: true }).click();
       await page.getByRole('button', { name: '复制文件', exact: true }).click();
       await page.getByText('文件已复制，可粘贴到系统文件管理器', { exact: true }).waitFor();
       assert.deepEqual((await clipboardFiles()).sort(), files.sort());
@@ -123,7 +124,8 @@ try {
   );
   await check('Context menu and keyboard copy keep text-field editing isolated', async () => {
     await page.getByRole('button', { name: '取消选择', exact: true }).click();
-    await page.locator('.folder-open').filter({ hasText: folder.name }).click();
+    await page.getByRole('button', { name: '完成资料编辑', exact: true }).click();
+    await page.locator('.folder-open').filter({ hasText: folder.name }).dblclick();
     const row = page.locator(`tr[data-browser-id="${material.id}"]`);
     await row.click({ button: 'right' });
     await menu().waitFor();
@@ -141,6 +143,7 @@ try {
     await menu().waitFor();
     await page.keyboard.press('Escape');
     await menu().waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: '资料信息', exact: true }).click();
     const input = page.getByLabel('显示标题', { exact: true });
     {
       await input.fill('还未保存');
@@ -193,9 +196,11 @@ try {
       const cover = page.locator('.folder-cover');
       await cover.waitFor();
       assert.match(await cover.innerText(), /2 项/);
+      await page.getByRole('button', { name: '编辑资料', exact: true }).click();
       await cover.getByRole('checkbox').check();
       assert.equal(await page.locator('.folder-cover').count(), 1);
       await page.screenshot({ path: path.join(evidence, 'materials-covers-light.png') });
+      await page.getByRole('button', { name: '完成资料编辑', exact: true }).click();
       await cover.click({ position: { x: 50, y: 100 } });
       await page.locator('.material-cover:not(.folder-cover)').first().waitFor();
       await page.evaluate(async () => {

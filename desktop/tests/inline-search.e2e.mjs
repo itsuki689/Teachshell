@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Repository } from '../electron/services/storage/repository.ts';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -78,24 +77,24 @@ try {
     BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 800 }),
   );
   await check(
-    'Loaded brand uses exactly the packaged app icon; titlebar controls share a vertical center',
+    'Native filled-books brand renders at its intended size; titlebar controls share a vertical center',
     async () => {
       assert.match(page.url(), /^file:.*index\.html$/);
       assert.equal(await page.title(), 'Teachshell · 课屿');
       assert.equal(await page.locator('vite-error-overlay').count(), 0);
-      const bytes = await page.locator('.brand-app-icon').evaluate(async (img) => {
-        await img.decode();
-        return Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer()));
-      });
-      const sha = (v) => createHash('sha256').update(v).digest('hex');
-      assert.equal(
-        sha(Buffer.from(bytes)),
-        sha(await fs.readFile(path.join(desktop, 'build-assets/icon.png'))),
-      );
+      const artwork = page.locator('.brand-symbol[data-symbol="books-filled"]');
+      const shape = await artwork.evaluate((svg) => ({
+        paths: svg.querySelectorAll('path').length,
+        bounds: svg.getBoundingClientRect().toJSON(),
+        contentWidth: svg.getBBox().width,
+      }));
+      assert.ok(shape.paths > 0 && shape.contentWidth > 0);
+      assert.equal(shape.bounds.width, 27);
+      assert.equal(shape.bounds.height, 27);
       await aligned('desktop-light');
       await page
         .locator('.brand')
-        .screenshot({ path: path.join(evidence, 'inline-brand-app-icon.png') });
+        .screenshot({ path: path.join(evidence, 'inline-brand-books-symbol.png') });
     },
   );
   await check(

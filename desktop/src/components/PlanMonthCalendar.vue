@@ -1,15 +1,28 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { Flag } from 'lucide-vue-next';
 import { swiftNow } from '../../shared/model';
 import { shanghaiDayKey } from '../../shared/timetable';
 import { scheduleMonthDays, shiftScheduleDay } from '../../shared/schedule';
 import type { ScheduleEvent } from '../../shared/schedule';
-const props = defineProps<{ day: string; events: Record<string, ScheduleEvent[]> }>();
+const props = defineProps<{
+  day: string;
+  today?: string;
+  events: Record<string, ScheduleEvent[]>;
+}>();
 const emit = defineEmits<{ 'update:day': [day: string]; openDay: [day: string] }>();
 const days = computed(() => scheduleMonthDays(props.day));
-const today = computed(() => shanghaiDayKey(swiftNow()));
+const todayDate = computed(() => props.today ?? shanghaiDayKey(swiftNow()));
 const board = ref<HTMLElement>();
+const eventLimit = ref(2);
+let observer: ResizeObserver;
+onMounted(() => {
+  observer = new ResizeObserver(([entry]) => {
+    eventLimit.value = (entry.contentRect.height - 47) / 6 < 96 ? 1 : 2;
+  });
+  if (board.value) observer.observe(board.value);
+});
+onUnmounted(() => observer?.disconnect());
 async function key(event: KeyboardEvent, day: string) {
   const offset = (
     { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 } as Record<string, number>
@@ -37,7 +50,7 @@ async function key(event: KeyboardEvent, day: string) {
         :class="{
           outside: keyDay.slice(0, 7) !== day.slice(0, 7),
           selected: keyDay === day,
-          today: keyDay === today,
+          today: keyDay === todayDate,
         }"
         :data-date="keyDay"
         :aria-label="'选择日期 ' + keyDay"
@@ -49,7 +62,7 @@ async function key(event: KeyboardEvent, day: string) {
       >
         <span class="month-day-number">{{ Number(keyDay.slice(8)) }}</span>
         <span
-          v-for="entry in (events[keyDay] ?? []).slice(0, 2)"
+          v-for="entry in (events[keyDay] ?? []).slice(0, eventLimit)"
           :key="entry.id"
           class="month-event"
           :class="{ completed: entry.completed }"
@@ -62,8 +75,8 @@ async function key(event: KeyboardEvent, day: string) {
           />
           <span>{{ entry.title }}</span>
         </span>
-        <span v-if="(events[keyDay] ?? []).length > 2" class="month-more"
-          >+{{ events[keyDay].length - 2 }} 项</span
+        <span v-if="(events[keyDay] ?? []).length > eventLimit" class="month-more"
+          >+{{ events[keyDay].length - eventLimit }} 项</span
         >
         <span v-if="events[keyDay]?.some((e) => e.deadline)" class="month-compact"
           >{{ events[keyDay].filter((e) => e.deadline).length }} DDL</span
@@ -123,8 +136,8 @@ async function key(event: KeyboardEvent, day: string) {
   border-right: 0;
 }
 .month-day.selected {
-  background: var(--selection);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  background: color-mix(in srgb, var(--text) 12%, var(--bg));
+  box-shadow: none;
 }
 .month-day.outside {
   opacity: 0.55;
@@ -175,7 +188,7 @@ async function key(event: KeyboardEvent, day: string) {
   text-decoration: line-through;
   color: var(--muted);
 }
-@container (max-width: 588px) or (max-height: 546px) {
+@container (max-width: 594px) {
   .month-event,
   .month-more {
     display: none;

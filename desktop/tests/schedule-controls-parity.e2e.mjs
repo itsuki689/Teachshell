@@ -1,3 +1,4 @@
+import { jumpScheduleDate, selectedScheduleDate } from './schedule-ui.mjs';
 /** Browser plugin not available. Synthetic data, real Electron UI and guarded IPC.
  * Native phases are injected into webContents input-event; physical trackpad is separate QA. */
 import { _electron } from 'playwright';
@@ -60,7 +61,7 @@ async function check(name, fn) {
   console.log('PASS', name);
 }
 async function jump(day) {
-  await page.getByLabel('跳转日期', { exact: true }).fill(day);
+  await jumpScheduleDate(page, day);
 }
 async function choose(name) {
   await page.locator('.timeline-event').filter({ hasText: name }).first().click();
@@ -138,10 +139,10 @@ try {
       await waitTime(551, 609);
       await side().getByRole('button', { name: '整体后一天', exact: true }).click();
       await page.waitForFunction(
-        () => document.querySelector('input[aria-label="跳转日期"]').value === '2026-11-17',
+        () => document.querySelector('.schedule-workspace').dataset.day === '2026-11-17',
       );
       await waitTime(551, 609);
-      assert.equal(await page.getByLabel('跳转日期', { exact: true }).inputValue(), '2026-11-17');
+      assert.equal(await selectedScheduleDate(page), '2026-11-17');
       const task = (await snapshot()).state.tasks.find((t) => t.id === original.id);
       assert.equal(task.startsAt, original.startsAt);
       assert.equal(task.deadline, original.deadline);
@@ -149,7 +150,7 @@ try {
       assert.equal(task.exceptions.length, 1);
       await side().getByRole('button', { name: '整体前一天', exact: true }).click();
       await page.waitForFunction(
-        () => document.querySelector('input[aria-label="跳转日期"]').value === '2026-11-16',
+        () => document.querySelector('.schedule-workspace').dataset.day === '2026-11-16',
       );
       await waitTime(551, 609);
       await side().getByRole('button', { name: '整体提前10分钟', exact: true }).click();
@@ -199,10 +200,13 @@ try {
       await choose('午夜边界测试');
       for (const name of ['开始提前1分钟', '开始推迟1分钟', '结束提前1分钟', '整体提前10分钟'])
         assert.equal(await side().getByRole('button', { name, exact: true }).isDisabled(), true);
+      const selectedBeforeLockedClick = await page
+        .locator('.timeline-event.selected')
+        .getAttribute('data-event-id');
       await page.locator('.timeline-event[data-kind="course"]').first().click();
       assert.equal(
-        await side().getByRole('button', { name: '开始推迟1分钟', exact: true }).isDisabled(),
-        true,
+        await page.locator('.timeline-event.selected').getAttribute('data-event-id'),
+        selectedBeforeLockedClick,
       );
       await page.getByLabel('编辑固定课程与计划', { exact: true }).check();
       await page.locator('.timeline-event[data-kind="course"]').first().click();
@@ -268,22 +272,22 @@ try {
       await wheel();
       await page.waitForTimeout(160);
       assert.equal(
-        await page.getByLabel('跳转日期', { exact: true }).inputValue(),
+        await selectedScheduleDate(page),
         '2026-11-16',
         'native contact must not end on idle fallback',
       );
       await phase('gestureScrollEnd');
       await page.waitForFunction(
-        () => document.querySelector('input[aria-label="跳转日期"]').value === '2026-11-23',
+        () => document.querySelector('.schedule-workspace').dataset.day === '2026-11-23',
       );
       await wheel();
       await page.waitForTimeout(150);
-      assert.equal(await page.getByLabel('跳转日期', { exact: true }).inputValue(), '2026-11-23');
+      assert.equal(await selectedScheduleDate(page), '2026-11-23');
       await button('学期设置').click();
       await phase('gestureScrollBegin');
       await wheel();
       await phase('gestureScrollEnd');
-      assert.equal(await page.getByLabel('跳转日期', { exact: true }).inputValue(), '2026-11-23');
+      assert.equal(await selectedScheduleDate(page), '2026-11-23');
       await setting().getByRole('button', { name: '取消', exact: true }).click();
     },
   );

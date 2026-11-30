@@ -79,6 +79,9 @@ import {
 import type { PlanEditScope, PlanStatus } from '../../../shared/plans.ts';
 import { validateHomeworkMount } from '../resource/homework.ts';
 import { readToolbarActions } from '../../../shared/toolbar.ts';
+import { reorderCourses } from '../../../shared/course-order.ts';
+import { compareMaterials } from '../../../shared/ordering.ts';
+import { readReminderSettings } from '../../../shared/reminders.ts';
 const id = () => randomUUID().toUpperCase();
 interface Observation {
   path: string;
@@ -176,6 +179,12 @@ export class Repository {
       const previous = state.appearanceTransition as Record<string, unknown> | undefined;
       Object.assign(state, patch);
       if (transition) state.appearanceTransition = { ...previous, ...transition };
+    });
+  }
+  saveReminders(input: unknown) {
+    const value = readReminderSettings(input);
+    return this.mutate((state) => {
+      state.reminders = value;
     });
   }
   saveQuickPlanCreation(enabled: boolean) {
@@ -482,6 +491,55 @@ export class Repository {
             if (d?.courseID === c.id) d.courseNameSnapshot = c.name;
           }
         }
+    });
+  }
+  reorderCourse(courseID: string, beforeID: string | undefined, visibleIDs: string[]) {
+    assertID(courseID);
+    if (beforeID) assertID(beforeID);
+    return this.mutate((state) => reorderCourses(state, courseID, beforeID, visibleIDs));
+  }
+  relinkMaterial(materialID: string, file: string) {
+    assertID(materialID);
+    return this.mutate(async (state) => {
+      const material = state.materials.find((item) => item.id === materialID);
+      if (!material || material.isManaged) throw new Error('只能重新关联外部引用资料');
+      const resolved = await safeExternal(file);
+      const stat = await fs.stat(resolved);
+      if (!stat.isFile()) throw new Error('请选择文件');
+      material.sourcePath = material.storedPath = resolved;
+      material.originalName = path.basename(resolved);
+      material.size = stat.size;
+      delete material.isMissing;
+    });
+  }
+  reorderMaterials(ids: string[], beforeID?: string) {
+    ids.forEach(assertID);
+    if (beforeID) assertID(beforeID);
+    return this.mutate((state) => {
+      const selected = new Set(ids);
+      const first = state.materials.find((item) => selected.has(item.id));
+      if (!first || selected.size !== ids.length) throw new Error('无效资料选择');
+      const siblings = state.materials
+        .filter((item) => item.courseID === first.courseID && item.folderID === first.folderID)
+        .sort((a, b) => compareMaterials(a, b, 'custom'));
+      if (
+        ids.some((id) => !siblings.some((item) => item.id === id)) ||
+        (beforeID && !siblings.some((item) => item.id === beforeID))
+      )
+        throw new Error('只能在同一文件夹内排序');
+      if (beforeID && selected.has(beforeID)) return;
+      const moving = siblings.filter((item) => selected.has(item.id));
+      const remaining = siblings.filter((item) => !selected.has(item.id));
+      remaining.splice(
+        beforeID ? remaining.findIndex((item) => item.id === beforeID) : remaining.length,
+        0,
+        ...moving,
+      );
+      remaining.forEach((item, index) => {
+        item.customOrder = index;
+      });
+      const course = state.courses.find((item) => item.id === first.courseID);
+      if (course) course.materialSort = 'custom';
     });
   }
   private remap(s: LibraryState, from: string, to: string) {
@@ -1176,7 +1234,18 @@ export class Repository {
         const folder = s.materialFolders.find((f) => f.id === m.folderID);
         if (folder) m.courseID = folder.courseID;
       }
-      if (!m.isManaged) continue;
+      if (!m.isManaged) {
+        try {
+          const external = await safeExternal(m.storedPath);
+          const stat = await fs.stat(external);
+          if (!stat.isFile()) throw new Error('引用不是文件');
+          m.size = stat.size;
+          delete m.isMissing;
+        } catch {
+          m.isMissing = true;
+        }
+        continue;
+      }
       const e = locate('file:' + m.id, m.isMissing);
       if (!e || e.directory) {
         m.isMissing = true;

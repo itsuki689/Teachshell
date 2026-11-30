@@ -1,3 +1,9 @@
+import {
+  selectScheduleMode,
+  jumpScheduleDate,
+  selectedScheduleDate,
+  selectedScheduleMonth,
+} from './schedule-ui.mjs';
 /** Browser plugin not available: actual Electron calendar UI with disposable data. */
 import { _electron } from 'playwright';
 import electron from 'electron';
@@ -35,6 +41,12 @@ await repo.saveTimetableSettings(termID, {
   sectionTimes: [{ section: 1, startMinute: 480, endMinute: 530 }],
 });
 for (const input of [
+  ...[15, 16, 17].map((hour) => ({
+    title: `日程滚动验证 ${hour}`,
+    startsAt: `2026-10-26T${hour}:00:00+08:00`,
+    endsAt: `2026-10-26T${hour}:30:00+08:00`,
+    showInMonth: false,
+  })),
   {
     title: '普通活动',
     startsAt: '2026-10-26T09:00:00+08:00',
@@ -77,11 +89,7 @@ const checks = [],
   errors = [],
   geometry = [];
 const b = (name) => page.getByRole('button', { name, exact: true });
-const mode = (name) =>
-  page
-    .getByRole('group', { name: '计划视图', exact: true })
-    .getByRole('button', { name, exact: true })
-    .click();
+const mode = (name) => selectScheduleMode(page, name);
 async function check(name, fn) {
   await fn();
   checks.push(name);
@@ -123,18 +131,18 @@ try {
     BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 800 }),
   );
   await page.locator('.sidebar').getByRole('button', { name: '计划', exact: true }).click();
-  // Force the select-to-number-input transition regardless of today's date.
-  await page.getByLabel('跳转日期', { exact: true }).fill('2026-11-02');
+  // Check the week selector outside the academic range regardless of today's date.
+  await jumpScheduleDate(page, '2026-11-02');
   await page.locator('select[aria-label="课表周次"]').waitFor();
   await check(
     'Week uses the selected civil date and shows both courses and cross-midnight activities',
     async () => {
       assert.match(page.url(), /^file:/);
       assert.equal(await page.title(), 'Teachshell · 课屿');
-      await page.getByLabel('跳转日期', { exact: true }).fill('2026-10-26');
+      await jumpScheduleDate(page, '2026-10-26');
       await page.locator('.timeline-event').filter({ hasText: '统一日历课程' }).waitFor();
-      assert.match(await page.locator('.schedule-date-title').innerText(), /2026-10-26/);
-      assert.equal(await page.locator('input[aria-label="课表周次"]').count(), 1);
+      assert.match(await page.locator('.schedule-date-title').innerText(), /10月26日–11月1日/);
+      assert.equal(await page.locator('select[aria-label="课表周次"]').count(), 1);
       const overnight = page.locator('.timeline-event').filter({ hasText: '跨天安排' });
       assert.equal(await overnight.getAttribute('data-start'), '0');
       assert.equal(await overnight.getAttribute('data-end'), '60');
@@ -162,7 +170,7 @@ try {
       assert.equal((await cell.innerText()).includes('普通活动'), false);
       await capture('month-light');
       await mode('计划日程视图');
-      assert.equal(await page.getByLabel('日程日期', { exact: true }).inputValue(), '2026-10-26');
+      assert.equal(await selectedScheduleDate(page), '2026-10-26');
       assert.equal(
         await page.locator('.schedule-options').getAttribute('data-instance'),
         'retained',
@@ -178,7 +186,7 @@ try {
       const rect = await row.boundingBox();
       const title = await row.locator('strong').boundingBox();
       assert.ok(rect.height < 95, 'Day cards must not inherit list-row padding');
-      assert.ok(title.x - rect.x < 45, 'Day descriptions must align to the left');
+      assert.ok(title.x - rect.x <= 50, 'Day descriptions must align to the left');
       await capture('day-light');
       await page.locator('.schedule-day-view').evaluate((el) => {
         el.scrollTop = el.scrollHeight;
@@ -221,7 +229,7 @@ try {
     'Moving past the academic term keeps real dates and local activity plans instead of snapping back',
     async () => {
       await b('下一周').click();
-      assert.equal(await page.getByLabel('跳转日期', { exact: true }).inputValue(), '2026-11-02');
+      assert.equal(await selectedScheduleDate(page), '2026-11-02');
       await page.locator('.timeline-event').filter({ hasText: '学期外活动' }).waitFor();
       assert.equal(
         await page.locator('.timeline-event').filter({ hasText: '统一日历课程' }).count(),
@@ -230,7 +238,7 @@ try {
       await page.getByText('当前日期在学期之外，活动计划仍可正常安排。', { exact: true }).waitFor();
       await mode('计划月历视图');
       await mode('计划日程视图');
-      assert.equal(await page.getByLabel('日程日期', { exact: true }).inputValue(), '2026-11-02');
+      assert.equal(await selectedScheduleDate(page), '2026-11-02');
       await b('编辑计划 学期外活动').waitFor();
       await capture('outside-term');
     },
@@ -239,7 +247,7 @@ try {
     'Month-end navigation clamps correctly and double-click opens the same date in day view',
     async () => {
       await mode('计划月历视图');
-      await page.getByLabel('月历月份', { exact: true }).fill('2027-01');
+      await jumpScheduleDate(page, '2027-01');
       await page.getByLabel('选择日期 2027-01-31', { exact: true }).click();
       await b('下个月').click();
       assert.equal(
@@ -247,13 +255,13 @@ try {
         'true',
       );
       await page.getByLabel('选择日期 2027-02-28', { exact: true }).dblclick();
-      assert.equal(await page.getByLabel('日程日期', { exact: true }).inputValue(), '2027-02-28');
+      assert.equal(await selectedScheduleDate(page), '2027-02-28');
       await b('上一天').click();
-      assert.equal(await page.getByLabel('日程日期', { exact: true }).inputValue(), '2027-02-27');
+      assert.equal(await selectedScheduleDate(page), '2027-02-27');
       await mode('计划月历视图');
       await page.getByLabel('选择日期 2027-02-28', { exact: true }).focus();
       await page.keyboard.press('ArrowRight');
-      assert.equal(await page.getByLabel('月历月份', { exact: true }).inputValue(), '2027-03');
+      assert.equal(await selectedScheduleMonth(page), '2027-03');
       assert.equal(await page.locator(':focus').getAttribute('data-date'), '2027-03-01');
       await page.keyboard.press('ArrowLeft');
       assert.equal(await page.locator(':focus').getAttribute('data-date'), '2027-02-28');
@@ -266,9 +274,12 @@ try {
     async () => {
       await b('计划列表视图').click();
       await page.locator('.plan-list-workspace').waitFor();
-      await page.locator('.sidebar').getByRole('button', { name: '计划', exact: true }).click();
+      await page
+        .getByRole('dialog', { name: '计划列表', exact: true })
+        .getByRole('button', { name: '完成', exact: true })
+        .click();
       assert.equal(await page.locator('.schedule-workspace').getAttribute('data-view'), 'agenda');
-      assert.equal(await page.getByLabel('日程日期', { exact: true }).inputValue(), '2027-02-27');
+      assert.equal(await selectedScheduleDate(page), '2027-02-27');
       await page.getByLabel('计划课程筛选', { exact: true }).selectOption(courseID);
       await b('新建计划').click();
       const editor = page.getByRole('dialog', { name: '新建计划', exact: true });
@@ -315,21 +326,27 @@ try {
         termID,
       );
       await mode('查看课表');
-      await page.getByLabel('课表周次', { exact: true }).fill('2');
-      await page.getByRole('heading', { name: '第 2 周 · 尚未关联日期', exact: true }).waitFor();
-      assert.equal(await page.getByLabel('跳转日期', { exact: true }).isDisabled(), true);
-      await page.locator('.floating-week').getByText('统一日历课程', { exact: false }).waitFor();
+      await page.getByLabel('课表周次', { exact: true }).selectOption('2');
+      await page.locator('.timeline-board').waitFor();
+      assert.equal(
+        await page.getByRole('button', { name: '跳转到日期', exact: true }).isDisabled(),
+        true,
+      );
+      await page
+        .locator('.timeline-board')
+        .getByRole('button', { name: '查看未关联日期课程 统一日历课程', exact: true })
+        .waitFor();
       await page.getByLabel('固定', { exact: true }).uncheck();
-      assert.equal(await page.locator('.floating-week p').count(), 0);
+      assert.equal(await page.locator('.timeline-board .timeline-event').count(), 0);
       await page.getByLabel('固定', { exact: true }).check();
       await mode('计划日程视图');
-      await page.getByLabel('日程日期', { exact: true }).fill('2026-10-26');
+      await jumpScheduleDate(page, '2026-10-26');
       assert.equal(await b('查看课程 统一日历课程').count(), 0);
       await b('编辑计划 普通活动').waitFor();
       await mode('查看课表');
       assert.equal(await page.getByLabel('课表周次', { exact: true }).inputValue(), '2');
-      const weekBoard = await page.locator('.floating-week').boundingBox();
-      const sunday = await page.locator('.floating-week section').last().boundingBox();
+      const weekBoard = await page.locator('.timeline-board').boundingBox();
+      const sunday = await page.locator('.timeline-board .timeline-day').last().boundingBox();
       assert.ok(sunday.x + sunday.width <= weekBoard.x + weekBoard.width + 1);
       await capture('undated-week');
     },

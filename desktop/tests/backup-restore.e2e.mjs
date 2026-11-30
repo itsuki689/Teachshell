@@ -139,7 +139,7 @@ try {
       await restore().click();
       await page
         .locator('.course-list')
-        .getByRole('button', { name: /备份中的课程/ })
+        .getByRole('button', { name: '备份中的课程', exact: true })
         .waitFor();
       const restored = await snapshot();
       assert.equal(restored.root, path.join(root, 'library'));

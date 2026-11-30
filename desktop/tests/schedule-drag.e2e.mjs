@@ -37,7 +37,7 @@ const event = () =>
   page
     .locator('.timeline-event')
     .filter({ hasText: '高等数学 A' })
-    .filter({ has: page.locator('small').filter({ hasText: '08:07–09:58' }) });
+    .and(page.locator('[data-start="487"][data-end="598"]'));
 function occurrence() {
   return page
     .locator('.timeline-event')
@@ -143,7 +143,7 @@ try {
       }
       await settings.getByRole('button', { name: '保存学期设置', exact: true }).click();
       await settings.waitFor({ state: 'hidden' });
-      await page.getByLabel('课表周次', { exact: true }).fill('1');
+      await page.getByLabel('课表周次', { exact: true }).selectOption('1');
       const s = await snapshot();
       termID = s.state.timetableTerms[0].id;
       meetingID = s.state.timetableTerms[0].meetings.find(
@@ -323,7 +323,7 @@ try {
       await page.getByLabel('课表周次', { exact: true }).focus();
       await page.keyboard.press('ArrowUp');
       assert.equal((await snapshot()).revision, before.revision);
-      await page.getByLabel('课表周次', { exact: true }).fill('1');
+      await page.getByLabel('课表周次', { exact: true }).selectOption('1');
       await page.getByLabel('编辑固定课程与计划', { exact: true }).uncheck();
       await occurrence().click();
       before = await snapshot();
@@ -503,7 +503,7 @@ try {
       assert.equal(adjusted.startsAt, initial.startsAt);
       assert.equal(adjusted.exceptions[0].originalDate, initial.startsAt);
       assert.equal(adjusted.exceptions[0].endsAt - adjusted.exceptions[0].startsAt, 56 * 60);
-      await page.getByLabel('课表周次', { exact: true }).fill('2');
+      await page.getByLabel('课表周次', { exact: true }).selectOption('2');
       await plan.waitFor();
       assert.equal(await plan.getAttribute('data-start'), '730');
       assert.equal(await plan.getAttribute('data-end'), '785');

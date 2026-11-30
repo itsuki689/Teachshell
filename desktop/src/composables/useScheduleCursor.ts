@@ -1,4 +1,5 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { shanghaiDayKey } from '../../shared/timetable';
 import { cursorSettings, cursorReading } from '../../shared/schedule-cursor';
 import { useLibrary } from '../stores/library';
 let launch: Promise<number> | undefined;
@@ -31,6 +32,7 @@ export function useScheduleCursor() {
   });
   return {
     settings,
+    today: computed(() => shanghaiDayKey(new Date(now.value).toISOString())),
     reading: computed(() => cursorReading(now.value, launchedAt.value, settings.value.refresh)),
   };
 }

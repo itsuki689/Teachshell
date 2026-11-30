@@ -1,3 +1,4 @@
+import { jumpScheduleDate, selectedScheduleDate, selectScheduleMode } from './schedule-ui.mjs';
 /** Browser plugin unavailable: real Electron UI + IPC + isolated local files. */
 import { _electron } from 'playwright';
 import electron from 'electron';
@@ -91,21 +92,15 @@ try {
   await check('Month, week and day refresh keeps the selected mode, date and filters', async () => {
     await page.locator('.sidebar').getByRole('button', { name: '计划', exact: true }).click();
     for (const name of ['计划月历视图', '查看课表', '计划日程视图']) {
-      await page.getByRole('button', { name, exact: true }).click();
-      const date = page.getByLabel(
-        name === '计划月历视图' ? '月历月份' : name === '计划日程视图' ? '日程日期' : '跳转日期',
-        {
-          exact: true,
-        },
-      );
-      await date.fill(name === '计划月历视图' ? '2031-04' : '2031-04-17');
+      await selectScheduleMode(page, name);
+      await jumpScheduleDate(page, name === '计划月历视图' ? '2031-04' : '2031-04-17');
       await page.getByLabel('搜索计划', { exact: true }).fill('刷新筛选');
-      const value = await date.inputValue();
+      const value = await selectedScheduleDate(page);
       const pressed = await page
         .getByRole('button', { name, exact: true })
         .getAttribute('aria-pressed');
       await refresh();
-      assert.equal(await date.inputValue(), value);
+      assert.equal(await selectedScheduleDate(page), value);
       assert.equal(await page.getByLabel('搜索计划', { exact: true }).inputValue(), '刷新筛选');
       assert.equal(
         await page.getByRole('button', { name, exact: true }).getAttribute('aria-pressed'),

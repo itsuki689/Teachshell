@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { Monitor, Palette, Sun, Moon, Sparkles } from 'lucide-vue-next';
-import { defaultTransition, normalizeHex } from '../../shared/appearance';
+import { defaultTransition, normalizeHex, rainbow } from '../../shared/appearance';
 import type { Appearance } from '../../shared/appearance';
 import { useAppearance } from '../stores/appearance';
 import { useLibrary } from '../stores/library';
@@ -232,12 +232,22 @@ async function reset() {
               @change="validColor && saveTransition()"
           /></label>
         </div>
-        <p v-if="!validColor" class="field-error">请输入六位 HEX 颜色。</p>
+        <div v-else class="transition-rainbow" role="img" aria-label="彩虹十色预览">
+          <span v-for="hex in rainbow" :key="hex" :style="{ background: hex }" :title="hex" />
+        </div>
+        <p v-if="transition.colorMode === 'solid' && !validColor" class="field-error">
+          请输入六位 HEX 颜色。
+        </p>
       </template>
       <p v-if="reduced" class="field-note">系统已开启减少动态效果，切换将立即完成。</p>
       <div class="setting-actions">
         <button
-          :disabled="!transition.isEnabled || reduced || !validColor || !!appearance.pending"
+          :disabled="
+            !transition.isEnabled ||
+            reduced ||
+            (transition.colorMode === 'solid' && !validColor) ||
+            !!appearance.pending
+          "
           @click="appearance.previewSequence++"
         >
           预览动效</button
@@ -309,5 +319,14 @@ async function reset() {
 }
 .transition-color input:not([type='color']) {
   width: 130px;
+}
+.transition-rainbow {
+  display: flex;
+  gap: 3px;
+}
+.transition-rainbow span {
+  flex: 1;
+  height: 24px;
+  border-radius: 3px;
 }
 </style>

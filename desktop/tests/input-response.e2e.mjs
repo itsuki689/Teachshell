@@ -307,8 +307,8 @@ try {
     'Changing the file selection invalidates a pending preview without locking selection',
     async () => {
       await startPreview();
-      await page.getByRole('button', { name: '取消选择', exact: true }).click();
-      assert.equal(await page.locator('.selection-bar').count(), 0);
+      await page.getByRole('checkbox', { name: '选择 慢预览', exact: true }).uncheck();
+      assert.equal(await page.locator('tbody tr.selected').count(), 0);
       await release();
       await idle();
       assert.equal(await page.getByRole('dialog').count(), 0);

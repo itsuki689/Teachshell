@@ -1,0 +1,262 @@
+import { assertID, dateMs, SWIFT_EPOCH_MS, textValue } from './model.ts';
+import type { LibraryState, SwiftDate } from './model.ts';
+import { scheduleEvents } from './schedule.ts';
+import { meetingTimeRange, shanghaiDayKey } from './timetable.ts';
+
+export interface ReminderRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  kind: 'planStart' | 'date' | 'python';
+  minutesBefore: number;
+  courseID?: string;
+  planID?: string;
+  fireAt?: SwiftDate;
+  repeatMinutes: number;
+  title: string;
+  body: string;
+  sound: boolean;
+  pythonSource: string;
+  pythonExecutable: string;
+  checkIntervalSeconds: number;
+  cooldownSeconds: number;
+  [key: string]: unknown;
+}
+export interface ReminderSettings {
+  enabled: boolean;
+  rules: ReminderRule[];
+  [key: string]: unknown;
+}
+export interface ScheduledReminder {
+  id: string;
+  ruleID: string;
+  fireAt: SwiftDate;
+  title: string;
+  body: string;
+  sound: boolean;
+}
+export interface ReminderStatus {
+  supported: boolean;
+  status: string;
+  upcoming: ScheduledReminder[];
+  ruleStatus: Record<string, string>;
+}
+export interface ReminderPythonResult {
+  trigger: boolean;
+  key?: string;
+  title?: string;
+  body?: string;
+}
+export function defaultReminderRule(id: string, name = '新提醒'): ReminderRule {
+  return {
+    id,
+    name,
+    enabled: true,
+    kind: 'planStart',
+    minutesBefore: 30,
+    repeatMinutes: 0,
+    title: '',
+    body: '',
+    sound: true,
+    pythonSource: '',
+    pythonExecutable: '/usr/bin/python3',
+    checkIntervalSeconds: 60,
+    cooldownSeconds: 1800,
+  };
+}
+export function validateReminderRule(value: unknown): ReminderRule {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('无效提醒规则');
+  const rule = { ...defaultReminderRule('', ''), ...value } as ReminderRule;
+  assertID(rule.id);
+  rule.id = rule.id.toUpperCase();
+  rule.name = textValue(rule.name, 200).trim();
+  if (!rule.name || !['planStart', 'date', 'python'].includes(rule.kind))
+    throw new Error('请填写规则名称和触发条件');
+  textValue(rule.title, 500);
+  textValue(rule.body, 4000);
+  textValue(rule.pythonSource, 200000);
+  textValue(rule.pythonExecutable, 4096);
+  if (new TextEncoder().encode(rule.pythonSource).length > 200000)
+    throw new Error('Python 源码不能超过 200 KB');
+  if (typeof rule.enabled !== 'boolean' || typeof rule.sound !== 'boolean')
+    throw new Error('无效提醒开关');
+  for (const [value, min, max] of [
+    [rule.minutesBefore, -10080, 10080],
+    [rule.repeatMinutes, 0, 525600],
+    [rule.checkIntervalSeconds, 30, 86400],
+    [rule.cooldownSeconds, 0, 31536000],
+  ])
+    if (!Number.isInteger(value) || value < min || value > max)
+      throw new Error('提醒时间超出范围：提前／延后最多 7 天，检查间隔 30–86400 秒');
+  for (const key of ['courseID', 'planID'] as const) {
+    if (rule[key]) {
+      assertID(rule[key]);
+      rule[key] = rule[key]!.toUpperCase();
+    } else delete rule[key];
+  }
+  if (rule.fireAt != null) dateMs(rule.fireAt);
+  if (rule.kind === 'date' && rule.fireAt == null) throw new Error('请设置提醒时间');
+  if (
+    rule.kind === 'python' &&
+    (!rule.pythonSource.trim() || !/^(\/|[A-Za-z]:[\\/])/.test(rule.pythonExecutable))
+  )
+    throw new Error('请填写 Python 源码和解释器的绝对路径');
+  return rule;
+}
+export function readReminderSettings(value: unknown): ReminderSettings {
+  if (value === undefined)
+    return {
+      enabled: true,
+      rules: [
+        defaultReminderRule('A4F32200-97BA-4DD7-A1CB-000000000030', '提前 30 分钟'),
+        {
+          ...defaultReminderRule('A4F32200-97BA-4DD7-A1CB-000000000000', '开始时'),
+          minutesBefore: 0,
+        },
+      ],
+    };
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('无效提醒设置');
+  const input = value as ReminderSettings;
+  if (typeof input.enabled !== 'boolean' || !Array.isArray(input.rules) || input.rules.length > 100)
+    throw new Error('最多支持 100 条提醒规则');
+  const rules = input.rules.map(validateReminderRule);
+  if (new Set(rules.map((rule) => rule.id)).size !== rules.length)
+    throw new Error('提醒规则编号重复');
+  return { ...input, rules };
+}
+export function reminderSummary(rule: ReminderRule): string {
+  if (rule.kind === 'python')
+    return `每 ${rule.checkIntervalSeconds} 秒检查 · 冷却 ${rule.cooldownSeconds} 秒`;
+  if (rule.kind === 'date')
+    return (
+      (rule.fireAt == null
+        ? '尚未设置时间'
+        : new Date(dateMs(rule.fireAt)).toLocaleString('zh-CN', {
+            timeZone: 'Asia/Shanghai',
+            hour12: false,
+          })) + (rule.repeatMinutes ? ` · 每 ${rule.repeatMinutes} 分钟` : ' · 仅一次')
+    );
+  return (
+    (rule.planID ? '指定计划' : rule.courseID ? '指定课程的计划' : '所有计划与课表') +
+    (rule.minutesBefore === 0
+      ? ' · 开始时'
+      : ` · ${rule.minutesBefore > 0 ? '提前' : '开始后'} ${Math.abs(rule.minutesBefore)} 分钟`)
+  );
+}
+export function reminderOccurrences(state: LibraryState, from: number, through: number) {
+  const values = new Map<
+    string,
+    {
+      id: string;
+      planID?: string;
+      courseID?: string;
+      title: string;
+      startsAt: number;
+      location: string;
+    }
+  >();
+  if (
+    !Number.isFinite(from) ||
+    !Number.isFinite(through) ||
+    through < from ||
+    through - from > 90 * 86400000
+  )
+    return [];
+  const visible = {
+    ...state,
+    tasks: state.tasks.map((task) => ({ ...task, showOnCalendar: true })),
+  };
+  const first = Date.parse(shanghaiDayKey(new Date(from).toISOString()) + 'T00:00:00+08:00');
+  for (let day = first; day <= through; day += 86400000) {
+    const events = scheduleEvents(shanghaiDayKey(new Date(day).toISOString()), visible, {
+      termID: '',
+      courseID: '',
+      filter: 'active',
+      showsFixed: true,
+      showsActivities: true,
+      query: '',
+    });
+    for (const event of events) {
+      if (event.meeting && !meetingTimeRange(event.meeting.meeting, event.term!.sectionTimes))
+        continue;
+      if (
+        event.deadline ||
+        event.completed ||
+        event.plan?.task.cancelledAt != null ||
+        event.plan?.task.archivedAt != null
+      )
+        continue;
+      const instant = event.plan ? event.plan.task.startsAt : event.date;
+      let startsAt = dateMs(instant);
+      if (event.allDay) startsAt = Date.parse(shanghaiDayKey(instant) + 'T00:00:00+08:00');
+      if (startsAt < from || startsAt > through) continue;
+      values.set(event.id, {
+        id: event.id,
+        planID: event.plan?.task.id,
+        courseID: event.plan?.task.courseID ?? event.meeting?.meeting.courseID,
+        title: event.title,
+        startsAt,
+        location: event.location,
+      });
+    }
+  }
+  return [...values.values()].sort((a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id));
+}
+export function upcomingReminders(
+  state: LibraryState,
+  now = Date.now(),
+  limit = 60,
+): ScheduledReminder[] {
+  const settings = readReminderSettings(state.reminders);
+  if (!settings.enabled) return [];
+  const rules = settings.rules.filter((rule) => rule.enabled && rule.kind !== 'python');
+  const end = now + 30 * 86400000;
+  const offsets = rules.filter((r) => r.kind === 'planStart').map((r) => r.minutesBefore * 60000);
+  const events = offsets.length
+    ? reminderOccurrences(state, now + Math.min(0, ...offsets), end + Math.max(0, ...offsets))
+    : [];
+  const values: ScheduledReminder[] = [];
+  for (const rule of rules) {
+    function append(ms: number, key: string, title: string, body: string) {
+      if (ms <= now) return;
+      values.push({
+        id: `${rule.id}-${key}-${ms}`,
+        ruleID: rule.id,
+        fireAt: (ms - SWIFT_EPOCH_MS) / 1000,
+        title: rule.title || title,
+        body: rule.body || body,
+        sound: rule.sound,
+      });
+    }
+    if (rule.kind === 'planStart')
+      for (const event of events) {
+        if (
+          (rule.courseID && rule.courseID !== event.courseID) ||
+          (rule.planID && rule.planID !== event.planID)
+        )
+          continue;
+        const at = event.startsAt - rule.minutesBefore * 60000;
+        if (at > end) continue;
+        const timing =
+          rule.minutesBefore === 0
+            ? '现在开始'
+            : rule.minutesBefore > 0
+              ? `将在 ${rule.minutesBefore} 分钟后开始`
+              : `已开始 ${-rule.minutesBefore} 分钟`;
+        append(at, event.id, event.title, timing + (event.location ? ' · ' + event.location : ''));
+      }
+    else if (rule.kind === 'date' && rule.fireAt != null) {
+      const first = dateMs(rule.fireAt),
+        interval = rule.repeatMinutes * 60000;
+      if (!interval) append(first, 'date', rule.name, '到设定的提醒时间了');
+      else {
+        const index = Math.max(0, Math.floor((now - first) / interval) + 1);
+        for (let i = 0; i < limit; i++)
+          append(first + (index + i) * interval, 'date', rule.name, '到设定的提醒时间了');
+      }
+    }
+  }
+  return values
+    .sort((a, b) => dateMs(a.fireAt) - dateMs(b.fireAt) || a.id.localeCompare(b.id))
+    .slice(0, Math.max(0, limit));
+}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch, watchEffect } from 'vue';
 import DayNightArtwork from './DayNightArtwork.vue';
 import { AppearanceCurtain, contrastColor, cssColor, rainbow } from '../../shared/appearance';
 import { useAppearance } from '../stores/appearance';
@@ -27,6 +27,7 @@ const curtain = new AppearanceCurtain((mode) => {
 });
 const toggleRoot = ref<HTMLElement>(),
   showMenu = ref(false);
+const menuID = useId();
 async function openMenu() {
   showMenu.value = true;
   await nextTick();
@@ -36,7 +37,18 @@ function outside(event: Event) {
   if (!toggleRoot.value?.contains(event.target as Node)) showMenu.value = false;
 }
 function menuKey(event: KeyboardEvent) {
-  if (!showMenu.value) return;
+  if (!showMenu.value) {
+    if (
+      event.key === 'ArrowDown' ||
+      event.key === 'ContextMenu' ||
+      (event.shiftKey && event.key === 'F10')
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (library.snapshot) void openMenu();
+    }
+    return;
+  }
   if (event.key === 'Escape') {
     showMenu.value = false;
     toggleRoot.value?.querySelector('button')?.focus();
@@ -99,6 +111,13 @@ watch(
   () => request(true),
 );
 watch(
+  () => appearance.transition.isEnabled,
+  (enabled) => {
+    if (!enabled && active.value) finish();
+  },
+  { flush: 'sync' },
+);
+watch(
   () => library.workspaceID,
   () => {
     curtain.request(appearance.mode, appearance.transition, performance.now(), false);
@@ -152,12 +171,15 @@ onUnmounted(() => {
       :disabled="!library.snapshot"
       :aria-label="requestedDark ? '切换浅色外观' : '切换深色外观'"
       :title="requestedDark ? '切换浅色外观' : '切换深色外观'"
+      aria-haspopup="menu"
+      :aria-expanded="showMenu"
+      :aria-controls="menuID"
       @contextmenu.prevent="openMenu"
       @click="appearance.save({ appearance: requestedDark ? 'light' : 'dark' })"
     >
       <DayNightArtwork :dark="requestedDark" />
     </button>
-    <div v-if="showMenu" class="appearance-menu" role="menu" aria-label="外观模式菜单">
+    <div v-if="showMenu" :id="menuID" class="appearance-menu" role="menu" aria-label="外观模式菜单">
       <button
         v-for="[mode, label] in [
           ['system', '跟随系统'],
@@ -197,8 +219,14 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   height: 36px;
+  width: 120px;
   flex: 0 0 auto;
   -webkit-app-region: no-drag;
+}
+@media (max-width: 1150px) {
+  .day-night-control {
+    width: 72px;
+  }
 }
 .appearance-menu {
   position: absolute;

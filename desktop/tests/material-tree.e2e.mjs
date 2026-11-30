@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Repository } from '../electron/services/storage/repository.ts';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'material-tree-')));
@@ -25,19 +26,28 @@ await repo.createFolder({ name: '课件', courseID: course.id, parentID: parent.
 const child = repo.state.materialFolders.at(-1);
 await repo.createFolder({ name: '练习', courseID: course.id });
 const destination = repo.state.materialFolders.at(-1);
-async function importFile(name, folderID, category) {
+async function importFile(name, folderID, category, copy = true) {
   const file = path.join(root, name + '.txt');
   await fs.writeFile(file, name);
-  await repo.importFiles([file], { courseID: course.id, folderID, category, copy: true });
+  await repo.importFiles([file], { courseID: course.id, folderID, category, copy });
   return repo.state.materials.find((m) => m.originalName === name + '.txt');
 }
 const nested = await importFile('关系代数', child.id, '教材');
 const sibling = await importFile('课程介绍', parent.id, '课件');
-const loose = await importFile('复习提纲', undefined, '课件');
+const loose = await importFile('复习提纲', undefined, '课件', false);
 await repo.close();
 let app, page;
 const errors = [];
 const row = (id) => page.locator(`tr[data-browser-id="${id}"]`);
+async function waitSnapshot(predicate) {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    const snapshot = await page.evaluate(() => window.teachshelf.snapshot());
+    if (predicate(snapshot)) return snapshot;
+    await delay(50);
+  }
+  throw new Error('Timed out waiting for committed library snapshot');
+}
 async function check(name, run) {
   await run();
   console.log('PASS', name);
@@ -52,12 +62,36 @@ try {
   page = await app.firstWindow();
   page.setDefaultTimeout(10000);
   page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
   await page.waitForSelector('.app-body');
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 800 }),
   );
   await page.locator('.course-row').filter({ hasText: course.name }).click();
   await page.getByRole('button', { name: '列表视图', exact: true }).click();
+  await check(
+    'Information drawer supports empty and multiple selections without moving the canvas',
+    async () => {
+      const before = await page.locator('.material-canvas').boundingBox();
+      await page.getByRole('button', { name: '资料信息', exact: true }).click();
+      await page
+        .getByText('选择一份资料，查看和编辑名称、类别、标签与备注。', { exact: true })
+        .waitFor();
+      assert.deepEqual(await page.locator('.material-canvas').boundingBox(), before);
+      await page.getByRole('button', { name: '关闭资料信息', exact: true }).click();
+      await page.getByLabel('选择全部资料', { exact: true }).check();
+      await page.getByRole('button', { name: '资料信息', exact: true }).click();
+      await page.getByText('已选择多份资料，请选择一份查看详细信息。', { exact: true }).waitFor();
+      await page.getByRole('button', { name: '编辑资料', exact: true }).click();
+      await page.locator('.material-inspector-drawer').waitFor({ state: 'detached' });
+      assert.deepEqual(await page.locator('.material-canvas').boundingBox(), before);
+      await page.getByRole('button', { name: '取消选择', exact: true }).click();
+      await page.getByRole('button', { name: '完成资料编辑', exact: true }).click();
+      await page.getByRole('button', { name: '关闭资料信息', exact: true }).click();
+    },
+  );
   await check('Nested folders expand in place and preserve course totals', async () => {
     assert.match(await page.locator('.library-heading .subtle-count').innerText(), /3 份/);
     assert.equal(await row(nested.id).count(), 0);
@@ -65,8 +99,14 @@ try {
     await row(child.id).waitFor();
     await page.getByRole('button', { name: '展开文件夹 课件', exact: true }).click();
     await row(nested.id).waitFor();
-    assert.equal(await row(nested.id).locator('.folder-guide').count(), 2);
+    assert.equal(await page.locator('.folder-guide-overlay .folder-guide').count(), 2);
     assert.equal(await page.locator('.breadcrumb-bar').count(), 0);
+    await page.waitForFunction(
+      () =>
+        !document.querySelector(
+          '.material-row-enter-active, .material-row-move, .folder-guide-enter-active',
+        ),
+    );
     await page.screenshot({ path: path.join(evidence, 'materials-tree-light.png') });
   });
   await check(
@@ -89,7 +129,9 @@ try {
         () => document.querySelectorAll('tr[aria-selected="true"]').length === 2,
       );
       assert.equal(await row(sibling.id).getAttribute('aria-selected'), 'true');
+      await page.getByRole('button', { name: '编辑资料', exact: true }).click();
       await page.getByRole('button', { name: '取消选择', exact: true }).click();
+      await page.getByRole('button', { name: '完成资料编辑', exact: true }).click();
     },
   );
   await check(
@@ -98,13 +140,21 @@ try {
       await page.getByRole('button', { name: '收起文件夹 教学网站', exact: true }).click();
       await page.getByLabel('搜索资料', { exact: true }).fill('关系');
       await row(nested.id).waitFor();
-      assert.equal(await page.locator('tr[data-folder-id]').count(), 0);
+      await page.waitForFunction(
+        () => document.querySelectorAll('tr[data-folder-id]').length === 2,
+      );
       await page.getByRole('button', { name: '清除搜索', exact: true }).click();
       await row(nested.id).waitFor({ state: 'detached' });
       await page.getByLabel('类别筛选', { exact: true }).selectOption('教材');
       await row(nested.id).waitFor();
-      assert.equal(await row(loose.id).count(), 0);
+      await row(loose.id).waitFor({ state: 'detached' });
       await page.getByLabel('类别筛选', { exact: true }).selectOption('');
+      await page.getByLabel('选择全部资料', { exact: true }).check();
+      assert.equal(await page.locator('.library-heading .subtle-count').innerText(), '3 份');
+      await page.getByRole('button', { name: '编辑资料', exact: true }).click();
+      assert.match(await page.locator('.selection-bar').innerText(), /已选择 3 份/);
+      await page.getByRole('button', { name: '取消选择', exact: true }).click();
+      await page.getByRole('button', { name: '完成资料编辑', exact: true }).click();
       await page.getByRole('button', { name: '展开文件夹 教学网站', exact: true }).click();
       await row(nested.id).waitFor();
     },
@@ -119,11 +169,10 @@ try {
         return data;
       }, nested.id);
       await row(destination.id).dispatchEvent('drop', { dataTransfer: transfer });
-      await page.waitForFunction(
-        async ({ id, folderID }) =>
-          (await window.teachshelf.snapshot()).state.materials.find((m) => m.id === id)
-            ?.folderID === folderID,
-        { id: nested.id, folderID: destination.id },
+      await waitSnapshot(
+        (snapshot) =>
+          snapshot.state.materials.find((material) => material.id === nested.id)?.folderID ===
+          destination.id,
       );
       await transfer.dispose();
       await row(nested.id).waitFor({ state: 'detached' });
@@ -134,9 +183,9 @@ try {
   await check(
     'Folder navigation and breadcrumbs remain available beside tree disclosure',
     async () => {
-      await row(parent.id).locator('.folder-open').click();
+      await row(parent.id).locator('.folder-open').dblclick();
       await page.locator('.breadcrumb-bar').waitFor();
-      assert.equal(await row(loose.id).count(), 0);
+      await row(loose.id).waitFor({ state: 'detached' });
       await page.getByRole('button', { name: '资料', exact: true }).click();
       await row(loose.id).waitFor();
       await row(child.id).focus();
@@ -147,6 +196,213 @@ try {
         1,
       );
       await page.getByRole('button', { name: '资料', exact: true }).click();
+    },
+  );
+  await check(
+    'Inspector creates a linked plan and the course banner opens the real pending plan',
+    async () => {
+      await row(loose.id).click();
+      await page.locator('.inspector-cover').waitFor();
+      await page.getByRole('button', { name: '创建关联计划', exact: true }).click();
+      const editor = page.getByRole('dialog', { name: '新建计划', exact: true });
+      await editor.getByLabel('计划名称', { exact: true }).fill('资料关联回归计划');
+      assert.deepEqual(
+        await editor
+          .getByLabel('关联资料', { exact: true })
+          .evaluate((select) => Array.from(select.selectedOptions, (option) => option.value)),
+        [loose.id],
+      );
+      await editor.getByLabel('需要标记完成', { exact: true }).check();
+      await editor.getByRole('button', { name: '保存', exact: true }).click();
+      await editor.waitFor({ state: 'hidden' });
+      await page.getByRole('button', { name: '查看计划', exact: true }).click();
+      const plans = page.getByRole('dialog', { name: '课程待完成计划', exact: true });
+      await plans.getByText('资料关联回归计划', { exact: true }).waitFor();
+      await plans.getByRole('button', { name: '关闭', exact: true }).click();
+    },
+  );
+  await check(
+    'Context-menu move protects the selected material draft until discard is confirmed',
+    async () => {
+      const notes = page.getByLabel('备注', { exact: true });
+      const original = await page.evaluate(
+        async (id) =>
+          (await window.teachshelf.snapshot()).state.materials.find(
+            (material) => material.id === id,
+          ),
+        loose.id,
+      );
+      const draft = '右键移动前保留的未保存备注';
+      await notes.fill(draft);
+      async function requestMove() {
+        await row(loose.id).click({ button: 'right' });
+        await page
+          .getByRole('menu', { name: '资料操作', exact: true })
+          .getByRole('menuitem', { name: '移动到…', exact: true })
+          .click();
+      }
+      const confirmation = page.getByRole('dialog', {
+        name: '丢弃未保存的资料修改？',
+        exact: true,
+      });
+      const moveDialog = page.getByRole('dialog', { name: '移动资料', exact: true });
+      await requestMove();
+      await confirmation.waitFor();
+      await confirmation.getByRole('button', { name: '取消', exact: true }).click();
+      await confirmation.waitFor({ state: 'hidden' });
+      assert.equal(await moveDialog.count(), 0);
+      assert.equal(await notes.inputValue(), draft);
+      assert.equal(await row(loose.id).getAttribute('aria-selected'), 'true');
+      await requestMove();
+      await confirmation.getByRole('button', { name: '丢弃修改', exact: true }).click();
+      await moveDialog.waitFor();
+      await moveDialog.getByRole('button', { name: '取消', exact: true }).click();
+      await moveDialog.waitFor({ state: 'hidden' });
+      assert.equal(await notes.inputValue(), original.notes);
+      assert.equal(await row(loose.id).getAttribute('aria-selected'), 'true');
+      const after = await page.evaluate(
+        async (id) =>
+          (await window.teachshelf.snapshot()).state.materials.find(
+            (material) => material.id === id,
+          ),
+        loose.id,
+      );
+      assert.deepEqual(
+        after,
+        original,
+        'Cancelling the move must leave the committed record unchanged',
+      );
+    },
+  );
+  await check(
+    'Name column resizes through its visible handle and folder context actions work',
+    async () => {
+      await page.getByRole('button', { name: '关闭资料信息', exact: true }).click();
+      await page.locator('.material-inspector-drawer').waitFor({ state: 'detached' });
+      const handle = page.getByRole('button', { name: '调整名称列宽', exact: true });
+      const header = page.locator('.name-column');
+      const before = (await header.boundingBox()).width;
+      await handle.focus();
+      // Pointer resizing starts from the current rendered width; keyboard resets have a 314pt baseline.
+      const box = await handle.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 80, box.y + box.height / 2);
+      await page.mouse.up();
+      assert.ok(
+        (await header.boundingBox()).width > before + 40,
+        JSON.stringify({
+          before,
+          after: await header.boundingBox(),
+          style: await header.getAttribute('style'),
+          table: await page.locator('.materials-table').boundingBox(),
+          handle: box,
+        }),
+      );
+      const menu = page.getByRole('menu', { name: '文件夹操作', exact: true });
+      for (const key of ['Escape', 'Tab']) {
+        await row(parent.id).focus();
+        await row(parent.id).click({ button: 'right' });
+        await menu.getByRole('menuitem', { name: '进入文件夹', exact: true }).waitFor();
+        await page.keyboard.press('ArrowDown');
+        assert.match(await menu.locator('button:focus').innerText(), /^(展开|收起)文件夹$/);
+        await page.keyboard.press(key);
+        await menu.waitFor({ state: 'hidden' });
+        assert.equal(
+          await row(parent.id).evaluate((element) => element === document.activeElement),
+          true,
+          `${key} must return focus to the folder row; activeElement=${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 800))}`,
+        );
+      }
+      await row(parent.id).click({ button: 'right' });
+      await menu.getByRole('menuitem', { name: '进入文件夹', exact: true }).click();
+      await page.locator('.breadcrumb-bar').waitFor();
+      await page.getByRole('button', { name: '资料', exact: true }).click();
+    },
+  );
+  await check('Custom order reorders siblings without relocating their files', async () => {
+    await page.evaluate(({ id, courseID }) => window.teachshelf.moveMaterials([id], courseID), {
+      id: nested.id,
+      courseID: course.id,
+    });
+    await row(nested.id).waitFor();
+    await page.getByLabel('排序', { exact: true }).selectOption('custom');
+    await waitSnapshot(
+      (snapshot) =>
+        snapshot.state.courses.find((item) => item.id === course.id)?.materialSort === 'custom',
+    );
+    const before = await page.evaluate(
+      async (id) =>
+        (await window.teachshelf.snapshot()).state.materials.find((material) => material.id === id)
+          .storedPath,
+      nested.id,
+    );
+    const transfer = await page.evaluateHandle((id) => {
+      const data = new DataTransfer();
+      data.setData('application/x-teachshelf-ids', JSON.stringify([id]));
+      return data;
+    }, nested.id);
+    await row(loose.id).dispatchEvent('drop', { dataTransfer: transfer });
+    await transfer.dispose();
+    await waitSnapshot(
+      (snapshot) =>
+        snapshot.state.materials.find((material) => material.id === nested.id).customOrder <
+        snapshot.state.materials.find((material) => material.id === loose.id).customOrder,
+    );
+    assert.equal(
+      await page.evaluate(
+        async (id) =>
+          (await window.teachshelf.snapshot()).state.materials.find(
+            (material) => material.id === id,
+          ).storedPath,
+        nested.id,
+      ),
+      before,
+    );
+    await page.evaluate(
+      ({ id, courseID, folderID }) => window.teachshelf.moveMaterials([id], courseID, folderID),
+      { id: nested.id, courseID: course.id, folderID: destination.id },
+    );
+    await page.getByLabel('排序', { exact: true }).selectOption('time');
+  });
+  await check(
+    'Relinking a missing external reference preserves its record and associated plan',
+    async () => {
+      await row(loose.id).click();
+      const snapshot = await page.evaluate(() => window.teachshelf.snapshot());
+      const record = snapshot.state.materials.find((material) => material.id === loose.id);
+      await fs.rename(
+        record.isManaged ? path.join(snapshot.root, record.storedPath) : record.storedPath,
+        path.join(root, 'missing-original.txt'),
+      );
+      await page.evaluate(() => window.teachshelf.sync());
+      await page.getByRole('button', { name: '重新定位文件…', exact: true }).waitFor();
+      const replacement = path.join(root, '重新定位提纲.txt');
+      await fs.writeFile(replacement, '已重新定位的提纲');
+      await app.evaluate(({ dialog }, file) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+      }, replacement);
+      await page.getByRole('button', { name: '重新定位文件…', exact: true }).click();
+      const after = await waitSnapshot((snapshot) => {
+        const material = snapshot.state.materials.find((item) => item.id === loose.id);
+        return material.storedPath === replacement && !material.isMissing;
+      });
+      assert.equal(
+        after.state.materials.find((material) => material.id === loose.id).title,
+        record.title,
+      );
+      assert.ok(
+        after.state.tasks.some(
+          (task) => task.title === '资料关联回归计划' && task.materialIDs.includes(loose.id),
+        ),
+      );
+      assert.equal(
+        await fs.readFile(
+          after.state.materials.find((material) => material.id === loose.id).storedPath,
+          'utf8',
+        ),
+        '已重新定位的提纲',
+      );
     },
   );
   await check(
@@ -167,6 +423,9 @@ try {
       await app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()[0].setBounds({ width: 1020, height: 680 }),
       );
+      const expand = page.getByRole('button', { name: '展开文件夹 练习', exact: true });
+      if (await expand.isVisible()) await expand.click();
+      await row(nested.id).waitFor();
       assert.equal(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         true,
