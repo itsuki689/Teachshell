@@ -17,6 +17,7 @@ const tests = [
   'schedule-native-sync.e2e.mjs',
   'schedule-controls-parity.e2e.mjs',
   'material-native-sync.e2e.mjs',
+  'material-tree.e2e.mjs',
   'toolbar.e2e.mjs',
   'toolbar-feedback.e2e.mjs',
   'input-response.e2e.mjs',

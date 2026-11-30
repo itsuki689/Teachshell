@@ -1,7 +1,14 @@
 <script setup lang="ts">
 const api = window.teachshelf;
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { AlertCircle, ChevronLeft, ChevronRight, LoaderCircle, X } from 'lucide-vue-next';
+import {
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  LoaderCircle,
+  PanelLeft,
+  X,
+} from 'lucide-vue-next';
 import type { Course, StudyTask } from '../shared/model';
 import { useLibrary } from './stores/library';
 import Sidebar from './components/Sidebar.vue';
@@ -24,6 +31,7 @@ import HomeworkView from './views/HomeworkView.vue';
 import ChatView from './views/ChatView.vue';
 import SettingsView from './views/SettingsView.vue';
 const hasAPI = !!api;
+const sidebarVisible = ref(true);
 const store = useLibrary(),
   courseEditor = ref<Course | null | undefined>(undefined),
   showImport = ref(false),
@@ -248,34 +256,47 @@ onUnmounted(() => {
 });
 </script>
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'sidebar-collapsed': !sidebarVisible }">
     <div class="titlebar">
-      <span class="titlebar-brand">Teachshell</span>
+      <div class="titlebar-sidebar">
+        <button
+          class="icon-button"
+          :aria-label="sidebarVisible ? '隐藏侧栏' : '显示侧栏'"
+          :title="sidebarVisible ? '隐藏侧栏' : '显示侧栏'"
+          :aria-expanded="sidebarVisible"
+          aria-controls="workspace-sidebar"
+          @click="sidebarVisible = !sidebarVisible"
+        >
+          <PanelLeft :size="19" />
+        </button>
+      </div>
       <div class="titlebar-actions">
-        <button
-          class="icon-button"
-          aria-label="后退"
-          title="后退 · ⌘ / Ctrl ["
-          :disabled="!store.canGoBack"
-          @click="store.goBack()"
-        >
-          <ChevronLeft :size="17" />
-        </button>
-        <button
-          class="icon-button"
-          aria-label="前进"
-          title="前进 · ⌘ / Ctrl ]"
-          :disabled="!store.canGoForward"
-          @click="store.goForward()"
-        >
-          <ChevronRight :size="17" />
-        </button>
+        <div class="history-navigation" role="group" aria-label="页面导航">
+          <button
+            class="icon-button"
+            aria-label="后退"
+            title="后退 · ⌘ / Ctrl ["
+            :disabled="!store.canGoBack"
+            @click="store.goBack()"
+          >
+            <ChevronLeft :size="17" />
+          </button>
+          <button
+            class="icon-button"
+            aria-label="前进"
+            title="前进 · ⌘ / Ctrl ]"
+            :disabled="!store.canGoForward"
+            @click="store.goForward()"
+          >
+            <ChevronRight :size="17" />
+          </button>
+        </div>
         <WorkspaceSearch ref="searchControl" :activate="activateSearch" />
         <AppearanceHost /><WorkspaceToolbar :activate="toolbarAction" />
       </div>
     </div>
     <div v-if="store.snapshot" :key="store.workspaceID" class="app-body">
-      <Sidebar @edit-course="editCourse" />
+      <Sidebar v-show="sidebarVisible" id="workspace-sidebar" @edit-course="editCourse" />
       <main class="main-pane">
         <LibraryView
           v-if="

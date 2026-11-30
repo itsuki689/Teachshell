@@ -13,6 +13,7 @@ await fs.mkdir(evidence, { recursive: true });
 const checks = [],
   errors = [];
 let app, page;
+let completed = false;
 const b = (name) => page.getByRole('button', { name, exact: true });
 const nav = (name) => page.locator('.sidebar').getByRole('button', { name, exact: true }).click();
 const popup = () => page.locator('.choice-popup:popover-open');
@@ -64,10 +65,12 @@ try {
     return (await window.teachshelf.snapshot()).state.courses;
   });
   await check('Sidebar and toolbar symbols match native meanings and optical sizing', async () => {
-    assert.equal(
-      await page.locator('.brand-app-icon').evaluate((img) => img.complete && img.naturalWidth > 0),
-      true,
-    );
+    const brand = page.locator('.brand-symbol');
+    assert.equal(await brand.getAttribute('data-symbol'), 'books');
+    assert.ok((await brand.locator('path').count()) > 0);
+    const brandBox = await brand.boundingBox();
+    assert.equal(brandBox.width, 27);
+    assert.equal(brandBox.height, 27);
     const symbols = await page
       .locator('.shortcuts svg')
       .evaluateAll((nodes) => nodes.map((n) => n.dataset.symbol));
@@ -78,6 +81,81 @@ try {
     );
     await capture('library-light');
   });
+  await check(
+    'Course counts appear on hover and selection without moving or resizing the course label',
+    async () => {
+      const course = page.locator('.course-row').filter({ hasText: 'Alpha 课程' });
+      const label = course.locator('.course-label');
+      const count = course.locator('.count');
+      await b('隐藏侧栏').hover();
+      const before = await label.boundingBox();
+      await page.waitForFunction(() => {
+        const row = document.querySelector('.course-row');
+        return (
+          row.querySelector('.count').getBoundingClientRect().left >=
+          row.getBoundingClientRect().right
+        );
+      });
+      await course.hover();
+      await page.waitForFunction(() => {
+        const row = document.querySelector('.course-row');
+        return (
+          row.querySelector('.count').getBoundingClientRect().right <=
+          row.getBoundingClientRect().right
+        );
+      });
+      const hovered = await label.boundingBox();
+      assert.equal(hovered.x, before.x);
+      assert.equal(hovered.width, before.width);
+      await course.click();
+      await page.getByRole('heading', { name: 'Alpha 课程', exact: true }).waitFor();
+      await b('隐藏侧栏').hover();
+      assert.equal(await course.getAttribute('aria-current'), 'page');
+      const selected = await label.boundingBox();
+      assert.equal(selected.x, before.x);
+      assert.equal(selected.width, before.width);
+      const rowBox = await course.boundingBox(),
+        countBox = await count.boundingBox();
+      assert.ok(countBox.x >= rowBox.x && countBox.x + countBox.width <= rowBox.x + rowBox.width);
+      await nav('全部资料');
+    },
+  );
+  await check(
+    'Collapsing the sidebar expands the canvas and preserves course selection, filters and history navigation',
+    async () => {
+      await select('学期', '2026 春季');
+      const course = page.locator('.course-row').filter({ hasText: 'Alpha 课程' });
+      await course.click();
+      await page.getByRole('heading', { name: 'Alpha 课程', exact: true }).waitFor();
+      const sidebar = await page.locator('.sidebar').boundingBox(),
+        before = await page.locator('.main-pane').boundingBox();
+      assert.equal(await b('隐藏侧栏').getAttribute('aria-expanded'), 'true');
+      await b('隐藏侧栏').click();
+      await page.locator('.sidebar').waitFor({ state: 'hidden' });
+      assert.equal(await b('显示侧栏').getAttribute('aria-expanded'), 'false');
+      const expanded = await page.locator('.main-pane').boundingBox();
+      assert.ok(Math.abs(expanded.width - before.width - sidebar.width) < 2);
+      assert.ok(await page.getByRole('heading', { name: 'Alpha 课程', exact: true }).isVisible());
+      await capture('sidebar-collapsed');
+      await b('后退').click();
+      await page.getByRole('heading', { name: '全部资料', exact: true }).waitFor();
+      await b('前进').click();
+      await page.getByRole('heading', { name: 'Alpha 课程', exact: true }).waitFor();
+      assert.equal(await page.locator('.sidebar').isVisible(), false);
+      await b('显示侧栏').click();
+      await page.locator('.sidebar').waitFor({ state: 'visible' });
+      assert.equal(await b('隐藏侧栏').getAttribute('aria-expanded'), 'true');
+      assert.equal(await course.getAttribute('aria-current'), 'page');
+      assert.equal(await page.getByLabel('学期', { exact: true }).inputValue(), '2026 春季');
+      assert.equal(await page.getByLabel('课程状态', { exact: true }).inputValue(), 'active');
+      assert.equal(await page.locator('.course-row').count(), 9);
+      const restored = await page.locator('.main-pane').boundingBox();
+      assert.equal(restored.x, before.x);
+      assert.equal(restored.width, before.width);
+      await nav('全部资料');
+      await select('学期', '全部学期');
+    },
+  );
   await check(
     'Mouse selection filters real courses and compact controls retain 12px type',
     async () => {
@@ -319,6 +397,7 @@ try {
     },
   );
   assert.deepEqual(errors, []);
+  completed = true;
 } finally {
   await fs.writeFile(
     path.join(evidence, 'controls-parity-report.json'),
@@ -334,7 +413,7 @@ try {
     ),
   );
   if (app) {
-    if (checks.length < 9) await app.evaluate(({ app }) => app.exit());
+    if (!completed) await app.evaluate(({ app }) => app.exit());
     else await app.close();
   }
 }

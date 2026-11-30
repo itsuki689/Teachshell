@@ -1,0 +1,144 @@
+/* Native ContentView proportions, expressed in logical pixels (the reference is 2×). */
+.app-shell {
+  --sidebar-width: 235px;
+}
+.titlebar {
+  padding: 0 12px 0 0;
+  background: color-mix(in srgb, var(--sidebar) 45%, var(--bg));
+}
+.titlebar-sidebar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 var(--sidebar-width);
+  padding: 0 12px 0 88px;
+}
+.titlebar-sidebar button {
+  -webkit-app-region: no-drag;
+  color: var(--muted);
+}
+.sidebar-collapsed .titlebar-sidebar {
+  flex-basis: 128px;
+}
+.titlebar-actions {
+  gap: 14px;
+  padding-left: 10px;
+}
+.history-navigation {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 1px 3px;
+  border-radius: 20px;
+  background: var(--bg);
+  box-shadow: 0 3px 15px #00000004;
+}
+.history-navigation .icon-button {
+  width: 32px;
+  height: 34px;
+  border-radius: 50%;
+}
+.titlebar .workspace-search-field {
+  background: var(--bg);
+  box-shadow: 0 3px 18px #00000004;
+}
+.titlebar .workspace-search-field:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.sidebar {
+  width: var(--sidebar-width);
+  padding: 0 14px;
+  background: color-mix(in srgb, var(--sidebar) 80%, var(--bg));
+}
+.sidebar .brand {
+  gap: 12px;
+  padding: 24px 6px 20px;
+}
+.sidebar .brand-symbol {
+  width: 27px;
+  height: 27px;
+}
+.sidebar .brand strong {
+  font-size: 19px;
+  letter-spacing: -0.4px;
+}
+.sidebar .brand span {
+  letter-spacing: 0;
+}
+.sidebar select.choice-control {
+  background-color: var(--bg);
+}
+.sidebar .semester {
+  min-height: 32px;
+  margin-bottom: 12px;
+}
+.sidebar .shortcuts {
+  gap: 2px;
+  margin-bottom: 6px;
+}
+.sidebar .shortcuts button {
+  min-height: 36px;
+  color: color-mix(in srgb, var(--text) 80%, transparent);
+}
+.sidebar .paired-nav {
+  gap: 6px;
+  padding-bottom: 12px;
+}
+.sidebar .paired-nav button {
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  height: 48px;
+  font-size: 11px;
+  padding: 4px;
+}
+.sidebar .sidebar-section {
+  margin: 12px 0 10px;
+  gap: 8px;
+}
+.sidebar .course-row {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 35px 0 9px;
+  gap: 9px;
+  border-radius: 7px;
+}
+.sidebar .course-label > span {
+  font-weight: 400;
+}
+.sidebar .course-row.active .course-label > span {
+  font-weight: 600;
+}
+.sidebar .course-row > .count {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 25px;
+  display: grid;
+  place-items: center;
+  border-left: 2px solid var(--course-color);
+  background: color-mix(in srgb, var(--course-color) 16%, var(--sidebar));
+  color: var(--text);
+  font-size: 10px;
+  transform: translateX(27px);
+  transition: transform 180ms ease-out;
+}
+.sidebar .course-row:is(.active, :hover, :focus-visible) > .count {
+  transform: translateX(0);
+}
+.statusbar {
+  background: var(--bg);
+  font-size: 11px;
+}
+@media (max-width: 1150px) {
+  .app-shell {
+    --sidebar-width: 215px;
+  }
+  .titlebar-actions {
+    gap: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar .course-row > .count {
+    transition: none;
+  }
+}

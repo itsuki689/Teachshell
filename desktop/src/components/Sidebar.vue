@@ -4,7 +4,6 @@ import { computed, ref, watch } from 'vue';
 import { Archive } from 'lucide-vue-next';
 import CourseSelectionEffect from './CourseSelectionEffect.vue';
 import AppSymbol from './AppSymbol.vue';
-import appIcon from '../../build-assets/icon.png';
 import type { Course } from '../../shared/model';
 import { useLibrary } from '../stores/library';
 import { useWorkspaceUI } from '../stores/workspace-ui';
@@ -44,6 +43,13 @@ const courses = computed(() =>
       (archive.value === 'all' || c.isArchived === (archive.value === 'archived')),
   ),
 );
+const materialCounts = computed(() => {
+  const counts = new Map<string, number>();
+  for (const material of store.state.materials) {
+    if (material.courseID) counts.set(material.courseID, (counts.get(material.courseID) ?? 0) + 1);
+  }
+  return counts;
+});
 const nav = [
   { id: 'all', title: '全部资料', icon: 'tray-full' },
   { id: 'favorites', title: '我的收藏', icon: 'star' },
@@ -77,14 +83,7 @@ async function drop(e: DragEvent, courseID?: string) {
 <template>
   <aside class="sidebar">
     <div class="brand">
-      <img
-        class="brand-app-icon"
-        :src="appIcon"
-        alt="Teachshell 应用图标"
-        width="40"
-        height="40"
-        draggable="false"
-      />
+      <AppSymbol class="brand-symbol" name="books" :size="27" />
       <div><strong>Teachshell</strong><span>每一份知识，都有位置</span></div>
     </div>
     <select v-choice v-model="semester" aria-label="学期" class="semester">
@@ -106,14 +105,16 @@ async function drop(e: DragEvent, courseID?: string) {
         <AppSymbol :name="n.icon" :size="18" />
       </button>
     </nav>
-    <nav class="paired-nav">
+    <nav class="paired-nav" aria-label="工作区">
       <button
         :class="{ active: store.route === 'plans' || store.route === 'timetable' }"
+        :aria-current="store.route === 'plans' || store.route === 'timetable' ? 'page' : undefined"
         @click="ui.openSchedule()"
       >
         <AppSymbol name="calendar" :size="17" />计划</button
       ><button
         :class="{ active: store.route === 'assistant' }"
+        :aria-current="store.route === 'assistant' ? 'page' : undefined"
         @click="store.navigate('assistant')"
       >
         <AppSymbol name="sparkles" :size="17" />AI 助手
@@ -139,6 +140,9 @@ async function drop(e: DragEvent, courseID?: string) {
         :key="c.id"
         class="course-row"
         :class="{ active: store.courseID === c.id }"
+        :aria-current="store.courseID === c.id ? 'page' : undefined"
+        :aria-label="c.name"
+        :aria-description="`${materialCounts.get(c.id) ?? 0} 份资料`"
         :style="{ '--course-color': c.colorHex }"
         :title="[c.name, c.teacher, c.semester].filter(Boolean).join(' · ')"
         @click="store.navigate('course:' + c.id)"
@@ -158,8 +162,8 @@ async function drop(e: DragEvent, courseID?: string) {
         <span class="course-marker" /><span class="course-label"
           ><span>{{ c.name }}</span
           ><small v-if="c.teacher">{{ c.teacher }}</small></span
-        ><Archive v-if="c.isArchived" :size="12" /><span class="count">{{
-          store.state.materials.filter((m) => m.courseID === c.id).length
+        ><Archive v-if="c.isArchived" :size="12" /><span class="count" aria-hidden="true">{{
+          materialCounts.get(c.id) ?? 0
         }}</span>
       </button>
       <p v-if="!courses.length" class="sidebar-empty">添加课程，开始整理资料</p>

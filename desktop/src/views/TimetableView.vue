@@ -64,7 +64,7 @@ const creatingPlan = ref<{
   createMenu = ref(false),
   editingOccurrence = ref<PlanOccurrence>();
 import Modal from '../components/Modal.vue';
-import { addPlanDays } from '../../shared/plans';
+import { addPlanDays, readPlan } from '../../shared/plans';
 import type { PlanOccurrence } from '../../shared/plans';
 import {
   scheduleTimeline,
@@ -254,7 +254,10 @@ const dateTitle = computed(() =>
     ? `${ui.day.slice(0, 4)} 年 ${Number(ui.day.slice(5, 7))} 月`
     : scheduleMode.value === 'agenda'
       ? selectedLabel.value
-      : `${scheduleWeekDays(ui.day)[0]} — ${scheduleWeekDays(ui.day)[6]}`,
+      : scheduleWeekDays(ui.day)
+          .filter((_, index) => index === 0 || index === 6)
+          .map((day) => `${Number(day.slice(5, 7))}月${Number(day.slice(8))}日`)
+          .join('–'),
 );
 function applyDateShift(offset: number) {
   if (undatedWeek.value) week.value += offset;
@@ -523,6 +526,14 @@ const sections = computed(() =>
 const timeline = computed(() =>
   scheduleTimeline(viewportHeight.value, sections.value, term.value?.sectionTimes ?? []),
 );
+const restBands = computed(() => {
+  const value = timeline.value;
+  return [
+    { start: 0, end: value.times[0]?.startMinute ?? 0 },
+    ...(value.lunch ? [value.lunch] : []),
+    { start: value.times.at(-1)?.endMinute ?? 1440, end: 1440 },
+  ].filter((band) => band.end > band.start);
+});
 const makeTimelineDays = (date: string) =>
   makeDays(date).map((day) => {
     const events: TimelineEvent[] = [];
@@ -1321,7 +1332,7 @@ function time(item: TimetableOccurrence) {
   >
     <ScheduleQuickAdd v-if="quickPlan" v-bind="quickPlan" @close="quickPlan = undefined" />
     <aside class="schedule-options" aria-label="计划选项与当天安排">
-      <div class="schedule-options-scroll">
+      <div class="schedule-options-heading">
         <header class="workspace-header">
           <div class="heading-block">
             <h1>计划</h1>
@@ -1354,6 +1365,9 @@ function time(item: TimetableOccurrence) {
             >
               <Download :size="15" />
             </button>
+            <button v-if="term" title="学期与作息设置" aria-label="学期设置" @click="openSettings">
+              <Settings2 :size="16" /><span class="visually-hidden">学期设置</span>
+            </button>
           </div>
         </header>
         <div class="schedule-view-switch segmented" role="group" aria-label="计划视图">
@@ -1382,6 +1396,8 @@ function time(item: TimetableOccurrence) {
             日
           </button>
         </div>
+      </div>
+      <div class="schedule-options-scroll">
         <div class="filter-bar schedule-filters">
           <select v-choice v-model="selected" aria-label="课表学期" :disabled="!terms.length">
             <option v-if="scheduleMode !== 'week' || !terms.length" value="">全部学期</option>
@@ -1404,17 +1420,7 @@ function time(item: TimetableOccurrence) {
               ><input type="checkbox" v-model="filters.showsFixed" />固定</label
             ><label class="check-label"><input type="checkbox" v-model="showPlans" />活动</label>
           </div>
-          <button v-if="term" @click="openSettings"><Settings2 :size="15" />学期设置</button>
         </div>
-        <label v-if="scheduleMode === 'week'" class="check-label quick-plan-toggle">
-          <input
-            type="checkbox"
-            :checked="store.state.allowQuickPlans !== false"
-            :disabled="!!store.busy"
-            @change="toggleQuickPlans"
-          />
-          允许快捷添加计划
-        </label>
         <template v-if="scheduleMode === 'week'">
           <div v-if="term" class="timetable-mode" role="group" aria-label="课表视图">
             <button
@@ -1431,17 +1437,29 @@ function time(item: TimetableOccurrence) {
               时间网格
             </button>
           </div>
-          <div v-if="mode === 'timeline'" class="timeline-controls">
-            <label class="check-label"
-              ><input
+          <div class="schedule-adjustments">
+            <label v-if="mode === 'timeline'" class="schedule-switch">
+              <span>编辑固定计划</span>
+              <input
                 type="checkbox"
+                aria-label="编辑固定课程与计划"
                 v-model="fixedEditing"
                 :disabled="!filters.showsFixed"
-              />编辑固定课程与计划</label
-            >
+              />
+            </label>
+            <label class="schedule-switch quick-plan-toggle">
+              <span>允许快捷计划</span>
+              <input
+                type="checkbox"
+                aria-label="允许快捷添加计划"
+                :checked="store.state.allowQuickPlans !== false"
+                :disabled="!!store.busy"
+                @change="toggleQuickPlans"
+              />
+            </label>
           </div>
           <div
-            v-if="mode === 'timeline'"
+            v-if="mode === 'timeline' && chosen"
             class="timeline-selection"
             :style="chosen ? { '--selected-event-color': chosen.color } : undefined"
             aria-label="选中时间安排"
@@ -1575,7 +1593,6 @@ function time(item: TimetableOccurrence) {
         </button>
         <div class="selected-day-plans" role="complementary" aria-label="选中日期安排">
           <strong>{{ selectedLabel }}</strong>
-          <span class="muted small">{{ selectedEvents.length }} 项安排</span>
           <ScheduleEventRows
             :events="selectedEvents"
             compact
@@ -1610,7 +1627,13 @@ function time(item: TimetableOccurrence) {
             >
               <strong>{{ task.title }}</strong
               ><small>{{
-                task.cancelledAt ? '含已取消的安排' : task.completedAt ? '已完成' : '查看计划详情'
+                task.cancelledAt
+                  ? '含已取消的安排'
+                  : task.completedAt
+                    ? '已完成'
+                    : readPlan(toRaw(task)).hasExecutionTime
+                      ? '查看计划详情'
+                      : '尚未安排时间'
               }}</small>
             </button></template
           >
@@ -1855,7 +1878,9 @@ function time(item: TimetableOccurrence) {
                 :style="{ left: page.offset * 100 + '%' }"
               >
                 <div class="timeline-header">
-                  <span class="timeline-label">北京时间</span>
+                  <span class="timeline-label" title="按北京时间显示"
+                    ><span>时间</span><span>节次</span></span
+                  >
                   <button
                     v-for="day in page.days"
                     :key="day.weekday"
@@ -1866,16 +1891,22 @@ function time(item: TimetableOccurrence) {
                     @click="ui.day = day.key"
                   >
                     <strong>{{ day.weekday }}</strong
-                    ><span>{{ day.key.slice(5) || '学期外' }}</span>
-                    <small
-                      v-if="day.untimed.length"
-                      :title="
-                        day.untimed
-                          .map((p) => p.task.title + (p.isDeadline ? '（截止）' : '（全天）'))
-                          .join('、')
-                      "
-                      >{{ day.untimed.length }} 项全天 / 截止</small
-                    >
+                    ><span class="weekday-date"
+                      >{{
+                        day.key
+                          ? `${Number(day.key.slice(5, 7))}/${Number(day.key.slice(8))}`
+                          : '学期外'
+                      }}<small
+                        v-if="day.untimed.length"
+                        class="weekday-marker"
+                        :class="{ deadline: day.untimed.some((plan) => plan.isDeadline) }"
+                        :aria-label="`${day.untimed.length} 项全天或截止安排`"
+                        :title="
+                          day.untimed
+                            .map((p) => p.task.title + (p.isDeadline ? '（截止）' : '（全天）'))
+                            .join('、')
+                        "
+                    /></span>
                   </button>
                 </div>
                 <div
@@ -1887,6 +1918,27 @@ function time(item: TimetableOccurrence) {
                   "
                 >
                   <div class="timeline-axis">
+                    <span
+                      v-if="(timeline.times[0]?.startMinute ?? 0) > 0"
+                      class="axis-break"
+                      :style="{
+                        top: '0px',
+                        height: timeline.y(timeline.times[0]?.startMinute ?? 0) + 'px',
+                      }"
+                      >早间</span
+                    >
+                    <span
+                      v-if="(timeline.times.at(-1)?.endMinute ?? 1440) < 1440"
+                      class="axis-break"
+                      :style="{
+                        top: timeline.y(timeline.times.at(-1)?.endMinute ?? 1440) + 'px',
+                        height:
+                          timeline.height -
+                          timeline.y(timeline.times.at(-1)?.endMinute ?? 1440) +
+                          'px',
+                      }"
+                      >夜间</span
+                    >
                     <template v-for="s in timeline.times" :key="s.section">
                       <span class="axis-time" :style="{ top: timeline.y(s.startMinute) + 'px' }">{{
                         !term || term.sectionTimes.some((t) => t.section === s.section)
@@ -1927,7 +1979,7 @@ function time(item: TimetableOccurrence) {
                       :key="day.weekday"
                       :class="[
                         page.offset === 0 ? 'timeline-day' : 'timeline-ghost-day',
-                        { outside: day.day === undefined },
+                        { outside: day.day === undefined, selected: day.key === ui.day },
                       ]"
                       :data-day="day.key"
                       tabindex="0"
@@ -1937,6 +1989,15 @@ function time(item: TimetableOccurrence) {
                       @lostpointercapture="clearDrag"
                       @keydown.enter.self.prevent="createPlan('empty', day.key)"
                     >
+                      <div
+                        v-for="band in restBands"
+                        :key="band.start"
+                        class="timeline-rest-band"
+                        :style="{
+                          top: timeline.y(band.start) + 'px',
+                          height: timeline.y(band.end) - timeline.y(band.start) + 'px',
+                        }"
+                      />
                       <div
                         v-if="creation?.day === day.key && creation.active && creation.range"
                         class="creation-preview"
@@ -2886,5 +2947,377 @@ function time(item: TimetableOccurrence) {
 }
 .reference-date {
   padding-top: 12px;
+}
+</style>
+
+<style scoped>
+/* Match ScheduleWorkspace and ScheduleWeekMetrics: a quiet inspector and one
+   bounded week canvas with separate time and teaching-period columns. */
+.schedule-workspace {
+  --schedule-label-width: 112px;
+  --schedule-time-width: 54px;
+  --schedule-grid-line: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.schedule-workspace .schedule-options {
+  background: var(--bg);
+}
+.schedule-options-heading {
+  flex: none;
+  padding-bottom: 10px;
+  background: var(--bg);
+}
+.schedule-workspace .schedule-options .workspace-header {
+  min-height: 52px;
+  padding: 12px 16px 8px;
+  gap: 8px;
+}
+.schedule-workspace .schedule-options .workspace-header .toolbar-controls {
+  position: static;
+  margin-left: auto;
+  gap: 0;
+}
+.schedule-workspace .schedule-options .workspace-header .toolbar-controls > button {
+  width: 25px;
+  min-width: 25px;
+  height: 28px;
+  border-radius: 6px;
+}
+.schedule-options .workspace-header button:hover {
+  background: var(--selection);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.schedule-workspace .schedule-view-switch {
+  width: max-content;
+  margin: 3px auto 6px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 7%, var(--bg));
+  padding: 0;
+}
+.schedule-workspace .schedule-view-switch button {
+  min-width: 38px;
+  min-height: 27px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.schedule-workspace .schedule-view-switch button.active {
+  background: var(--accent-control) !important;
+  color: white;
+  box-shadow: none;
+}
+.schedule-options-scroll {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.schedule-workspace .schedule-options .schedule-filters {
+  padding: 6px 16px 12px;
+  gap: 9px;
+}
+.schedule-filters :is(select, input:not([type='checkbox'])) {
+  background-color: var(--bg);
+  min-height: 29px;
+  font-size: 12px;
+}
+.schedule-filters input:not([type='checkbox']) {
+  min-height: 27px;
+  padding: 5px 9px;
+  background: var(--surface);
+  border-color: transparent;
+}
+.schedule-kind-toggles {
+  padding-top: 2px;
+}
+.schedule-workspace .schedule-options .timetable-mode {
+  justify-content: flex-start;
+  padding: 0 16px;
+  gap: 12px;
+}
+.schedule-workspace .schedule-options .timetable-mode button {
+  flex: none;
+  min-height: 23px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+}
+.schedule-workspace .schedule-options .timetable-mode button.active {
+  color: var(--accent);
+  box-shadow: inset 0 -1px var(--accent);
+}
+.schedule-adjustments {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.schedule-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.schedule-switch input {
+  appearance: none;
+  width: 36px;
+  height: 20px;
+  min-height: 20px;
+  padding: 2px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 13%, var(--bg));
+  cursor: pointer;
+  flex: none;
+}
+.schedule-switch input::before {
+  content: '';
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #0002;
+}
+.schedule-switch input:checked {
+  background: var(--accent);
+}
+.schedule-switch input:checked::before {
+  transform: translateX(16px);
+}
+.schedule-switch input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.schedule-workspace .schedule-options .timeline-selection {
+  margin: 0 16px 12px;
+  padding: 12px;
+  border-radius: 8px;
+}
+.schedule-workspace .schedule-options .undo-timetable {
+  display: flex;
+  width: calc(100% - 32px);
+  margin: 0 16px 8px;
+  padding: 4px 0;
+  justify-content: flex-start;
+  min-height: 26px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+}
+.schedule-workspace .schedule-options .selected-day-plans {
+  margin: 8px 16px 0;
+  padding: 16px 0;
+  gap: 14px;
+}
+.selected-day-plans > strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+.selected-day-plans > h3 {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.selected-day-plans :deep(.schedule-event-row) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.selected-day-plans :deep(.schedule-event-content) {
+  padding: 3px 0;
+  gap: 10px;
+  align-items: flex-start;
+}
+.selected-day-plans :deep(.event-color:not(:has(svg))) {
+  width: 10px;
+  height: 10px;
+  min-height: 10px;
+  margin-top: 4px;
+  border-radius: 50%;
+}
+.selected-day-plans :deep(.event-description) {
+  gap: 4px;
+}
+.selected-day-plans :deep(.event-description strong),
+.selected-day-plans .loose-plan strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+.selected-day-plans .loose-plan {
+  border: 0;
+  padding: 3px 0;
+  border-radius: 0;
+  background: transparent;
+}
+.selected-day-plans .loose-plan small {
+  font-size: 10px;
+}
+.schedule-workspace .schedule-options .schedule-create {
+  padding: 10px 16px;
+  background: var(--bg);
+}
+.schedule-workspace .schedule-datebar {
+  background: var(--bg);
+  color: var(--accent);
+  gap: 7px;
+}
+.schedule-date-title {
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 1;
+}
+.academic-week-label {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text);
+}
+.schedule-workspace .academic-week-label .week-input {
+  width: 32px;
+  min-height: 24px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+}
+.schedule-workspace .timetable-scroll.timeline-canvas {
+  padding: 8px 10px;
+  container-type: inline-size;
+}
+.schedule-workspace .timeline-header {
+  grid-template-columns: var(--schedule-label-width) repeat(7, minmax(0, 1fr));
+  height: 44px;
+  background: var(--bg);
+  border: 0;
+}
+.timeline-header > button {
+  padding: 5px 2px;
+  gap: 4px;
+  border: 0;
+  font-size: 13px;
+}
+.timeline-header > button > span {
+  font-size: 11px;
+}
+.weekday-date {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.weekday-marker {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #30b9cd;
+}
+.weekday-marker.deadline {
+  background: #f34b54;
+}
+.timeline-header > button.selected {
+  background: color-mix(in srgb, var(--text) 10%, var(--bg));
+  color: var(--text);
+}
+.timeline-label {
+  display: grid;
+  grid-template-columns: var(--schedule-time-width) 1fr;
+  align-items: stretch;
+  padding: 0;
+}
+.timeline-label span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+.timeline-label span:first-child {
+  border-right: 1px solid var(--schedule-grid-line);
+}
+.timeline-axis {
+  width: var(--schedule-label-width);
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+.timeline-axis::after {
+  content: '';
+  position: absolute;
+  left: var(--schedule-time-width);
+  top: 0;
+  bottom: 0;
+  border-right: 1px solid var(--schedule-grid-line);
+  pointer-events: none;
+}
+.axis-time {
+  left: 0;
+  width: var(--schedule-time-width);
+  text-align: center;
+  background: var(--bg);
+  font-size: 11px;
+  z-index: 1;
+}
+.axis-section,
+.axis-break {
+  right: 0;
+  width: calc(var(--schedule-label-width) - var(--schedule-time-width));
+  border-top: 1px solid var(--schedule-grid-line);
+  background: color-mix(in srgb, var(--text) 2%, var(--bg));
+  font-size: 12px;
+}
+.axis-break {
+  font-size: 11px;
+}
+:is(.timeline-day, .timeline-ghost-day),
+.timeline-rule {
+  border-color: var(--schedule-grid-line);
+}
+:is(.timeline-day, .timeline-ghost-day).selected {
+  background: color-mix(in srgb, var(--text) 7%, var(--bg));
+}
+.timeline-rest-band {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--text) 2%, transparent);
+}
+:is(.timeline-event, .timeline-ghost-event) {
+  border-radius: 0;
+  background: color-mix(in srgb, var(--event-color) 14%, var(--bg));
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--event-color) 28%, transparent);
+}
+:is(.timeline-event, .timeline-ghost-event)[data-kind='plan'] {
+  border-radius: 6px;
+}
+.capturing-week :is(.timeline-day, .timeline-ghost-day).selected {
+  background: transparent;
+}
+@container (max-width: 620px) {
+  .week-viewport {
+    --schedule-label-width: 100px;
+    --schedule-time-width: 48px;
+  }
+}
+@media (max-width: 1150px) {
+  .schedule-workspace .schedule-datebar {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .schedule-workspace .schedule-datebar input:is([type='date'], [type='month']) {
+    width: 112px;
+  }
+  .schedule-options .workspace-header h1 {
+    font-size: 17px;
+  }
 }
 </style>
