@@ -692,6 +692,7 @@ try {
       await settings.waitFor();
       await settings.getByLabel('第一周周一（北京时间）', { exact: true }).fill('2026-09-07');
       await settings.getByLabel('学期周数', { exact: true }).fill('16');
+      await settings.getByRole('button', { name: '填入本科作息', exact: true }).click();
       await settings.getByLabel('第1节开始时间', { exact: true }).fill('08:00');
       await settings.getByLabel('第1节结束时间', { exact: true }).fill('08:50');
       await settings.getByLabel('第2节开始时间', { exact: true }).fill('09:00');
@@ -706,34 +707,37 @@ try {
       );
       assert.equal(saved.state.timetableTerms[0].meetings.length, 6);
       assert.equal(saved.state.courses.length, 7);
-      await page.getByRole('button', { name: '课表课程列表', exact: true }).click();
+      await page.locator('.timeline-board').waitFor();
+      await page.getByLabel('编辑固定课程与计划', { exact: true }).check();
       await page.getByLabel('课表周次', { exact: true }).selectOption('1');
-      await page.locator('.week-day').nth(0).getByText('高等数学 A', { exact: true }).waitFor();
-      assert.equal(await page.locator('.timetable-event').count(), 4);
-      await page.locator('.week-day').nth(0).getByText('08:00 – 09:50', { exact: true }).waitFor();
-      await page
-        .locator('.week-day')
-        .nth(0)
-        .getByRole('button', { name: '取消本次', exact: true })
-        .click();
+      await page.locator('.timeline-day').nth(0).getByText('高等数学 A', { exact: true }).waitFor();
+      assert.equal(await page.locator('.timeline-event[data-kind="course"]').count(), 4);
+      await page.locator('.timeline-day').nth(0).getByText('高等数学 A', { exact: true }).click();
+      const selection = page.getByLabel('选中时间安排', { exact: true });
+      await selection.getByText('08:00 – 09:50', { exact: false }).waitFor();
+      await selection.getByRole('button', { name: '取消本次', exact: true }).click();
       const confirmation = page.getByRole('dialog', { name: '取消这次课程？' });
       await confirmation.getByRole('button', { name: '取消本次', exact: true }).click();
       await until((s) => s.timetableTerms[0].cancellations.length === 1);
-      assert.equal(await page.locator('.timetable-event').count(), 3);
+      assert.equal(await page.locator('.timeline-event[data-kind="course"]').count(), 3);
       await page.getByText('调课与停课记录', { exact: true }).click();
       await page.getByRole('button', { name: '恢复课程', exact: true }).click();
       await until((s) => s.timetableTerms[0].cancellations.length === 0);
-      assert.equal(await page.locator('.timetable-event').count(), 4);
+      assert.equal(await page.locator('.timeline-event[data-kind="course"]').count(), 4);
       await page.screenshot({ path: path.join(evidence, 'teachshelf-electron-timetable.png') });
     },
   );
   await check(
     'Reschedule a real timetable occurrence to another day and restore its original slot',
     async () => {
-      const monday = page.locator('.week-day').nth(0),
-        tuesday = page.locator('.week-day').nth(1);
-      const original = monday.locator('.timetable-event').filter({ hasText: '高等数学 A' });
-      await original.getByRole('button', { name: '调整本次', exact: true }).click();
+      const monday = page.locator('.timeline-day').nth(0),
+        tuesday = page.locator('.timeline-day').nth(1);
+      const original = monday
+        .locator('.timeline-event[data-kind="course"]')
+        .filter({ hasText: '高等数学 A' });
+      await original.click();
+      const selection = page.getByLabel('选中时间安排', { exact: true });
+      await selection.getByRole('button', { name: '调整本次', exact: true }).click();
       const editor = page.getByRole('dialog', { name: '调整本次课程' });
       await editor.getByLabel('调至日期（北京时间）', { exact: true }).fill('2026-09-08');
       await editor.getByLabel('起始节次', { exact: true }).fill('3');
@@ -746,11 +750,15 @@ try {
       await editor.waitFor({ state: 'hidden' });
       await until((s) => s.timetableTerms[0].reschedules.length === 1);
       await original.waitFor({ state: 'hidden' });
-      const moved = tuesday.locator('.timetable-event').filter({ hasText: '高等数学 A' });
+      const moved = tuesday
+        .locator('.timeline-event[data-kind="course"]')
+        .filter({ hasText: '高等数学 A' });
       await moved.waitFor();
-      assert.match(await moved.innerText(), /10:10 – 11:50/);
+      assert.equal(await moved.getAttribute('data-start'), '610');
+      assert.equal(await moved.getAttribute('data-end'), '710');
       assert.match(await moved.innerText(), /调课教室 301/);
-      await moved.getByRole('button', { name: '还原调课', exact: true }).click();
+      await moved.click();
+      await selection.getByRole('button', { name: '还原调课', exact: true }).click();
       await page
         .getByRole('dialog', { name: '还原这次调课？' })
         .getByRole('button', { name: '还原调课', exact: true })
@@ -758,21 +766,26 @@ try {
       await until((s) => s.timetableTerms[0].reschedules.length === 0);
       await moved.waitFor({ state: 'hidden' });
       await original.waitFor();
-      assert.match(await original.innerText(), /08:00 – 09:50/);
+      assert.equal(await original.getAttribute('data-start'), '480');
+      assert.equal(await original.getAttribute('data-end'), '590');
     },
   );
   await check(
     'Timetable month visibility updates actual month projection without changing scheduled times',
     async () => {
       const original = page
-        .locator('.week-day')
+        .locator('.timeline-day')
         .nth(0)
-        .locator('.timetable-event')
+        .locator('.timeline-event[data-kind="course"]')
         .filter({ hasText: '高等数学 A' });
       const before = (await snapshot()).state.timetableTerms[0].meetings.find(
         (m) => m.title === '高等数学 A' && m.weekday === 1,
       );
-      await original.getByRole('checkbox', { name: '月历显示 高等数学 A', exact: true }).check();
+      await original.click();
+      await page
+        .getByLabel('选中时间安排', { exact: true })
+        .getByRole('checkbox', { name: '月历显示 高等数学 A', exact: true })
+        .check();
       const shown = await until(
         (s) => s.timetableTerms[0].meetings.find((m) => m.id === before.id)?.showInMonth === true,
       );
@@ -805,9 +818,14 @@ try {
       );
       if (await page.getByRole('button', { name: '查看课表', exact: true }).isVisible())
         await page.getByRole('button', { name: '查看课表', exact: true }).click();
-      await page.getByRole('button', { name: '课表课程列表', exact: true }).click();
+      await page.locator('.timeline-board').waitFor();
+      await page.getByLabel('编辑固定课程与计划', { exact: true }).check();
       await page.getByLabel('课表周次', { exact: true }).selectOption('1');
-      await original.getByRole('checkbox', { name: '月历显示 高等数学 A', exact: true }).check();
+      await original.click();
+      await page
+        .getByLabel('选中时间安排', { exact: true })
+        .getByRole('checkbox', { name: '月历显示 高等数学 A', exact: true })
+        .check();
       await until(
         (s) => s.timetableTerms[0].meetings.find((m) => m.id === before.id)?.showInMonth === true,
       );

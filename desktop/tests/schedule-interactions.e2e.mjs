@@ -97,7 +97,18 @@ async function screenshot(name) {
   assert.equal(await page.locator('vite-error-overlay').count(), 0);
   await page.screenshot({ path: path.join(evidence, name + '.png') });
 }
+async function selectAnchorDay() {
+  const workspace = page.locator('.schedule-workspace');
+  if (
+    (await workspace.getAttribute('data-view')) === 'week' &&
+    !(await workspace.getAttribute('data-selected-day'))
+  ) {
+    const day = await workspace.getAttribute('data-day');
+    await page.getByRole('button', { name: '选择日期 ' + day, exact: true }).click();
+  }
+}
 async function openDetails() {
+  await selectAnchorDay();
   await page
     .getByRole('complementary', { name: '选中日期安排' })
     .getByRole('button', { name: /查看安排 详细课程|查看月历课程 详细课程/ })
@@ -222,6 +233,7 @@ try {
       await close('课程详情');
       for (const label of ['计划月历视图', '查看课表', '计划日程视图']) {
         await mode(label);
+        await selectAnchorDay();
         const rows = page
           .locator('.selected-day-plans .schedule-event-row')
           .filter({ hasText: '详细课程' });

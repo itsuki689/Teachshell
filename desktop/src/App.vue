@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const api = window.teachshelf;
+import './styles/scroll-elasticity.css';
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   AlertCircle,

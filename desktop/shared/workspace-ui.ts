@@ -2,7 +2,6 @@ export interface DisplayPreferences {
   scheduleMode: 'week' | 'month' | 'agenda';
   libraryLayout: 'list' | 'grid';
   planMode: 'list' | 'agenda' | 'month';
-  timetableMode: 'list' | 'timeline';
 }
 export function readDisplayPreferences(value: unknown): DisplayPreferences {
   const v = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
@@ -11,7 +10,6 @@ export function readDisplayPreferences(value: unknown): DisplayPreferences {
       v.scheduleMode === 'month' || v.scheduleMode === 'agenda' ? v.scheduleMode : 'week',
     libraryLayout: v.libraryLayout === 'grid' ? 'grid' : 'list',
     planMode: v.planMode === 'month' || v.planMode === 'agenda' ? v.planMode : 'list',
-    timetableMode: v.timetableMode === 'list' ? 'list' : 'timeline',
   };
 }
 /** Match Swift's whitespace-separated, case-insensitive AND search across fields. */

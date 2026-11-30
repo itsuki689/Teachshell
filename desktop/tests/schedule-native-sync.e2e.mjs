@@ -38,6 +38,14 @@ async function settle() {
   );
 }
 async function wheel(dx, dy, count = 6) {
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].webContents.emit(
+      'input-event',
+      {},
+      { type: 'gestureScrollBegin' },
+    ),
+  );
+  await page.waitForTimeout(20);
   for (let i = 0; i < count; i++) {
     await page
       .locator('.timeline-day, .month-board, .schedule-day-view')
@@ -51,6 +59,13 @@ async function wheel(dx, dy, count = 6) {
       });
     await page.waitForTimeout(18);
   }
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].webContents.emit(
+      'input-event',
+      {},
+      { type: 'gestureScrollEnd' },
+    ),
+  );
   await page.waitForTimeout(140);
 }
 try {

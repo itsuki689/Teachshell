@@ -24,6 +24,14 @@ export function useWeekMotion(strip: Ref<HTMLElement | undefined>, enabled: () =
     animation = undefined;
     if (strip.value) strip.value.style.transform = '';
   }
+  function begin() {
+    token++;
+    if (!available()) {
+      reset();
+      return 0;
+    }
+    return stop();
+  }
   function drag(x: number) {
     if (!available()) return;
     animation?.cancel();
@@ -70,5 +78,5 @@ export function useWeekMotion(strip: Ref<HTMLElement | undefined>, enabled: () =
     reset();
     reduced.removeEventListener('change', reset);
   });
-  return { navigate, drag, reset, stop, settle, available };
+  return { navigate, begin, drag, reset, stop, settle, available };
 }

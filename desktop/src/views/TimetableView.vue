@@ -40,7 +40,7 @@ import { useWeekMotion } from '../composables/useWeekMotion';
 import { useScheduleMotion } from '../composables/useScheduleMotion';
 import { scheduleTitleLines } from '../../shared/schedule-presentation';
 import PlansView from './PlansView.vue';
-import { ScheduleGesture } from '../../shared/schedule-navigation';
+import { ScheduleGesture, weekDragTranslation } from '../../shared/schedule-navigation';
 import { useScheduleCursor } from '../composables/useScheduleCursor';
 import ScheduleQuickAdd from '../components/ScheduleQuickAdd.vue';
 import { quickPlanRange } from '../../shared/schedule-quick-add';
@@ -101,12 +101,7 @@ const dateDraft = ref(ui.day);
 const dayShowsCursor = computed(
   () => cursor.value.style !== 'hidden' && cursorTime.value.day === ui.day,
 );
-const {
-  timetableTermID: selected,
-  timetableMode: mode,
-  scheduleMode,
-  scheduleFilters: filters,
-} = storeToRefs(ui);
+const { timetableTermID: selected, scheduleMode, scheduleFilters: filters } = storeToRefs(ui);
 const editing = ref(false),
   monday = ref(''),
   weekCount = ref(20),
@@ -131,7 +126,33 @@ watch([() => ui.day, scheduleMode], async () => {
   agendaScroll.value?.scrollTo({ top: 0 });
 });
 const selectedEventID = ref(''),
+  selectedDay = ref<string>(),
   viewportHeight = ref(600);
+// ui.day is the navigation anchor; only a deliberate date/card action highlights a day.
+function clearSelection() {
+  selectedDay.value = undefined;
+  selectedEventID.value = '';
+}
+function selectDay(day: string) {
+  ui.day = day;
+  selectedDay.value = day;
+  selectedEventID.value = '';
+}
+watch(
+  () => ui.day,
+  () => {
+    clearDrag();
+    clearSelection();
+  },
+  { flush: 'sync' },
+);
+function clearCanvasSelection(event: PointerEvent) {
+  if (
+    event.button === 0 &&
+    !(event.target as HTMLElement).closest('.timeline-event,.timeline-resize,.weekday-heading')
+  )
+    clearSelection();
+}
 let viewportObserver: ResizeObserver | undefined;
 watch(
   timelineBody,
@@ -209,6 +230,9 @@ const rawState = computed(() => toRaw(store.state));
 const eventsOn = (day: string, month = false) =>
   scheduleEvents(day, rawState.value, selection.value, month);
 const selectedEvents = computed(() => eventsOn(ui.day, scheduleMode.value === 'month'));
+const hasDaySelection = computed(
+  () => scheduleMode.value !== 'week' || (!!selectedDay.value && !undatedWeek.value),
+);
 const monthEvents = computed(() =>
   Object.fromEntries(scheduleMonthDays(ui.day).map((day) => [day, eventsOn(day, true)])),
 );
@@ -275,6 +299,7 @@ const dateTitle = computed(() =>
           .join('–'),
 );
 function applyDateShift(offset: number) {
+  clearSelection();
   if (undatedWeek.value) week.value += offset;
   else ui.day = shiftScheduleDay(ui.day, scheduleMode.value, offset);
 }
@@ -316,40 +341,58 @@ function shiftDate(offset: number) {
 let gesture: ScheduleGesture | undefined, gestureTimer: ReturnType<typeof setTimeout> | undefined;
 let gestureSurface: HTMLElement | undefined,
   gestureConsumed = false,
-  gestureBottom = false;
+  gestureBottom = false,
+  gestureBase = 0,
+  gestureMotionStarted = false,
+  gestureLastTime = -Infinity,
+  gestureLastTrusted = false;
 let nativeScrollActive = false,
-  nativeScrollTail = false;
-let nativeTailTimer: ReturnType<typeof setTimeout> | undefined;
+  nativePhasesSeen = false;
+let pendingNativeWheel:
+  { event: WheelEvent; time: number; mode: typeof scheduleMode.value } | undefined;
 let releaseScrollPhase: (() => void) | undefined;
 function scrollPhase(phase: 'begin' | 'end') {
-  if (!document.hasFocus() || document.querySelector('.modal-backdrop')) {
+  if (!document.hasFocus() || document.querySelector('.modal-backdrop:not([inert])')) {
     cancelGesture();
     return;
   }
   if (phase === 'end' && !nativeScrollActive) return;
   clearTimeout(gestureTimer);
-  clearTimeout(nativeTailTimer);
   if (phase === 'begin') {
-    if (gesture) finishGesture();
+    const lead = pendingNativeWheel;
+    pendingNativeWheel = undefined;
+    // Chromium can deliver the first DOM wheel before its native begin IPC.
+    // Adopt that first fallback contact, rather than releasing it twice.
+    const adoptsFallback =
+      !nativeScrollActive && gestureLastTrusted && performance.now() - gestureLastTime <= 64;
+    if (gesture && !adoptsFallback) cancelGesture();
+    nativePhasesSeen = true;
     nativeScrollActive = true;
-    nativeScrollTail = false;
+    if (
+      lead &&
+      performance.now() - lead.time <= 64 &&
+      lead.mode === scheduleMode.value &&
+      lead.event.target instanceof HTMLElement &&
+      lead.event.target.isConnected
+    )
+      scheduleWheel(lead.event, lead.time);
   } else if (nativeScrollActive) {
     nativeScrollActive = false;
-    nativeScrollTail = true;
+    gesture?.release(performance.now());
     finishGesture();
-    nativeTailTimer = setTimeout(() => {
-      nativeScrollTail = false;
-    }, 100);
   }
 }
 function cancelGesture() {
   nativeScrollActive = false;
-  nativeScrollTail = false;
-  clearTimeout(nativeTailTimer);
+  pendingNativeWheel = undefined;
   clearTimeout(gestureTimer);
   gesture = undefined;
   gestureSurface = undefined;
   gestureConsumed = false;
+  gestureBase = 0;
+  gestureMotionStarted = false;
+  gestureLastTime = -Infinity;
+  gestureLastTrusted = false;
   weekMotion.reset();
 }
 function finishGesture() {
@@ -357,8 +400,8 @@ function finishGesture() {
   const current = gesture;
   gesture = undefined;
   gestureSurface = undefined;
-  if (!current || current.axis !== 'x' || gestureConsumed) return;
-  const offset = current.destination(weekStrip.value?.clientWidth ?? 800);
+  if (!current || current.axis !== 'x' || gestureConsumed || scheduleMode.value !== 'week') return;
+  const offset = current.destination(weekStrip.value?.clientWidth ?? 800, gestureBase);
   const outsideTerm =
     undatedWeek.value &&
     ((offset < 0 && week.value <= 1) || (offset > 0 && week.value >= (term.value?.weekCount ?? 1)));
@@ -366,23 +409,18 @@ function finishGesture() {
     void weekMotion.navigate(offset, () => applyDateShift(offset), current.velocity(), true);
   else weekMotion.settle(weekMotion.stop(), current.velocity());
 }
-function scheduleWheel(event: WheelEvent) {
-  if (nativeScrollTail) {
-    clearTimeout(nativeTailTimer);
-    nativeTailTimer = setTimeout(() => {
-      nativeScrollTail = false;
-    }, 100);
-    return;
-  }
+function scheduleWheel(event: WheelEvent, time = performance.now()) {
   const target = event.target as HTMLElement;
   if (
     event.ctrlKey ||
     event.altKey ||
     event.metaKey ||
     event.shiftKey ||
+    event.buttons !== 0 ||
+    store.busy ||
     event.deltaMode !== 0 ||
-    Math.max(Math.abs(event.deltaX), Math.abs(event.deltaY)) >= 100 ||
-    document.querySelector('.modal-backdrop') ||
+    (!nativeScrollActive && Math.max(Math.abs(event.deltaX), Math.abs(event.deltaY)) >= 100) ||
+    document.querySelector('.modal-backdrop:not([inert])') ||
     target.closest('input,select,textarea,[contenteditable=true],.choice-popup') ||
     drag.value ||
     creation.value ||
@@ -391,19 +429,50 @@ function scheduleWheel(event: WheelEvent) {
     return;
   const surface = target.closest<HTMLElement>('.timetable-scroll,.schedule-day-view,.month-board');
   if (!surface) return;
+  // Inactive wheel deltas never move or commit a page. Keep only a trusted lead
+  // sample, and accept it once only if a native begin immediately follows it.
+  if (nativePhasesSeen && !nativeScrollActive) {
+    if (event.isTrusted) pendingNativeWheel = { event, time, mode: scheduleMode.value };
+    return;
+  }
   if (!gesture || (surface !== gestureSurface && !gestureConsumed)) {
     gesture = new ScheduleGesture();
     gestureSurface = surface;
     gestureConsumed = false;
+    gestureBase = 0;
+    gestureMotionStarted = false;
     gestureBottom = surface.scrollTop + surface.clientHeight >= surface.scrollHeight - 2;
   }
-  const axis = gesture.feed(event.deltaX, event.deltaY, performance.now());
+  gestureLastTime = time;
+  gestureLastTrusted = event.isTrusted;
+  const axis = gesture.feed(event.deltaX, event.deltaY, time);
   clearTimeout(gestureTimer);
   if (!nativeScrollActive) gestureTimer = setTimeout(finishGesture, 100);
   if (axis === 'x' && scheduleMode.value === 'week' && weekStrip.value) {
-    event.preventDefault();
-    if (!gestureConsumed) weekMotion.drag(gesture.x);
-  } else if (axis === 'y' && gesture.count >= 2 && Math.abs(gesture.y) >= 70 && !gestureConsumed) {
+    // Let Chromium observe the lead wheel so it can produce native begin/end.
+    // Preventing that first wheel would keep the entire contact in fallback mode.
+    if (nativeScrollActive) event.preventDefault();
+    if (!gestureConsumed) {
+      if (!gestureMotionStarted) {
+        gestureBase = weekMotion.begin();
+        gestureMotionStarted = true;
+      }
+      weekMotion.drag(
+        weekDragTranslation(
+          gestureBase + gesture.x,
+          weekStrip.value.clientWidth,
+          !undatedWeek.value || week.value > 1,
+          !undatedWeek.value || week.value < (term.value?.weekCount ?? 1),
+        ),
+      );
+    }
+  } else if (
+    nativeScrollActive &&
+    axis === 'y' &&
+    gesture.count >= 2 &&
+    Math.abs(gesture.y) >= 70 &&
+    !gestureConsumed
+  ) {
     const direction = gesture.y < 0 ? -1 : 1;
     const modes = ['month', 'week', 'agenda'] as const,
       index = modes.indexOf(scheduleMode.value),
@@ -423,6 +492,10 @@ function scheduleWheel(event: WheelEvent) {
   }
 }
 watch(scheduleMode, () => {
+  pendingNativeWheel = undefined;
+  // A button switch cannot turn an unfinished month/day contact into a week
+  // swipe. A gesture-triggered vertical switch keeps its one-level consumed lock.
+  if (!gestureConsumed) cancelGesture();
   weekMotion.reset();
   eventMotion.reset();
 });
@@ -499,6 +572,7 @@ const week = computed({
     const t = term.value;
     if (!t || !Number.isInteger(value)) return;
     const next = Math.min(t.weekCount, Math.max(1, value));
+    clearSelection();
     ui.rememberWeek(t.id, next);
     // Swift keeps the selected civil weekday when moving between academic weeks.
     const weekday = ((new Date(ui.day + 'T00:00:00Z').getUTCDay() + 6) % 7) + 1;
@@ -720,6 +794,7 @@ async function chooseEvent(event: TimelineEvent) {
   if (event.fixed && !fixedEditing.value) return;
   ui.day = shanghaiDayKey(event.date);
   await nextTick();
+  selectedDay.value = shanghaiDayKey(event.date);
   selectedEventID.value = event.id;
 }
 function startDrag(
@@ -727,6 +802,8 @@ function startDrag(
   item: TimelineEvent,
   edge: 'move' | 'start' | 'end' = 'move',
 ) {
+  // Suppress only the old drag's release click; a fresh press is a new selection.
+  if (event.button === 0) suppressClickUntil = 0;
   if (
     event.button !== 0 ||
     item.virtualMeetingID ||
@@ -845,6 +922,7 @@ function creationPoint(event: PointerEvent, day: string) {
   return timeline.value.minute(event.clientY - box.top, 10);
 }
 function startCreation(event: PointerEvent, day: string) {
+  if (event.button === 0 && event.target === event.currentTarget) clearSelection();
   if (
     undatedWeek.value ||
     !day ||
@@ -1056,6 +1134,7 @@ async function applyEventTime(
     ui.day = shanghaiDayKey(date);
     await nextTick();
     selectedEventID.value = item.id;
+    selectedDay.value = shanghaiDayKey(date);
     await settle(settleDuration);
   } else if (capturedSettle) await rebound();
 }
@@ -1066,7 +1145,6 @@ function editingKeyContext(event: KeyboardEvent) {
     event.metaKey ||
     event.altKey ||
     scheduleMode.value !== 'week' ||
-    mode.value !== 'timeline' ||
     store.busy ||
     !!document.querySelector('[role="dialog"]') ||
     !!(
@@ -1147,9 +1225,25 @@ function resizeStyle(
   };
 }
 function cancelKey(event: KeyboardEvent) {
-  if (event.key === 'Escape' && (drag.value || creation.value)) {
+  if (
+    event.key === 'Escape' &&
+    scheduleMode.value === 'week' &&
+    !document.querySelector('[role="dialog"]') &&
+    !(
+      event.target instanceof HTMLElement &&
+      event.target.closest('input,textarea,select,[contenteditable="true"]')
+    )
+  ) {
     event.preventDefault();
+    cancelGesture();
     clearDrag();
+    clearSelection();
+    if (
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement.closest('.timeline-event,.timeline-resize')
+    ) {
+      grid.value?.querySelector<HTMLElement>('.timeline-day')?.focus({ preventScroll: true });
+    }
   }
 }
 function lostFocus() {
@@ -1160,18 +1254,21 @@ watch(
   [
     () => store.snapshot?.root,
     () => term.value?.id,
-    () => ui.day,
-    week,
-    mode,
     showPlans,
     scheduleMode,
     () => JSON.stringify(filters.value),
   ],
   () => {
     clearDrag();
-    selectedEventID.value = '';
+    clearSelection();
   },
 );
+watch(week, () => {
+  if (undatedWeek.value) {
+    clearDrag();
+    clearSelection();
+  }
+});
 // Resize invalidates pointer geometry, but the selected occurrence still exists
 // and its details should remain available when the window becomes narrower.
 watch(viewportHeight, clearDrag);
@@ -1430,12 +1527,6 @@ async function restoreMove(id: string) {
     if (value) ui.day = shanghaiDayKey(move.originalDate);
   }
 }
-function time(item: TimetableOccurrence) {
-  const range = meetingTimeRange(item.meeting, term.value!.sectionTimes);
-  return range
-    ? clock(range.start) + ' – ' + clock(range.end)
-    : `第 ${item.meeting.startSection}–${item.meeting.startSection + item.meeting.sectionCount - 1} 节`;
-}
 </script>
 <template>
   <section
@@ -1443,6 +1534,7 @@ function time(item: TimetableOccurrence) {
     class="workspace timetable-workspace schedule-workspace"
     :data-view="scheduleMode"
     :data-day="ui.day"
+    :data-selected-day="selectedDay ?? ''"
   >
     <Modal
       v-if="planListOpen"
@@ -1457,7 +1549,7 @@ function time(item: TimetableOccurrence) {
       <form
         class="form-stack"
         @submit.prevent="
-          ui.day = dateDraft;
+          selectDay(dateDraft);
           datePickerOpen = false;
         "
       >
@@ -1553,23 +1645,8 @@ function time(item: TimetableOccurrence) {
           </div>
         </div>
         <template v-if="scheduleMode === 'week'">
-          <div v-if="term" class="timetable-mode" role="group" aria-label="课表视图">
-            <button
-              :class="{ active: mode === 'list' }"
-              @click="mode = 'list'"
-              aria-label="课表课程列表"
-            >
-              课程列表</button
-            ><button
-              :class="{ active: mode === 'timeline' }"
-              @click="mode = 'timeline'"
-              aria-label="课表时间网格"
-            >
-              时间网格
-            </button>
-          </div>
           <div class="schedule-adjustments">
-            <label v-if="mode === 'timeline'" class="schedule-switch">
+            <label class="schedule-switch">
               <span>编辑固定计划</span>
               <input
                 type="checkbox"
@@ -1590,7 +1667,7 @@ function time(item: TimetableOccurrence) {
             </label>
           </div>
           <div
-            v-if="mode === 'timeline' && chosen"
+            v-if="chosen"
             class="timeline-selection"
             :style="chosen ? { '--selected-event-color': chosen.color } : undefined"
             aria-label="选中时间安排"
@@ -1598,7 +1675,7 @@ function time(item: TimetableOccurrence) {
             <template v-if="chosen">
               <div class="selection-heading">
                 <strong>{{ chosen.title }}</strong>
-                <button class="icon-button" aria-label="取消选中计划" @click="selectedEventID = ''">
+                <button class="icon-button" aria-label="取消选中计划" @click="clearSelection">
                   <X :size="14" />
                 </button>
               </div>
@@ -1722,9 +1799,17 @@ function time(item: TimetableOccurrence) {
         >
           <Undo2 :size="14" />撤销计划修改
         </button>
-        <div class="selected-day-plans" role="complementary" aria-label="选中日期安排">
-          <strong>{{ selectedLabel }}</strong>
+        <div
+          class="selected-day-plans"
+          role="complementary"
+          :aria-label="hasDaySelection ? '选中日期安排' : '计划概览'"
+        >
+          <strong v-if="hasDaySelection">{{ selectedLabel }}</strong>
+          <p v-else class="muted small">
+            {{ undatedWeek ? '设置开学日期后可查看当天安排。' : '选择日期查看安排。' }}
+          </p>
           <ScheduleEventRows
+            v-if="hasDaySelection"
             :events="selectedEvents"
             compact
             :month="scheduleMode === 'month'"
@@ -1732,7 +1817,7 @@ function time(item: TimetableOccurrence) {
             @status="eventStatus"
             @open="openEvent"
           />
-          <p v-if="!selectedEvents.length" class="muted small">
+          <p v-if="hasDaySelection && !selectedEvents.length" class="muted small">
             {{ scheduleMode === 'month' ? '这一天没有月历条目。' : '这一天没有安排。' }}
           </p>
           <template v-if="freeMeetings.length"
@@ -1858,7 +1943,7 @@ function time(item: TimetableOccurrence) {
         class="icon-button"
         aria-label="拍摄课表并复制 PNG"
         title="复制当前周为 PNG，不含右侧计划栏"
-        :disabled="scheduleMode !== 'week' || mode !== 'timeline' || capturingWeek"
+        :disabled="scheduleMode !== 'week' || capturingWeek"
         @click="copyWeek"
       >
         <Camera :size="17" />
@@ -1896,7 +1981,7 @@ function time(item: TimetableOccurrence) {
           >
         </div>
       </div>
-      <button :disabled="undatedWeek" @click="ui.day = shanghaiDayKey(swiftNow())">
+      <button :disabled="undatedWeek" @click="selectDay(shanghaiDayKey(swiftNow()))">
         {{ scheduleMode === 'week' ? '本周' : '今天' }}
       </button>
       <button
@@ -1979,409 +2064,348 @@ function time(item: TimetableOccurrence) {
           </template>
         </section>
       </div>
-      <template v-else-if="term || mode === 'timeline'">
+      <template v-else>
         <div
-          class="timetable-scroll"
+          class="timetable-scroll timeline-canvas"
           key="week"
           :inert="planListOpen"
-          :class="{ 'timeline-canvas': mode === 'timeline' }"
           ref="scroll"
           @scroll="clearDrag"
         >
-          <template v-if="mode === 'timeline'">
-            <div class="week-viewport" :class="{ 'capturing-week': capturingWeek }">
-              <div ref="weekStrip" class="week-strip">
-                <div
-                  v-for="page in weekPages"
-                  :key="page.offset"
-                  :class="[
-                    page.offset === 0 ? 'timeline-board' : 'timeline-ghost-board',
-                    { 'is-dragging': drag?.active, 'week-neighbor': page.offset !== 0 },
-                  ]"
-                  :inert="page.offset !== 0"
-                  :aria-hidden="page.offset !== 0 ? true : undefined"
-                  :style="{ left: page.offset * 100 + '%' }"
-                >
-                  <div class="timeline-header">
-                    <span class="timeline-label" title="按北京时间显示"
-                      ><span>时间</span><span>节次</span></span
+          <div
+            class="week-viewport"
+            :class="{ 'capturing-week': capturingWeek }"
+            @pointerdown="clearCanvasSelection"
+          >
+            <div ref="weekStrip" class="week-strip">
+              <div
+                v-for="page in weekPages"
+                :key="page.offset"
+                :class="[
+                  page.offset === 0 ? 'timeline-board' : 'timeline-ghost-board',
+                  { 'is-dragging': drag?.active, 'week-neighbor': page.offset !== 0 },
+                ]"
+                :inert="page.offset !== 0"
+                :aria-hidden="page.offset !== 0 ? true : undefined"
+                :style="{ left: page.offset * 100 + '%' }"
+              >
+                <div class="timeline-header">
+                  <span class="timeline-label" title="按北京时间显示"
+                    ><span>时间</span><span>节次</span></span
+                  >
+                  <div
+                    v-for="day in page.days"
+                    :key="day.weekday"
+                    class="weekday-heading"
+                    :class="{ selected: day.key === selectedDay, today: day.key === today }"
+                  >
+                    <button
+                      :aria-label="'选择日期 ' + day.key"
+                      :aria-pressed="day.key === selectedDay"
+                      :disabled="day.day === undefined"
+                      @click="selectDay(day.key)"
                     >
+                      <strong>{{ day.weekday }}</strong
+                      ><i v-if="day.key === today" class="today-dot" />
+                    </button>
+                    <div class="weekday-date" v-if="day.key">
+                      <button :aria-label="'选择 ' + day.key" @click="selectDay(day.key)">
+                        {{ Number(day.key.slice(5, 7)) }}/{{ Number(day.key.slice(8)) }}
+                      </button>
+                      <button
+                        v-for="band in ['allDay', 'deadlines'] as const"
+                        :key="band"
+                        v-show="
+                          day.untimed.some((p) =>
+                            band === 'deadlines' ? p.isDeadline : p.isAllDay && !p.isDeadline,
+                          )
+                        "
+                        class="weekday-marker-button"
+                        :class="{ deadline: band === 'deadlines' }"
+                        :aria-label="`${day.key} ${band === 'deadlines' ? 'DDL' : '全天安排'}，查看日程`"
+                        :title="
+                          day.untimed
+                            .filter((p) =>
+                              band === 'deadlines' ? p.isDeadline : p.isAllDay && !p.isDeadline,
+                            )
+                            .map((p) => p.task.title)
+                            .join('、')
+                        "
+                        @click="openBand(day.key, band)"
+                      >
+                        <i />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div
+                  class="timeline-body"
+                  :ref="
+                    (el) => {
+                      if (page.offset === 0) timelineBody = el as HTMLElement | undefined;
+                    }
+                  "
+                >
+                  <div class="timeline-axis">
+                    <span
+                      v-if="(timeline.times[0]?.startMinute ?? 0) > 0"
+                      class="axis-break"
+                      :style="{
+                        top: '0px',
+                        height: timeline.y(timeline.times[0]?.startMinute ?? 0) + 'px',
+                      }"
+                      >早间</span
+                    >
+                    <span
+                      v-if="(timeline.times.at(-1)?.endMinute ?? 1440) < 1440"
+                      class="axis-break"
+                      :style="{
+                        top: timeline.y(timeline.times.at(-1)?.endMinute ?? 1440) + 'px',
+                        height:
+                          timeline.height -
+                          timeline.y(timeline.times.at(-1)?.endMinute ?? 1440) +
+                          'px',
+                      }"
+                      >夜间</span
+                    >
+                    <template v-for="s in timeline.times" :key="s.section">
+                      <span class="axis-time" :style="{ top: timeline.y(s.startMinute) + 'px' }">{{
+                        !term || term.sectionTimes.some((t) => t.section === s.section)
+                          ? clock(s.startMinute)
+                          : ''
+                      }}</span>
+                      <span
+                        class="axis-section"
+                        :style="{
+                          top: timeline.y(s.startMinute) + 'px',
+                          height: timeline.y(s.endMinute) - timeline.y(s.startMinute) + 'px',
+                        }"
+                        >{{ s.section }}</span
+                      >
+                    </template>
+                    <span
+                      v-if="timeline.lunch"
+                      class="axis-break"
+                      :style="{
+                        top: timeline.y(timeline.lunch.start) + 'px',
+                        height:
+                          timeline.y(timeline.lunch.end) - timeline.y(timeline.lunch.start) + 'px',
+                      }"
+                      >午休</span
+                    >
+                  </div>
+                  <div
+                    :ref="
+                      (el) => {
+                        if (page.offset === 0) grid = el as HTMLElement | undefined;
+                      }
+                    "
+                    class="timeline-grid"
+                    :style="{ height: timeline.height + 'px' }"
+                  >
                     <div
                       v-for="day in page.days"
                       :key="day.weekday"
-                      class="weekday-heading"
-                      :class="{ selected: day.key === ui.day, today: day.key === today }"
-                    >
-                      <button
-                        :aria-label="'选择日期 ' + day.key"
-                        :aria-pressed="day.key === ui.day"
-                        :disabled="day.day === undefined"
-                        @click="ui.day = day.key"
-                      >
-                        <strong>{{ day.weekday }}</strong
-                        ><i v-if="day.key === today" class="today-dot" />
-                      </button>
-                      <div class="weekday-date" v-if="day.key">
-                        <button :aria-label="'选择 ' + day.key" @click="ui.day = day.key">
-                          {{ Number(day.key.slice(5, 7)) }}/{{ Number(day.key.slice(8)) }}
-                        </button>
-                        <button
-                          v-for="band in ['allDay', 'deadlines'] as const"
-                          :key="band"
-                          v-show="
-                            day.untimed.some((p) =>
-                              band === 'deadlines' ? p.isDeadline : p.isAllDay && !p.isDeadline,
-                            )
-                          "
-                          class="weekday-marker-button"
-                          :class="{ deadline: band === 'deadlines' }"
-                          :aria-label="`${day.key} ${band === 'deadlines' ? 'DDL' : '全天安排'}，查看日程`"
-                          :title="
-                            day.untimed
-                              .filter((p) =>
-                                band === 'deadlines' ? p.isDeadline : p.isAllDay && !p.isDeadline,
-                              )
-                              .map((p) => p.task.title)
-                              .join('、')
-                          "
-                          @click="openBand(day.key, band)"
-                        >
-                          <i />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  <div
-                    class="timeline-body"
-                    :ref="
-                      (el) => {
-                        if (page.offset === 0) timelineBody = el as HTMLElement | undefined;
-                      }
-                    "
-                  >
-                    <div class="timeline-axis">
-                      <span
-                        v-if="(timeline.times[0]?.startMinute ?? 0) > 0"
-                        class="axis-break"
-                        :style="{
-                          top: '0px',
-                          height: timeline.y(timeline.times[0]?.startMinute ?? 0) + 'px',
-                        }"
-                        >早间</span
-                      >
-                      <span
-                        v-if="(timeline.times.at(-1)?.endMinute ?? 1440) < 1440"
-                        class="axis-break"
-                        :style="{
-                          top: timeline.y(timeline.times.at(-1)?.endMinute ?? 1440) + 'px',
-                          height:
-                            timeline.height -
-                            timeline.y(timeline.times.at(-1)?.endMinute ?? 1440) +
-                            'px',
-                        }"
-                        >夜间</span
-                      >
-                      <template v-for="s in timeline.times" :key="s.section">
-                        <span
-                          class="axis-time"
-                          :style="{ top: timeline.y(s.startMinute) + 'px' }"
-                          >{{
-                            !term || term.sectionTimes.some((t) => t.section === s.section)
-                              ? clock(s.startMinute)
-                              : ''
-                          }}</span
-                        >
-                        <span
-                          class="axis-section"
-                          :style="{
-                            top: timeline.y(s.startMinute) + 'px',
-                            height: timeline.y(s.endMinute) - timeline.y(s.startMinute) + 'px',
-                          }"
-                          >{{ s.section }}</span
-                        >
-                      </template>
-                      <span
-                        v-if="timeline.lunch"
-                        class="axis-break"
-                        :style="{
-                          top: timeline.y(timeline.lunch.start) + 'px',
-                          height:
-                            timeline.y(timeline.lunch.end) -
-                            timeline.y(timeline.lunch.start) +
-                            'px',
-                        }"
-                        >午休</span
-                      >
-                    </div>
-                    <div
-                      :ref="
-                        (el) => {
-                          if (page.offset === 0) grid = el as HTMLElement | undefined;
-                        }
+                      :class="[
+                        page.offset === 0 ? 'timeline-day' : 'timeline-ghost-day',
+                        {
+                          outside: day.day === undefined && !undatedWeek,
+                          selected: day.key === selectedDay,
+                          today: day.key === today,
+                        },
+                      ]"
+                      :data-day="day.key"
+                      :tabindex="undatedWeek ? -1 : 0"
+                      role="group"
+                      :aria-label="
+                        undatedWeek
+                          ? day.weekday + '未关联日期课程'
+                          : day.key + ' 时间网格，拖动空白处新建安排'
                       "
-                      class="timeline-grid"
-                      :style="{ height: timeline.height + 'px' }"
+                      @pointerdown="startCreation($event, day.key)"
+                      @lostpointercapture="clearDrag"
+                      @keydown.enter.self.prevent="!undatedWeek && createPlan('empty', day.key)"
                     >
                       <div
-                        v-for="day in page.days"
-                        :key="day.weekday"
-                        :class="[
-                          page.offset === 0 ? 'timeline-day' : 'timeline-ghost-day',
-                          {
-                            outside: day.day === undefined && !undatedWeek,
-                            selected: day.key === ui.day,
-                            today: day.key === today,
-                          },
-                        ]"
-                        :data-day="day.key"
-                        :tabindex="undatedWeek ? -1 : 0"
-                        role="group"
-                        :aria-label="
-                          undatedWeek
-                            ? day.weekday + '未关联日期课程'
-                            : day.key + ' 时间网格，拖动空白处新建安排'
-                        "
-                        @pointerdown="startCreation($event, day.key)"
-                        @lostpointercapture="clearDrag"
-                        @keydown.enter.self.prevent="!undatedWeek && createPlan('empty', day.key)"
+                        v-for="band in restBands"
+                        :key="band.start"
+                        class="timeline-rest-band"
+                        :style="{
+                          top: timeline.y(band.start) + 'px',
+                          height: timeline.y(band.end) - timeline.y(band.start) + 'px',
+                        }"
+                      />
+                      <div
+                        v-if="creation?.day === day.key && creation.active && creation.range"
+                        class="creation-preview"
+                        :style="{
+                          top: timeline.y(creation.range.start) + 'px',
+                          height:
+                            Math.max(
+                              16,
+                              timeline.y(creation.range.end) - timeline.y(creation.range.start),
+                            ) + 'px',
+                        }"
                       >
-                        <div
-                          v-for="band in restBands"
-                          :key="band.start"
-                          class="timeline-rest-band"
-                          :style="{
-                            top: timeline.y(band.start) + 'px',
-                            height: timeline.y(band.end) - timeline.y(band.start) + 'px',
-                          }"
-                        />
-                        <div
-                          v-if="creation?.day === day.key && creation.active && creation.range"
-                          class="creation-preview"
-                          :style="{
-                            top: timeline.y(creation.range.start) + 'px',
-                            height:
-                              Math.max(
-                                16,
-                                timeline.y(creation.range.end) - timeline.y(creation.range.start),
-                              ) + 'px',
-                          }"
+                        空 · {{ clock(creation.range.start) }}–{{ clock(creation.range.end) }}
+                      </div>
+                      <div
+                        v-for="minute in timeline.gridMinutes"
+                        :key="minute"
+                        class="timeline-rule"
+                        :style="{ top: timeline.y(minute) + 'px' }"
+                        :data-minute="minute"
+                      />
+                      <ScheduleTimeCursor
+                        v-if="cursorTime.day === day.key && day.day !== undefined"
+                        class="week-time-cursor"
+                        :settings="cursor"
+                        :label="cursorTime.label"
+                        :style="{ top: timeline.y(cursorTime.minute) - 12 + 'px' }"
+                      />
+                      <template v-for="item in day.events" :key="item.id">
+                        <button
+                          :class="[
+                            page.offset === 0 ? 'timeline-event' : 'timeline-ghost-event',
+                            {
+                              'compact-card': item.height < 24,
+                              completed: item.completed,
+                              selected: page.offset === 0 && chosen?.id === item.id,
+                              locked: item.clipped || (item.fixed && !fixedEditing),
+                              dragging:
+                                drag?.active && drag.edge === 'move' && drag.event.id === item.id,
+                            },
+                          ]"
+                          :style="eventStyle(item)"
+                          :data-event-id="item.id"
+                          :data-kind="item.course || item.virtualMeetingID ? 'course' : 'plan'"
+                          :data-start="item.range.start"
+                          :data-end="item.range.end"
+                          :data-lane="item.lane"
+                          :data-lanes="item.laneCount"
+                          :disabled="!!store.busy"
+                          :aria-label="
+                            item.virtualMeetingID
+                              ? '查看未关联日期课程 ' + item.title
+                              : item.title +
+                                '，' +
+                                clock(item.range.start) +
+                                '–' +
+                                clock(item.range.end)
+                          "
+                          :title="
+                            item.title +
+                            ' · ' +
+                            clock(item.range.start) +
+                            '–' +
+                            clock(item.range.end) +
+                            ' · ' +
+                            item.location +
+                            (item.clipped
+                              ? ' · 跨天安排，请双击编辑完整时间'
+                              : item.fixed && !fixedEditing
+                                ? ' · 开启编辑固定课程与计划后可拖动'
+                                : ' · 拖动调整本次时间')
+                          "
+                          @pointerdown="startDrag($event, item)"
+                          @click="chooseEvent(item)"
+                          @keydown="timeKey($event, item)"
+                          @dblclick="
+                            item.virtualMeetingID
+                              ? openMeeting(item.virtualMeetingID)
+                              : item.course
+                                ? openMeeting(item.course.meeting.id, item.course)
+                                : (editingOccurrence = item.plan)
+                          "
+                          @lostpointercapture="clearDrag"
                         >
-                          空 · {{ clock(creation.range.start) }}–{{ clock(creation.range.end) }}
-                        </div>
-                        <div
-                          v-for="minute in timeline.gridMinutes"
-                          :key="minute"
-                          class="timeline-rule"
-                          :style="{ top: timeline.y(minute) + 'px' }"
-                          :data-minute="minute"
-                        />
-                        <ScheduleTimeCursor
-                          v-if="cursorTime.day === day.key && day.day !== undefined"
-                          class="week-time-cursor"
-                          :settings="cursor"
-                          :label="cursorTime.label"
-                          :style="{ top: timeline.y(cursorTime.minute) - 12 + 'px' }"
-                        />
-                        <template v-for="item in day.events" :key="item.id">
+                          <strong v-if="item.height >= 12">{{ item.title }}</strong
+                          ><small v-if="item.height >= 48" class="card-detail"
+                            ><span v-if="!item.location" class="card-time"
+                              >{{ clock(item.range.start) }}–{{ clock(item.range.end) }}</span
+                            ><span v-if="item.location" class="card-location">{{
+                              item.location
+                            }}</span></small
+                          >
+                        </button>
+                        <template
+                          v-if="
+                            page.offset === 0 &&
+                            chosen?.id === item.id &&
+                            !item.clipped &&
+                            (!item.fixed || fixedEditing) &&
+                            item.height >= 12
+                          "
+                        >
                           <button
-                            :class="[
-                              page.offset === 0 ? 'timeline-event' : 'timeline-ghost-event',
-                              {
-                                'compact-card': item.height < 24,
-                                completed: item.completed,
-                                selected: page.offset === 0 && chosen?.id === item.id,
-                                locked: item.clipped || (item.fixed && !fixedEditing),
-                                dragging:
-                                  drag?.active && drag.edge === 'move' && drag.event.id === item.id,
-                              },
-                            ]"
-                            :style="eventStyle(item)"
-                            :data-event-id="item.id"
-                            :data-kind="item.course || item.virtualMeetingID ? 'course' : 'plan'"
-                            :data-start="item.range.start"
-                            :data-end="item.range.end"
-                            :data-lane="item.lane"
-                            :data-lanes="item.laneCount"
+                            v-for="edge in ['start', 'end'] as const"
+                            :key="edge"
+                            class="timeline-resize"
                             :disabled="!!store.busy"
+                            :class="edge"
+                            :style="resizeStyle(item, edge)"
                             :aria-label="
-                              item.virtualMeetingID
-                                ? '查看未关联日期课程 ' + item.title
-                                : item.title +
-                                  '，' +
-                                  clock(item.range.start) +
-                                  '–' +
-                                  clock(item.range.end)
+                              (edge === 'start' ? '调整开始边界 ' : '调整结束边界 ') + item.title
                             "
                             :title="
-                              item.title +
-                              ' · ' +
-                              clock(item.range.start) +
-                              '–' +
-                              clock(item.range.end) +
-                              ' · ' +
-                              item.location +
-                              (item.clipped
-                                ? ' · 跨天安排，请双击编辑完整时间'
-                                : item.fixed && !fixedEditing
-                                  ? ' · 开启编辑固定课程与计划后可拖动'
-                                  : ' · 拖动调整本次时间')
+                              (edge === 'start' ? '调整开始' : '调整结束') +
+                              '；方向键或 +/- 微调 1 分钟'
                             "
-                            @pointerdown="startDrag($event, item)"
-                            @click="chooseEvent(item)"
-                            @keydown="timeKey($event, item)"
-                            @dblclick="
-                              item.virtualMeetingID
-                                ? openMeeting(item.virtualMeetingID)
-                                : item.course
-                                  ? openMeeting(item.course.meeting.id, item.course)
-                                  : (editingOccurrence = item.plan)
-                            "
+                            @pointerdown.stop="startDrag($event, item, edge)"
                             @lostpointercapture="clearDrag"
+                            @keydown="timeKey($event, item, edge)"
                           >
-                            <strong v-if="item.height >= 12">{{ item.title }}</strong
-                            ><small v-if="item.height >= 48" class="card-detail"
-                              ><span v-if="!item.location" class="card-time"
-                                >{{ clock(item.range.start) }}–{{ clock(item.range.end) }}</span
-                              ><span v-if="item.location" class="card-location">{{
-                                item.location
-                              }}</span></small
-                            >
+                            <span />
                           </button>
-                          <template
-                            v-if="
-                              page.offset === 0 &&
-                              chosen?.id === item.id &&
-                              !item.clipped &&
-                              (!item.fixed || fixedEditing) &&
-                              item.height >= 12
-                            "
-                          >
-                            <button
-                              v-for="edge in ['start', 'end'] as const"
-                              :key="edge"
-                              class="timeline-resize"
-                              :disabled="!!store.busy"
-                              :class="edge"
-                              :style="resizeStyle(item, edge)"
-                              :aria-label="
-                                (edge === 'start' ? '调整开始边界 ' : '调整结束边界 ') + item.title
-                              "
-                              :title="
-                                (edge === 'start' ? '调整开始' : '调整结束') +
-                                '；方向键或 +/- 微调 1 分钟'
-                              "
-                              @pointerdown.stop="startDrag($event, item, edge)"
-                              @lostpointercapture="clearDrag"
-                              @keydown="timeKey($event, item, edge)"
-                            >
-                              <span />
-                            </button>
-                          </template>
                         </template>
-                      </div>
-                      <div
-                        v-if="page.offset === 0 && drag?.active && drag.edge === 'move'"
-                        class="timeline-drag-preview"
-                        :class="{ completed: drag.event.completed }"
-                        aria-hidden="true"
-                        :style="{
-                          '--event-color': drag.event.color,
-                          left: drag.source.left + drag.translation.x + 'px',
-                          top: drag.source.top + drag.translation.y + 'px',
-                          width: drag.source.width + 'px',
-                          height: drag.source.height + 'px',
-                        }"
+                      </template>
+                    </div>
+                    <div
+                      v-if="page.offset === 0 && drag?.active && drag.edge === 'move'"
+                      class="timeline-drag-preview"
+                      :class="{ completed: drag.event.completed }"
+                      aria-hidden="true"
+                      :style="{
+                        '--event-color': drag.event.color,
+                        left: drag.source.left + drag.translation.x + 'px',
+                        top: drag.source.top + drag.translation.y + 'px',
+                        width: drag.source.width + 'px',
+                        height: drag.source.height + 'px',
+                      }"
+                    >
+                      <strong>{{ drag.event.title }}</strong
+                      ><small>{{
+                        drag.event.location ||
+                        `${clock(drag.event.range.start)}–${clock(drag.event.range.end)}`
+                      }}</small>
+                    </div>
+                    <div
+                      v-if="page.offset === 0 && drag?.active && drag.target"
+                      class="timeline-drop"
+                      :class="{ conflict: targetConflicts.length }"
+                      :style="{
+                        left: (drag.target.dayIndex * 100) / 7 + '%',
+                        width: 100 / 7 + '%',
+                        top: timeline.rect(drag.target.range).top + 'px',
+                        height: timeline.rect(drag.target.range).height + 'px',
+                      }"
+                      aria-label="拖动目标"
+                    >
+                      <strong
+                        >{{ clock(drag.target.range.start) }}–{{
+                          clock(drag.target.range.end)
+                        }}</strong
+                      ><span v-if="targetConflicts.length"
+                        >与 {{ targetConflicts.length }} 项重叠，保留并列</span
                       >
-                        <strong>{{ drag.event.title }}</strong
-                        ><small>{{
-                          drag.event.location ||
-                          `${clock(drag.event.range.start)}–${clock(drag.event.range.end)}`
-                        }}</small>
-                      </div>
-                      <div
-                        v-if="page.offset === 0 && drag?.active && drag.target"
-                        class="timeline-drop"
-                        :class="{ conflict: targetConflicts.length }"
-                        :style="{
-                          left: (drag.target.dayIndex * 100) / 7 + '%',
-                          width: 100 / 7 + '%',
-                          top: timeline.rect(drag.target.range).top + 'px',
-                          height: timeline.rect(drag.target.range).height + 'px',
-                        }"
-                        aria-label="拖动目标"
-                      >
-                        <strong
-                          >{{ clock(drag.target.range.start) }}–{{
-                            clock(drag.target.range.end)
-                          }}</strong
-                        ><span v-if="targetConflicts.length"
-                          >与 {{ targetConflicts.length }} 项重叠，保留并列</span
-                        >
-                      </div>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
-          </template>
-          <div v-else class="week-board">
-            <section v-for="day in days" :key="day.weekday" class="week-day">
-              <header>
-                <strong>{{ day.weekday }}</strong
-                ><span>{{ day.key.slice(5) }}</span>
-              </header>
-              <div
-                v-for="item in day.items"
-                :key="item.id"
-                class="timetable-event"
-                :style="{
-                  '--event-color':
-                    item.meeting.colorHex ??
-                    store.state.courses.find((c) => c.id === item.meeting.courseID)?.colorHex ??
-                    store.state.accentColor,
-                }"
-              >
-                <small>{{ time(item) }}</small
-                ><strong>{{ item.meeting.title }}</strong
-                ><span>{{ item.meeting.classroom }}</span
-                ><small>{{ item.meeting.teacher }}</small
-                ><small v-if="item.rescheduleID">已调课</small
-                ><label class="meeting-month-toggle" title="影响这个课程时段的所有周次"
-                  ><input
-                    type="checkbox"
-                    :checked="monthVisible(item)"
-                    :disabled="!!store.busy"
-                    :aria-label="'月历显示 ' + item.meeting.title"
-                    @change="setMonthVisible(item, $event)"
-                  />月历显示</label
-                >
-                <div class="timetable-event-actions">
-                  <button class="small-button" @click="openMeeting(item.meeting.id, item)">
-                    课程详情</button
-                  ><button class="small-button" @click="openMove(item)">调整本次</button
-                  ><button class="small-button" @click="cancel(item)">取消本次</button
-                  ><button
-                    v-if="item.rescheduleID"
-                    class="small-button"
-                    @click="restoreMove(item.rescheduleID)"
-                  >
-                    还原调课
-                  </button>
-                </div>
-              </div>
-              <p v-if="!day.items.length" class="muted small day-empty">
-                {{ day.day === undefined ? '学期范围外' : '无课程' }}
-              </p>
-            </section>
           </div>
         </div></template
       >
-      <div v-else class="empty-state">
-        <CalendarDays :size="44" />
-        <h2>还没有学期课表</h2>
-        <p>导入原版资料库中的课表，或读取学校网站和本科课表 JSON。</p>
-        <button class="primary" @click="importJSON">导入课表 JSON</button>
-      </div>
     </Transition>
     <ScheduleMeetingDetails
       v-if="meetingDetails"
@@ -2557,15 +2581,6 @@ function time(item: TimetableOccurrence) {
 .selected-day-plans button {
   text-align: left;
   white-space: normal;
-}
-.timetable-mode {
-  display: flex;
-  gap: 3px;
-}
-.timetable-mode .active {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: var(--accent);
 }
 .timeline-controls,
 .timeline-selection {
@@ -2798,52 +2813,6 @@ function time(item: TimetableOccurrence) {
 .timetable-scroll.timeline-canvas {
   overflow: clip;
 }
-.week-board {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(105px, 1fr));
-  min-height: 380px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
-}
-.week-day {
-  border-right: 1px solid var(--border);
-  padding: 8px;
-  background: var(--surface);
-}
-.week-day:last-child {
-  border: 0;
-}
-.week-day > header {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  text-align: center;
-  padding: 6px 0 15px;
-  font-size: 12px;
-}
-.week-day > header span {
-  color: var(--muted);
-}
-.timetable-event {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  border-left: 3px solid var(--event-color);
-  background: color-mix(in srgb, var(--event-color) 11%, transparent);
-  padding: 10px 8px;
-  margin-bottom: 10px;
-  border-radius: 5px;
-  font-size: 12px;
-  word-break: break-word;
-}
-.timetable-event strong {
-  line-height: 1.5;
-}
-.timetable-event small {
-  font-size: 10px;
-  opacity: 0.8;
-}
 .meeting-month-toggle {
   display: flex;
   align-items: center;
@@ -2856,20 +2825,11 @@ function time(item: TimetableOccurrence) {
   margin: 0;
   accent-color: var(--accent);
 }
-.timetable-event-actions {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
 .small-button {
   font-size: 10px;
   padding: 4px 6px;
   margin-top: 5px;
   align-self: flex-start;
-}
-.day-empty {
-  text-align: center;
-  margin-top: 25px;
 }
 .timetable-history {
   margin: 0 14px 14px;
@@ -3216,24 +3176,6 @@ function time(item: TimetableOccurrence) {
 }
 .schedule-kind-toggles {
   padding-top: 2px;
-}
-.schedule-workspace .schedule-options .timetable-mode {
-  justify-content: flex-start;
-  padding: 0 16px;
-  gap: 12px;
-}
-.schedule-workspace .schedule-options .timetable-mode button {
-  flex: none;
-  min-height: 23px;
-  padding: 2px 0;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 11px;
-}
-.schedule-workspace .schedule-options .timetable-mode button.active {
-  color: var(--accent);
-  box-shadow: inset 0 -1px var(--accent);
 }
 .schedule-adjustments {
   display: grid;

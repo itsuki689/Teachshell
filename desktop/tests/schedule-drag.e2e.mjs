@@ -149,10 +149,13 @@ try {
       meetingID = s.state.timetableTerms[0].meetings.find(
         (m) => m.title === '高等数学 A' && m.weekday === 1,
       ).id;
-      await page.getByRole('button', { name: '课表课程列表', exact: true }).click();
+      await page.getByLabel('编辑固定课程与计划', { exact: true }).check();
       await page
-        .locator('.week-day')
-        .first()
+        .locator('.timeline-day[data-day="2026-09-07"] .timeline-event')
+        .filter({ hasText: '高等数学 A' })
+        .click();
+      await page
+        .locator('.timeline-selection')
         .getByRole('button', { name: '调整本次', exact: true })
         .click();
       const editor = page.getByRole('dialog', { name: '调整本次课程' });
@@ -161,7 +164,7 @@ try {
       await editor.getByLabel('下课时间', { exact: true }).fill('09:58');
       await editor.getByRole('button', { name: '保存本次调整', exact: true }).click();
       await editor.waitFor({ state: 'hidden' });
-      await page.getByRole('button', { name: '课表时间网格', exact: true }).click();
+      await page.getByLabel('编辑固定课程与计划', { exact: true }).uncheck();
       await event().waitFor();
       occurrenceID = await event().getAttribute('data-event-id');
       assert.ok(occurrenceID);
@@ -424,6 +427,7 @@ try {
       await page.keyboard.press('Escape');
       await page.mouse.up();
       assert.equal((await snapshot()).revision, before.revision);
+      await occurrence().click();
       await resize('高等数学 A', 'end', 40);
       await page.evaluate(
         (id) => window.teachshelf.updateCourse(id, { teacher: '并发缩放保护' }),

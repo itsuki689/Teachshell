@@ -207,7 +207,7 @@ try {
       await editor.waitFor();
       await editor.getByLabel('第一周周一（北京时间）').fill('2026-09-07');
       await editor.getByRole('button', { name: '保存学期设置' }).click();
-      await button('课表时间网格').click();
+      await page.locator('.timeline-board').waitFor();
       const bar = await page.locator('.schedule-datebar').boundingBox(),
         options = await page.locator('.schedule-options').boundingBox();
       assert.equal(bar.height, 48);

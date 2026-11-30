@@ -111,14 +111,16 @@ try {
       );
       assert.equal(await page.getByLabel('快捷计划颜色 HEX').inputValue(), '#3B72B8');
       assert.equal(
-        await page.getByLabel('快捷计划名称').evaluate((e) => e === document.activeElement),
+        await panel()
+          .getByLabel('快捷计划名称')
+          .evaluate((e) => e === document.activeElement),
         true,
       );
       assert.equal(
         await panel().getByRole('button', { name: '添加计划', exact: true }).isDisabled(),
         true,
       );
-      await page.getByLabel('快捷计划名称').fill('周视图快捷计划');
+      await panel().getByLabel('快捷计划名称').fill('周视图快捷计划');
       await page.getByLabel('快捷计划地点').fill('图书馆');
       await page.getByLabel('快捷计划颜色 HEX').fill('bad');
       assert.equal(
@@ -171,21 +173,21 @@ try {
     await closeClean();
     assert.equal((await snapshot()).state.tasks.length, 1);
     await clickEmpty('2026-11-11');
-    await page.getByLabel('快捷计划名称').fill('过期草稿');
+    await panel().getByLabel('快捷计划名称').fill('过期草稿');
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
     // App menu shortcuts are intentionally ignored while a modal is open.
-    assert.equal(await page.getByLabel('快捷计划名称').inputValue(), '过期草稿');
+    assert.equal(await panel().getByLabel('快捷计划名称').inputValue(), '过期草稿');
     await panel().getByRole('button', { name: '关闭', exact: true }).click();
     const leave = page.getByRole('dialog', { name: '放弃快捷计划？', exact: true });
     await leave.waitFor();
     await leave.getByRole('button', { name: '取消', exact: true }).click();
-    assert.equal(await page.getByLabel('快捷计划名称').inputValue(), '过期草稿');
+    assert.equal(await panel().getByLabel('快捷计划名称').inputValue(), '过期草稿');
 
     await page.evaluate(() => window.teachshelf.createCourse({ name: '外部更改' }));
     await panel().getByRole('button', { name: '添加计划', exact: true }).click();
     await page.getByRole('alert').filter({ hasText: '资料库或日程已变化' }).waitFor();
     assert.equal((await snapshot()).state.tasks.length, 1);
-    await page.getByLabel('快捷计划名称').fill('');
+    await panel().getByLabel('快捷计划名称').fill('');
     await closeClean();
   });
   await check('IPC rejects unknown fields and wrong workspace without a write', async () => {

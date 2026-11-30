@@ -415,14 +415,14 @@ try {
       );
       await page.getByRole('button', { name: '查看课表', exact: true }).click();
       assert.equal(await page.getByLabel('课表周次', { exact: true }).inputValue(), '2');
-      await page.getByRole('button', { name: '课表时间网格', exact: true }).click();
+      await page.locator('.timeline-board').waitFor();
       await page.getByLabel('课表周次', { exact: true }).selectOption('4');
       await sidebarCourse(courseA.name).click();
       await goPlans();
       await page.getByRole('button', { name: '计划月历视图', exact: true }).click();
       assert.match(await page.getByLabel('选中日期安排', { exact: true }).innerText(), /9月30日/);
       await page.getByRole('button', { name: '查看课表', exact: true }).click();
-      await assertActive('课表时间网格');
+      await page.locator('.timeline-board').waitFor();
       assert.equal(await page.getByLabel('课表周次', { exact: true }).inputValue(), '4');
       await page.evaluate(() => window.teachshelf.sync());
       assert.equal(await page.getByLabel('课表周次', { exact: true }).inputValue(), '4');
@@ -523,7 +523,6 @@ try {
       assert.deepEqual(preferences, {
         libraryLayout: 'grid',
         planMode: 'month',
-        timetableMode: 'timeline',
         scheduleMode: 'month',
       });
       await app.close();
@@ -532,7 +531,7 @@ try {
       await goPlans();
       await assertActive('计划月历视图');
       await page.getByRole('button', { name: '查看课表', exact: true }).click();
-      await assertActive('课表时间网格');
+      await page.locator('.timeline-board').waitFor();
       assert.deepEqual(errors, []);
     },
   );

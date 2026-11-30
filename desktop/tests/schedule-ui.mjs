@@ -5,6 +5,7 @@ export async function jumpScheduleDate(page, day) {
   await dialog.getByLabel('跳转日期', { exact: true }).fill(day.length === 7 ? day + '-01' : day);
   await dialog.getByRole('button', { name: '跳转', exact: true }).click();
   await dialog.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => !document.querySelector('.modal-backdrop'));
 }
 export async function selectedScheduleDate(page) {
   return page.locator('.schedule-workspace').getAttribute('data-day');

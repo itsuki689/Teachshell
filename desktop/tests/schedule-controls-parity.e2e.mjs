@@ -2,6 +2,7 @@ import { jumpScheduleDate, selectedScheduleDate } from './schedule-ui.mjs';
 /** Browser plugin not available. Synthetic data, real Electron UI and guarded IPC.
  * Native phases are injected into webContents input-event; physical trackpad is separate QA. */
 import { _electron } from 'playwright';
+import { waitForState } from './wait-for-state.mjs';
 import electron from 'electron';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -349,10 +350,9 @@ try {
       assert.deepEqual(after.state.tasks, before.state.tasks);
       assert.deepEqual(await fs.readFile(path.join(after.root, material.storedPath)), bytes);
       await button('撤销上次课表修改').click();
-      await page.waitForFunction(
-        () =>
-          document.querySelector('button') &&
-          [...document.querySelectorAll('button')].some((b) => b.textContent.includes('学期设置')),
+      await waitForState(
+        page,
+        async () => (await window.teachshelf.snapshot()).state.timetableTerms.length > 0,
       );
       assert.deepEqual((await snapshot()).state.timetableTerms, before.state.timetableTerms);
     },

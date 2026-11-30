@@ -19,12 +19,13 @@ test('display preferences accept only supported display modes and discard extra 
     readDisplayPreferences({
       libraryLayout: 'grid',
       planMode: 'month',
-      timetableMode: 'timeline',
+      timetableMode: 'list',
       root: '/private/library',
       day: '2026-09-16',
     }),
-    { libraryLayout: 'grid', planMode: 'month', timetableMode: 'timeline', scheduleMode: 'week' },
+    { libraryLayout: 'grid', planMode: 'month', scheduleMode: 'week' },
   );
+  assert.equal('timetableMode' in readDisplayPreferences({ timetableMode: 'list' }), false);
   assert.deepEqual(
     readDisplayPreferences({ libraryLayout: 'unexpected', planMode: false, timetableMode: [] }),
     readDisplayPreferences(null),

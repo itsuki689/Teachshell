@@ -1939,6 +1939,7 @@ async function start() {
       sandbox: true,
       webSecurity: true,
       allowRunningInsecureContent: false,
+      scrollBounce: process.platform === 'darwin',
     },
   });
   mainWindow.webContents.session.setPermissionRequestHandler((_web, _permission, callback) =>
@@ -1947,7 +1948,8 @@ async function start() {
   mainWindow.webContents.session.setPermissionCheckHandler(() => false);
   mainWindow.webContents.on('input-event', (_event, input) => {
     if (input.type === 'gestureScrollBegin') post('scroll-phase', 'begin');
-    else if (input.type === 'gestureScrollEnd') post('scroll-phase', 'end');
+    else if (input.type === 'gestureScrollEnd' || input.type === 'gestureFlingStart')
+      post('scroll-phase', 'end');
   });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', (e) => e.preventDefault());

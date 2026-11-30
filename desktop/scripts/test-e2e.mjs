@@ -16,6 +16,8 @@ const tests = [
   'schedule-quick-add.e2e.mjs',
   'schedule-native-sync.e2e.mjs',
   'schedule-controls-parity.e2e.mjs',
+  'schedule-week-navigation.e2e.mjs',
+  'scroll-bounce.e2e.mjs',
   'material-native-sync.e2e.mjs',
   'material-tree.e2e.mjs',
   'sidebar-interactions.e2e.mjs',

@@ -1,0 +1,58 @@
+/* macOS rubber banding is provided by BrowserWindow.webPreferences.scrollBounce.
+   Keep each real vertical scroll area local while preserving the compositor's
+   native inertia and boundary effect. Do not apply this to every descendant:
+   non-scrolling wrappers can otherwise cut off the intended scroll chain.
+   The central week canvas intentionally has no vertical scrolling. Nested text
+   editors, tool output and section-time lists retain auto behavior so a short
+   non-overflowing child does not block its modal or page from scrolling. */
+:root {
+  /* Chromium's macOS elasticity controller also consults the root policy for
+     nested scrollers. `none` here disables their local rubber banding as well. */
+  overscroll-behavior-y: contain;
+}
+
+:is(
+  .course-list,
+  .material-canvas,
+  .inspector-main,
+  .plans-scroll,
+  .settings-scroll,
+  .reminder-workspace,
+  .homework-list,
+  .schedule-options-scroll,
+  .schedule-day-view,
+  .plan-detail,
+  .modal-body,
+  .choice-popup,
+  .workspace-search-results,
+  .error-toast,
+  .chat-scroll,
+  [data-scroll-elastic]
+) {
+  overscroll-behavior-y: contain;
+}
+
+/* Stop the local affordance without disabling scrolling or changing its axis.
+   This also overrides component-local overscroll shorthands in popup styles. */
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    .course-list,
+    .material-canvas,
+    .inspector-main,
+    .plans-scroll,
+    .settings-scroll,
+    .reminder-workspace,
+    .homework-list,
+    .schedule-options-scroll,
+    .schedule-day-view,
+    .plan-detail,
+    .modal-body,
+    .choice-popup,
+    .workspace-search-results,
+    .error-toast,
+    .chat-scroll,
+    [data-scroll-elastic]
+  ) {
+    overscroll-behavior-y: none !important;
+  }
+}
