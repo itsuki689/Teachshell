@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
-import { Puzzle, RefreshCw } from 'lucide-vue-next';
+import { Download, Puzzle, RefreshCw, RotateCcw, Trash2 } from 'lucide-vue-next';
 import type { PluginPermission, PluginPolicy, PluginView } from '../../shared/plugins';
 import { pluginPermissionLabels as permissionTitles } from '../../shared/plugins';
 import { useLibrary } from '../stores/library';
@@ -58,14 +58,21 @@ onUnmounted(() => {
   unsubscribe?.();
 });
 
-async function save(id: string, action: () => Promise<PluginView[]>, label: string) {
+async function save(id: string, action: () => Promise<PluginView[] | null>, label: string) {
   const plugin = plugins.value.find((item) => item.manifest.id === id);
-  if (!plugin || !current() || locked(plugin)) return;
+  if (
+    !current() ||
+    savingID.value ||
+    store.busy ||
+    (id !== '@install' && (!plugin || locked(plugin)))
+  )
+    return;
   savingID.value = id;
   sequence++; // A list started before this mutation cannot overwrite its result.
   try {
     const value = await store.run(action, label);
     if (value && current()) plugins.value = value;
+    else if (value === null && current()) store.status = '已取消插件操作';
   } finally {
     savingID.value = '';
     // Failures can leave the host safely stopped; always reconcile actual policy and state.
@@ -74,7 +81,7 @@ async function save(id: string, action: () => Promise<PluginView[]>, label: stri
 }
 async function updatePolicy(id: string, patch: Partial<PluginPolicy>) {
   const plugin = plugins.value.find((item) => item.manifest.id === id);
-  if (!plugin) return;
+  if (!plugin || plugin.quarantined) return;
   const policy: PluginPolicy = {
     enabled: plugin.enabled,
     permissions: [...plugin.permissions],
@@ -114,8 +121,17 @@ async function toggleHost(id: string, host: string, event: Event) {
   <section class="settings-section plugin-settings" aria-label="插件管理">
     <h2><Puzzle :size="19" />插件</h2>
     <p class="field-note plugin-intro">
-      管理当前资料库使用的内置插件。权限更改立即保存；停用或撤销权限不会删除已有课程和资料。
+      管理当前资料库的插件。权限更改立即保存；停用或撤销权限不会删除已有课程和资料。
     </p>
+    <div class="setting-actions plugin-install">
+      <button
+        :disabled="!!savingID || !!store.busy || loading"
+        @click="save('@install', () => api.installPlugin(), '插件安装已完成')"
+      >
+        <Download :size="15" />{{ savingID === '@install' ? '正在处理插件…' : '安装或更新插件…' }}
+      </button>
+      <span class="field-note">选择本地 .teachshell-plugin 文件；新插件默认停用且未授权。</span>
+    </div>
     <p v-if="loading" class="muted" role="status">正在读取插件…</p>
     <div v-else-if="!plugins.length" class="settings-card">
       <p class="muted">暂时没有可用插件。</p>
@@ -126,6 +142,7 @@ async function toggleHost(id: string, host: string, event: Event) {
       :key="plugin.manifest.id"
       class="settings-card plugin-card"
       :data-plugin-id="plugin.manifest.id"
+      :data-quarantined="plugin.quarantined || undefined"
       :aria-label="plugin.manifest.name"
       :aria-busy="savingID === plugin.manifest.id"
     >
@@ -133,10 +150,13 @@ async function toggleHost(id: string, host: string, event: Event) {
         <div>
           <strong>{{ plugin.manifest.name }}</strong>
           <p>{{ plugin.manifest.description }}</p>
-          <p class="plugin-version">版本 {{ plugin.manifest.version }} · 内置插件</p>
+          <p class="plugin-version">
+            版本 {{ plugin.manifest.version }} ·
+            {{ plugin.source === 'external' ? '第三方插件' : '内置插件' }}
+          </p>
         </div>
         <button
-          :disabled="locked(plugin)"
+          :disabled="locked(plugin) || plugin.quarantined"
           :aria-label="(plugin.enabled ? '停用' : '启用') + plugin.manifest.name"
           @click="updatePolicy(plugin.manifest.id, { enabled: !plugin.enabled })"
         >
@@ -144,12 +164,27 @@ async function toggleHost(id: string, host: string, event: Event) {
         </button>
       </div>
       <p class="plugin-status" role="status" :class="{ 'danger-text': plugin.status === 'error' }">
-        {{ savingID === plugin.manifest.id ? '正在保存插件设置…' : statusTitles[plugin.status] }}
+        {{
+          savingID === plugin.manifest.id
+            ? '正在处理插件…'
+            : plugin.quarantined
+              ? '包校验失败，已隔离'
+              : statusTitles[plugin.status]
+        }}
       </p>
       <div v-if="plugin.error" class="warning-banner plugin-error" role="alert">
         {{ plugin.error }}
       </div>
-      <fieldset class="plugin-permissions" :disabled="locked(plugin)">
+      <div v-if="plugin.source === 'external'" class="plugin-publisher">
+        <p v-if="plugin.publisher">发布者：{{ plugin.publisher.name }}</p>
+        <p v-if="plugin.publisher" class="field-note">
+          签名指纹 <code>{{ plugin.publisher.fingerprint }}</code>
+        </p>
+        <p class="field-note">
+          第三方插件在隔离环境运行，不能直接访问本机文件或网络。授权读取课表后，仅获得当前学校页面的内容。
+        </p>
+      </div>
+      <fieldset class="plugin-permissions" :disabled="locked(plugin) || plugin.quarantined">
         <legend>允许的操作</legend>
         <label v-for="permission in plugin.manifest.permissions" :key="permission">
           <input
@@ -168,7 +203,7 @@ async function toggleHost(id: string, host: string, event: Event) {
       <fieldset
         v-if="plugin.manifest.allowedHosts.length"
         class="plugin-permissions plugin-hosts"
-        :disabled="locked(plugin)"
+        :disabled="locked(plugin) || plugin.quarantined"
       >
         <legend>允许访问的网站</legend>
         <label v-for="host in plugin.manifest.allowedHosts" :key="host">
@@ -183,17 +218,49 @@ async function toggleHost(id: string, host: string, event: Event) {
         </label>
       </fieldset>
       <p class="field-note plugin-policy-note">重新启用时会沿用当前授权，不会恢复已撤销的权限。</p>
-      <div v-if="plugin.status === 'error' && plugin.enabled" class="setting-actions">
+      <div
+        v-if="plugin.source === 'external' || (plugin.status === 'error' && plugin.enabled)"
+        class="setting-actions plugin-management"
+      >
         <button
+          v-if="
+            !plugin.quarantined &&
+            plugin.enabled &&
+            (plugin.status === 'error' ||
+              (plugin.source === 'external' && plugin.status === 'inactive'))
+          "
           :disabled="locked(plugin)"
-          :aria-label="'重试启动' + plugin.manifest.name"
+          :aria-label="(plugin.status === 'error' ? '重试启动' : '启动') + plugin.manifest.name"
           @click="
             save(plugin.manifest.id, () => api.retryPlugin(plugin.manifest.id), '插件已重新启动')
           "
         >
-          <RefreshCw :size="15" />重试启动
+          <RefreshCw :size="15" />{{ plugin.status === 'error' ? '重试启动' : '启动插件' }}
+        </button>
+        <button
+          v-if="plugin.source === 'external' && plugin.canRollback && !plugin.quarantined"
+          :disabled="locked(plugin)"
+          :aria-label="'回滚' + plugin.manifest.name"
+          @click="
+            save(plugin.manifest.id, () => api.rollbackPlugin(plugin.manifest.id), '插件已回滚')
+          "
+        >
+          <RotateCcw :size="15" />回滚上一版本…
+        </button>
+        <button
+          v-if="plugin.source === 'external'"
+          :disabled="locked(plugin)"
+          :aria-label="'卸载' + plugin.manifest.name"
+          @click="
+            save(plugin.manifest.id, () => api.uninstallPlugin(plugin.manifest.id), '插件已卸载')
+          "
+        >
+          <Trash2 :size="15" />卸载…
         </button>
       </div>
+      <p v-if="plugin.source === 'external'" class="field-note plugin-policy-note">
+        卸载会保留插件私有数据，重新安装后仍需授权。
+      </p>
     </article>
   </section>
 </template>
@@ -201,6 +268,13 @@ async function toggleHost(id: string, host: string, event: Event) {
 <style scoped>
 .plugin-intro {
   margin: 0 0 16px;
+}
+.plugin-install {
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.plugin-install .field-note {
+  margin: 0;
 }
 .plugin-card + .plugin-card {
   margin-top: 16px;
@@ -225,6 +299,21 @@ async function toggleHost(id: string, host: string, event: Event) {
 .plugin-error {
   margin-bottom: 14px;
   overflow-wrap: anywhere;
+}
+.plugin-publisher {
+  margin-bottom: 16px;
+}
+.plugin-publisher p {
+  margin: 0 0 8px;
+}
+.plugin-publisher code {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.plugin-management {
+  margin-top: 14px;
+  flex-wrap: wrap;
 }
 .plugin-permissions {
   border: 0;

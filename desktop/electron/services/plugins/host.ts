@@ -453,6 +453,52 @@ export class PluginHost {
     this.changes = next.catch(() => {});
     return next;
   }
+  /** Trusted runtime supervision only; never exposed directly to plugin IPC. */
+  async revokeRetainedPolicy(id: string): Promise<void> {
+    this.assertOpen();
+    if (!/^[a-z][a-z0-9-]{1,79}$/.test(id)) throw new Error('插件 ID 无效');
+    if (this.entries.has(id)) {
+      await this.setPolicy(id, { enabled: false, permissions: [], hosts: [] });
+      return;
+    }
+    await this.serial(async () => {
+      const previous = ownValue(this.stored.plugins, id);
+      const stored = {
+        ...this.stored,
+        plugins: {
+          ...this.stored.plugins,
+          [id]: {
+            ...(object(previous) ? previous : {}),
+            enabled: false,
+            permissions: [],
+            hosts: [],
+          },
+        },
+      };
+      await this.writeJSON('policies.json', stored, maxConfiguration);
+      this.stored = stored;
+    });
+  }
+  /** Trusted runtime supervision only; never exposed directly to plugin IPC. */
+  reportFailure(id: string, error: unknown): Promise<void> {
+    if (this.closed) return Promise.resolve();
+    const entry = this.entry(id),
+      hook = this.invalidate(entry),
+      epoch = entry.epoch;
+    return this.serial(async () => {
+      let message = errorText(error);
+      try {
+        await this.retire(entry, hook);
+      } catch (cleanup) {
+        message += '；' + errorText(cleanup);
+      }
+      if (entry.epoch === epoch && !this.closed) {
+        entry.status = 'error';
+        entry.error = message.slice(0, 2000);
+        this.notify();
+      }
+    });
+  }
   private async persistPolicy(entry: Entry, policy: PluginPolicy): Promise<void> {
     const id = entry.definition.manifest.id,
       prior = ownValue(this.stored.plugins, id);

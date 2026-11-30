@@ -80,6 +80,15 @@ await build({
   external: ['electron'],
 });
 await fs.rm('dist-electron/website-scripts', { recursive: true, force: true });
+await build({
+  entryPoints: ['electron/services/plugins/external-preload.ts'],
+  bundle: true,
+  platform: 'node',
+  target: 'node22',
+  format: 'cjs',
+  outfile: 'dist-electron/external-plugin-preload.cjs',
+  external: ['electron'],
+});
 await fs.cp('electron/services/website/scripts', 'dist-electron/website-scripts', {
   recursive: true,
 });

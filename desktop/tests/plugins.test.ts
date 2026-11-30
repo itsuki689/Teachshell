@@ -606,3 +606,58 @@ test('unknown plugin preferences survive updates while removed grants are not re
   t.after(() => restored.close());
   assert.throws(() => restored.check(manifest.id, 'storage'), /未授权/);
 });
+
+test('external runtime failure revokes old leases, exposes error and allows explicit recovery', async (t) => {
+  let context!: PluginContext,
+    released = 0;
+  const { host } = await fixture(t, [
+    definition({
+      activate(value) {
+        context = value;
+        value.onDispose(() => {
+          released++;
+        });
+      },
+    }),
+  ]);
+  const lease = await host.run(manifest.id, 'storage', async (lease) => lease);
+  const failed = host.reportFailure(manifest.id, new Error('Sandbox process exited'));
+  assert.equal(context.signal.aborted, true);
+  assert.throws(() => host.assertLease(lease), /失效/);
+  await failed;
+  assert.equal(released, 1);
+  assert.equal(host.list()[0].status, 'error');
+  await assert.rejects(
+    host.run(manifest.id, 'storage', async () => {}),
+    /失败/,
+  );
+  await host.retry(manifest.id);
+  await host.run(manifest.id, 'storage', async () => context.storage.set('recovered', true));
+  assert.equal(await context.storage.get('recovered'), true);
+  assert.throws(() => host.assertLease(lease), /失效/);
+});
+
+test('uninstall revokes quarantined policy without deleting private data', async (t) => {
+  let context!: PluginContext;
+  const { host, options } = await fixture(t, [
+    definition({
+      activate(value) {
+        context = value;
+      },
+    }),
+  ]);
+  await host.run(manifest.id, 'storage', async () =>
+    context.storage.set('keep', 'private setting'),
+  );
+  await host.close();
+  const quarantined = await PluginHost.open({ ...options, definitions: [] });
+  await quarantined.revokeRetainedPolicy(manifest.id);
+  await quarantined.close();
+  const restored = await PluginHost.open(options);
+  assert.equal(restored.list()[0].enabled, false);
+  assert.deepEqual(restored.list()[0].permissions, []);
+  await restored.setPolicy(manifest.id, policy);
+  await restored.run(manifest.id, 'storage', async () => {});
+  assert.equal(await context.storage.get('keep'), 'private setting');
+  await restored.close();
+});

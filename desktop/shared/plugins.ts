@@ -27,6 +27,10 @@ export interface PluginPolicy {
 export type PluginStatus =
   'disabled' | 'inactive' | 'activating' | 'active' | 'deactivating' | 'error';
 export interface PluginView extends PluginPolicy {
+  source?: 'builtin' | 'external';
+  publisher?: { name: string; fingerprint: string };
+  canRollback?: boolean;
+  quarantined?: boolean;
   manifest: PluginManifest;
   status: PluginStatus;
   error?: string;

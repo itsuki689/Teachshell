@@ -1,0 +1,222 @@
+/** Trusted, bundled bridge. Third-party source runs only in the sandbox's main world. */
+import { contextBridge, ipcRenderer } from 'electron';
+
+const argument = (name: string) =>
+  process.argv.find((value) => value.startsWith(name))?.slice(name.length);
+const token = argument('--teachshell-plugin-token=') ?? '';
+const nonce = argument('--teachshell-plugin-nonce=') ?? '';
+if (!/^[a-f0-9]{64}$/.test(token) || !/^[a-f0-9]{64}$/.test(nonce))
+  throw new Error('外部插件启动凭据无效');
+const control = 'teachshell:plugin-control:' + token;
+const events = 'teachshell:plugin-events:' + token;
+const storageChannel = 'teachshell:plugin-storage:' + token;
+const maxData = 2 * 1024 * 1024;
+const maxStorage = 64 * 1024;
+const encoder = new TextEncoder();
+let started = false;
+let stopping = false;
+let registered = false;
+let pendingStorage = 0;
+let storageCalls = 0;
+let rateStarted = Date.now();
+let rateCalls = 0;
+let implementation:
+  | {
+      activate: () => unknown;
+      parse: (input: { html: string; url: string }) => unknown;
+      deactivate: () => unknown;
+    }
+  | undefined;
+const issue = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error)).slice(0, 512);
+function send(value: unknown) {
+  const text = JSON.stringify(value);
+  if (encoder.encode(text).byteLength > maxData + 4096) throw new Error('插件响应超过配额');
+  ipcRenderer.send(events, token, text);
+}
+function fatal(error: unknown) {
+  if (stopping) return;
+  stopping = true;
+  send({ type: 'fatal', error: issue(error) });
+}
+function boundedJSON(value: unknown, limit: number) {
+  const text = JSON.stringify(value);
+  if (typeof text !== 'string' || encoder.encode(text).byteLength > limit)
+    throw new Error('插件数据超过配额或不是 JSON');
+  return text;
+}
+async function storage(method: 'get' | 'set' | 'delete', key: unknown, value?: unknown) {
+  if (!started || stopping) throw new Error('插件会话已停止');
+  if (typeof key !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$/.test(key))
+    throw new Error('插件存储键无效');
+  if (Date.now() - rateStarted >= 1000) {
+    rateStarted = Date.now();
+    rateCalls = 0;
+  }
+  if (pendingStorage >= 8 || ++storageCalls > 1024 || ++rateCalls > 64) {
+    fatal(new Error('插件存储调用超过配额'));
+    throw new Error('插件存储调用超过配额');
+  }
+  const payload = boundedJSON(
+    {
+      method,
+      key,
+      ...(method === 'set' ? { value: JSON.parse(boundedJSON(value, maxStorage)) } : {}),
+    },
+    maxStorage + 512,
+  );
+  pendingStorage++;
+  try {
+    const response: unknown = await ipcRenderer.invoke(storageChannel, token, payload);
+    if (stopping) throw new Error('插件会话已停止');
+    if (typeof response !== 'string' || encoder.encode(response).byteLength > maxStorage + 1024)
+      throw new Error('插件存储响应无效');
+    const decoded = JSON.parse(response);
+    if (!decoded?.ok)
+      throw new Error(
+        typeof decoded?.error === 'string' ? decoded.error.slice(0, 512) : '插件存储失败',
+      );
+    return decoded.value;
+  } finally {
+    pendingStorage--;
+  }
+}
+contextBridge.exposeInMainWorld(
+  '__teachshellPluginRuntime',
+  Object.freeze({
+    storage: Object.freeze({
+      get: (key: unknown) => storage('get', key),
+      set: (key: unknown, value: unknown) => storage('set', key, value).then(() => {}),
+      delete: (key: unknown) => storage('delete', key).then(() => {}),
+    }),
+    register: (activate: unknown, parse: unknown, deactivate: unknown) => {
+      if (
+        !started ||
+        stopping ||
+        registered ||
+        typeof activate !== 'function' ||
+        typeof parse !== 'function' ||
+        typeof deactivate !== 'function'
+      )
+        throw new Error('插件实现注册无效');
+      registered = true;
+      implementation = {
+        activate: activate as () => unknown,
+        parse: parse as (input: { html: string; url: string }) => unknown,
+        deactivate: deactivate as () => unknown,
+      };
+    },
+    fail: (message: unknown) =>
+      fatal(typeof message === 'string' ? message.slice(0, 512) : '插件脚本失败'),
+  }),
+);
+const bootstrap = `(() => {
+  'use strict';
+  const bridge = globalThis.__teachshellPluginRuntime;
+  try {
+    const plugin = globalThis.teachshellPlugin;
+    if (!plugin || typeof plugin !== 'object') throw new Error('必须导出 globalThis.teachshellPlugin');
+    for (const method of ['activate', 'deactivate', 'parseTimetable'])
+      if (plugin[method] !== undefined && typeof plugin[method] !== 'function') throw new Error('插件方法无效：' + method);
+    const controller = new AbortController();
+    const disposers = [];
+    const context = Object.freeze({
+      signal: controller.signal,
+      storage: bridge.storage,
+      onDispose(dispose) {
+        if (controller.signal.aborted || typeof dispose !== 'function' || disposers.length >= 32) throw new Error('插件清理资源无效或超过配额');
+        disposers.push(dispose);
+      }
+    });
+    bridge.register(
+      () => plugin.activate?.(context),
+      (input) => {
+        if (controller.signal.aborted) throw new Error('插件会话已停止');
+        if (typeof plugin.parseTimetable !== 'function') throw new Error('插件没有提供课表解析器');
+        return plugin.parseTimetable(Object.freeze(input));
+      },
+      async () => {
+        controller.abort();
+        let failure;
+        try { await plugin.deactivate?.(); } catch (error) { failure = error; }
+        for (const dispose of disposers.reverse()) {
+          try { await dispose(); } catch (error) { failure ??= error; }
+        }
+        if (failure) throw failure;
+      }
+    );
+  } catch (error) { bridge.fail(String(error)); }
+})();`;
+function script(source: string) {
+  const element = document.createElement('script');
+  element.nonce = nonce;
+  element.textContent = source;
+  element.addEventListener('error', () => fatal(new Error('插件脚本加载失败')), { once: true });
+  document.documentElement.append(element);
+  element.remove();
+}
+ipcRenderer.on(control, async (_event, received: unknown) => {
+  if (!received || typeof received !== 'object') return;
+  const message = received as {
+    token?: unknown;
+    type?: unknown;
+    id?: unknown;
+    code?: unknown;
+    input?: unknown;
+  };
+  if (message.token !== token) return;
+  if (message.type === 'ping') {
+    if (!stopping) send({ type: 'pong' });
+    return;
+  }
+  if (typeof message.id !== 'number' || !Number.isSafeInteger(message.id)) return;
+  try {
+    let result: unknown;
+    if (message.type === 'start') {
+      if (
+        started ||
+        typeof message.code !== 'string' ||
+        encoder.encode(message.code).byteLength > 512 * 1024
+      )
+        throw new Error('插件启动请求无效');
+      started = true;
+      script(`(() => {
+        for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'WebTransport'])
+          Object.defineProperty(globalThis, name, { value: undefined, writable: false, configurable: false });
+      })();`);
+      script(message.code + '\n//# sourceURL=teachshell-external-plugin.js');
+      script(bootstrap);
+      if (!implementation || stopping) throw new Error('插件实现没有完成注册');
+      await implementation.activate();
+    } else if (message.type === 'parse') {
+      if (!implementation || stopping) throw new Error('插件未激活');
+      const input = message.input as { html?: unknown; url?: unknown };
+      if (
+        !input ||
+        typeof input.html !== 'string' ||
+        typeof input.url !== 'string' ||
+        encoder.encode(input.html).byteLength > maxData ||
+        input.url.length > 3000
+      )
+        throw new Error('课表页面快照无效或超过配额');
+      result = await implementation.parse({ html: input.html, url: input.url });
+      if (!result || typeof result !== 'object' || Array.isArray(result))
+        throw new Error('课表解析器必须返回 JSON 对象');
+      result = JSON.parse(boundedJSON(result, maxData));
+    } else if (message.type === 'deactivate') {
+      stopping = true;
+      await implementation?.deactivate();
+    } else return;
+    send({
+      type: 'result',
+      id: message.id,
+      ok: true,
+      ...(result === undefined ? {} : { value: result }),
+    });
+  } catch (error) {
+    send({ type: 'result', id: message.id, ok: false, error: issue(error) });
+  }
+});
+window.addEventListener('error', (event) => fatal(event.message || '插件脚本执行失败'));
+window.addEventListener('unhandledrejection', (event) => fatal(event.reason));
+window.addEventListener('DOMContentLoaded', () => send({ type: 'ready' }), { once: true });

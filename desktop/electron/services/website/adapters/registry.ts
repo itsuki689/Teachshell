@@ -1,6 +1,6 @@
 import type { WebsiteAdapterInfo, WebsiteKind } from '../../../../shared/website.ts';
 
-/** Trusted, bundled adapters. Timetable parsers return URI-encoded canonical JSON. */
+/** Host-validated metadata. External parser marker routes to a separate sandbox. */
 export interface WebsiteAdapter {
   readonly id: string;
   readonly kind: WebsiteKind;
@@ -27,7 +27,7 @@ export function adapterURL(raw: string, adapter: WebsiteAdapter): URL {
   return url;
 }
 
-/** Immutable startup registry; no runtime installation or renderer-provided scripts. */
+/** Immutable per-session registry, rebuilt after verified package changes. */
 export class WebsiteAdapterRegistry {
   private readonly adapters = new Map<string, WebsiteAdapter>();
   private readonly aliases = new Map<string, string>();

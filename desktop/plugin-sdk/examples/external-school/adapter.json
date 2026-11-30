@@ -1,0 +1,5 @@
+{
+  "entryURL": "https://portal.example.edu/timetable",
+  "kind": "timetable",
+  "notice": "演示插件：将页面 data-timetable 属性中的课表 JSON 转为宿主预览；首次导入前请核对课程和时间。"
+}

@@ -56,6 +56,10 @@ export class WebsiteBrowser {
     options: LoginBrowserOptions = {},
     adapters: WebsiteAdapterRegistry = websiteAdapters,
     access?: WebsiteAccess,
+    private externalParsers: ReadonlyMap<
+      string,
+      (html: string, url: string) => Promise<unknown>
+    > = new Map(),
   ) {
     this.scripts = scripts;
     this.scope = scope;
@@ -452,6 +456,47 @@ export class WebsiteBrowser {
     if (!win || win.isDestroyed()) throw new Error('请先打开网站并登录，进入课程或课表页面');
     this.checkWindow(adapter.id, win, epoch, 'timetable.read');
     const url = win.webContents.getURL();
+    const external = this.externalParsers.get(adapter.id);
+    if (external) {
+      // Only this fixed, host-owned snapshot code executes in the school page.
+      const snapshot = await win.webContents.executeJavaScriptInIsolatedWorld(999, [
+        {
+          code: `(() => {
+        const href = location.href, title = document.title;
+        const body = document.body.cloneNode(true);
+        body.querySelectorAll('script,style,iframe,object,embed,input,textarea').forEach(node => node.remove());
+        for (const node of body.querySelectorAll('*')) for (const attribute of [...node.attributes])
+          if (/^on/i.test(attribute.name) || ['src','srcset','action','formaction','value','nonce'].includes(attribute.name)) node.removeAttribute(attribute.name);
+        const html = body.outerHTML;
+        if (html.length > 2 * 1024 * 1024) throw new Error('课表页面过大');
+        return { href, title, html };
+      })()`,
+        },
+      ]);
+      this.checkWindow(adapter.id, win, epoch, 'timetable.read');
+      if (
+        !snapshot ||
+        snapshot.href !== url ||
+        typeof snapshot.html !== 'string' ||
+        snapshot.html.length > 2 * 1024 * 1024
+      )
+        throw new Error('课表页面已变化或过大');
+      const data = await external(snapshot.html, url);
+      this.checkWindow(adapter.id, win, epoch, 'timetable.read');
+      return {
+        ...readObservation(
+          {
+            href: snapshot.href,
+            title: snapshot.title,
+            raw: encodeURIComponent(JSON.stringify(data)),
+          },
+          'timetable',
+          url,
+          win.webContents.getURL(),
+        ),
+        adapterID: adapter.id,
+      };
+    }
     const script = await fs.readFile(path.join(this.scripts, adapter.parser), 'utf8');
     this.checkWindow(adapter.id, win, epoch, 'timetable.read');
     const observation = await win.webContents.executeJavaScriptInIsolatedWorld(999, [

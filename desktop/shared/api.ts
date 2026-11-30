@@ -302,6 +302,9 @@ export interface DesktopAPI {
   confirmTool(requestID: string, approved: boolean): Promise<void>;
   clearChat(): Promise<void>;
   listPlugins(): Promise<PluginView[]>;
+  installPlugin(): Promise<PluginView[] | null>;
+  uninstallPlugin(id: string): Promise<PluginView[] | null>;
+  rollbackPlugin(id: string): Promise<PluginView[] | null>;
   setPluginPolicy(id: string, policy: PluginPolicy): Promise<PluginView[]>;
   retryPlugin(id: string): Promise<PluginView[]>;
   onPluginsChanged(callback: () => void): () => void;
