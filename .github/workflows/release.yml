@@ -18,7 +18,7 @@ jobs:
             platform: win32
             arch: x64
             target: win
-          - os: macos-15
+          - os: macos-26
             platform: darwin
             arch: arm64
             target: mac
