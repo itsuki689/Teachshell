@@ -108,9 +108,15 @@ try {
       true,
     );
   });
-  for (const name of ['下一周', '下一周', '上一周', '上一周']) {
+  for (const [name, day] of [
+    ['下一周', '2026-12-08'],
+    ['下一周', '2026-12-15'],
+    ['上一周', '2026-12-08'],
+    ['上一周', '2026-12-01'],
+  ]) {
     await button(name).click();
     await settled();
+    assert.equal(await page.locator('.schedule-workspace').getAttribute('data-day'), day);
   }
   const clicks = await page.evaluate(() => window.weekLatencies.splice(0));
   measurements.push({ kind: 'button', latencies: clicks });
@@ -119,35 +125,41 @@ try {
     assert.ok(Math.max(...clicks) < 100, 'A dense week starts its slide within 100 ms');
   const cdp = await page.context().newCDPSession(page);
   const box = await page.locator('.week-viewport').boundingBox();
-  await page.evaluate(() => {
-    window.weekFrames = [];
-    window.recordFrames = true;
-    const frame = (t) => {
-      window.weekFrames.push(t);
-      if (window.recordFrames) requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
-  });
-  await cdp.send('Input.synthesizeScrollGesture', {
-    x: box.x + box.width * 0.65,
-    y: box.y + box.height * 0.4,
-    xDistance: -42,
-    yDistance: 0,
-    speed: 1800,
-    gestureSourceType: 'mouse',
-    preventFling: true,
-  });
-  await settled();
-  const frames = await page.evaluate(() => {
-    window.recordFrames = false;
-    return window.weekFrames;
-  });
-  const maxGap = Math.max(0, ...frames.slice(1).map((t, i) => t - frames[i]));
-  measurements.push({ kind: 'native-short-flick', maxFrameGap: maxGap });
-  console.log('MEASURE native-short-flick maximum frame gap', maxGap);
-  assert.equal(await page.locator('.schedule-workspace').getAttribute('data-day'), '2026-12-08');
-  if (!process.env.TEACHSHELF_PROFILE_ONLY)
-    assert.ok(maxGap < 100, `No mid-slide frame stall: ${maxGap} ms`);
+  for (const [direction, expectedDay] of [
+    [1, '2026-12-08'],
+    [-1, '2026-12-01'],
+    [1, '2026-12-08'],
+  ]) {
+    await page.evaluate(() => {
+      window.weekFrames = [];
+      window.recordFrames = true;
+      const frame = (t) => {
+        window.weekFrames.push(t);
+        if (window.recordFrames) requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+    await cdp.send('Input.synthesizeScrollGesture', {
+      x: box.x + box.width * 0.65,
+      y: box.y + box.height * 0.4,
+      xDistance: -42 * direction,
+      yDistance: 0,
+      speed: 1800,
+      gestureSourceType: 'mouse',
+      preventFling: true,
+    });
+    await settled();
+    const frames = await page.evaluate(() => {
+      window.recordFrames = false;
+      return window.weekFrames;
+    });
+    const maxGap = Math.max(0, ...frames.slice(1).map((t, i) => t - frames[i]));
+    measurements.push({ kind: 'native-short-flick', direction, maxFrameGap: maxGap });
+    console.log('MEASURE native-short-flick maximum frame gap', maxGap);
+    assert.equal(await page.locator('.schedule-workspace').getAttribute('data-day'), expectedDay);
+    if (!process.env.TEACHSHELF_PROFILE_ONLY)
+      assert.ok(maxGap < 100, `No mid-slide frame stall: ${maxGap} ms`);
+  }
   await cdp.detach();
   await jumpScheduleDate(page, '2026-12-01');
   await settled();

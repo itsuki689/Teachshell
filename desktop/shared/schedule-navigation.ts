@@ -22,8 +22,14 @@ export class ScheduleGesture {
   }
   private recordSpeed(time: number, delta: number) {
     const last = this.samples.at(-1);
-    if (!Number.isFinite(time) || time < 0 || (last && time <= last.time)) {
+    if (!Number.isFinite(time) || time < 0 || (last && time < last.time)) {
       this.samples = [];
+      return;
+    }
+    // A coalesced tail and its release can share a timestamp. Keep the contact
+    // history and update its final position instead of erasing the flick speed.
+    if (last && time === last.time) {
+      last.x = this.x;
       return;
     }
     if (!last || time - last.time > 160)

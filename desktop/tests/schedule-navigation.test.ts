@@ -65,6 +65,19 @@ test('vertical/diagonal movement never commits a horizontal week, even with hori
   assert.equal(diagonal.axis, undefined);
   assert.equal(diagonal.destination(700), 0);
 });
+test('coalesced final movement and duplicate release preserve the same short flick', () => {
+  const gesture = new ScheduleGesture();
+  gesture.feed(15, 0, 100);
+  gesture.feed(12, 0, 108);
+  gesture.feed(15, 0, 108);
+  const speed = gesture.velocity();
+  gesture.release(108);
+  gesture.release(108);
+  assert.equal(gesture.velocity(), speed);
+  assert.equal(gesture.destination(1000), 1);
+  gesture.release(400);
+  assert.equal(gesture.destination(1000), 0);
+});
 test('resumed presentation participates in the destination and unavailable weeks resist then return', () => {
   assert.equal(weekSwipeDestination(-30, -1500, 1000), 1);
   assert.equal(weekSwipeDestination(-30, 1500, 1000), 0);

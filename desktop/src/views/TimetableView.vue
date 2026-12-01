@@ -348,9 +348,19 @@ let gestureSurface: HTMLElement | undefined,
   gestureLastTrusted = false;
 let nativeScrollActive = false,
   nativePhasesSeen = false;
+let nativeReleaseFrame: number | undefined,
+  nativeReleaseTime = 0;
 let pendingNativeWheel:
   { event: WheelEvent; time: number; mode: typeof scheduleMode.value } | undefined;
 let releaseScrollPhase: (() => void) | undefined;
+function finishNativeScroll() {
+  if (nativeReleaseFrame !== undefined) cancelAnimationFrame(nativeReleaseFrame);
+  nativeReleaseFrame = undefined;
+  nativeScrollActive = false;
+  // Waiting for the input frame must not artificially slow the flick velocity.
+  gesture?.release(Math.max(nativeReleaseTime, gestureLastTime));
+  finishGesture();
+}
 function scrollPhase(phase: 'begin' | 'end') {
   if (!document.hasFocus() || document.querySelector('.modal-backdrop:not([inert])')) {
     cancelGesture();
@@ -359,6 +369,7 @@ function scrollPhase(phase: 'begin' | 'end') {
   if (phase === 'end' && !nativeScrollActive) return;
   clearTimeout(gestureTimer);
   if (phase === 'begin') {
+    if (nativeReleaseFrame !== undefined) finishNativeScroll();
     const lead = pendingNativeWheel;
     pendingNativeWheel = undefined;
     // Chromium can deliver the first DOM wheel before its native begin IPC.
@@ -377,12 +388,20 @@ function scrollPhase(phase: 'begin' | 'end') {
     )
       scheduleWheel(lead.event, lead.time);
   } else if (nativeScrollActive) {
-    nativeScrollActive = false;
-    gesture?.release(performance.now());
-    finishGesture();
+    // Native IPC can precede Chromium's last coalesced DOM wheel. That wheel
+    // completes the release below; two frames bound the wait if it arrived first.
+    // A fling/end pair still owns just one release and cannot page twice.
+    if (nativeReleaseFrame === undefined) {
+      nativeReleaseTime = performance.now();
+      nativeReleaseFrame = requestAnimationFrame(() => {
+        nativeReleaseFrame = requestAnimationFrame(finishNativeScroll);
+      });
+    }
   }
 }
 function cancelGesture() {
+  if (nativeReleaseFrame !== undefined) cancelAnimationFrame(nativeReleaseFrame);
+  nativeReleaseFrame = undefined;
   nativeScrollActive = false;
   pendingNativeWheel = undefined;
   clearTimeout(gestureTimer);
@@ -490,6 +509,7 @@ function scheduleWheel(event: WheelEvent, time = performance.now()) {
     gestureConsumed = true;
     void ui.openSchedule(modes[next]);
   }
+  if (nativeReleaseFrame !== undefined) finishNativeScroll();
 }
 watch(scheduleMode, () => {
   pendingNativeWheel = undefined;
