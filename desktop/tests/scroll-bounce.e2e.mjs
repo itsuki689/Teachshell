@@ -295,7 +295,9 @@ try {
   await check('Settings retain local boundary bounce without scrolling the toolbar', async () => {
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
     await page.getByRole('tab', { name: '外观', exact: true }).click();
-    await scrollSurface('.settings-scroll', 'settings');
+    // Keep the gesture on the panel's padding, away from the appearance speed
+    // slider (a native touch drag would legitimately change its value).
+    await scrollSurface('.settings-scroll', 'settings', { insetX: 24 });
   });
   await check(
     'Plan inspector and day agenda rebound while preserving the date and mode',

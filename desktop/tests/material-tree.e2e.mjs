@@ -75,12 +75,12 @@ try {
     'Library controls form one compact group at standard and minimum widths',
     async () => {
       for (const width of [1260, 1020]) {
-        await app.evaluate(
-          ({ BrowserWindow }, width) =>
-            BrowserWindow.getAllWindows()[0].setBounds({ width, height: 800 }),
-          width,
-        );
-        await page.waitForFunction((width) => innerWidth === width, width);
+        const contentWidth = await app.evaluate(({ BrowserWindow }, width) => {
+          const win = BrowserWindow.getAllWindows()[0];
+          win.setBounds({ width, height: 800 });
+          return win.getContentBounds().width;
+        }, width);
+        await page.waitForFunction((width) => innerWidth === width, contentWidth);
         const info = await page
           .getByRole('button', { name: '资料信息', exact: true })
           .boundingBox();

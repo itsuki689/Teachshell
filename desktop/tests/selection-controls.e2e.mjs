@@ -117,17 +117,18 @@ try {
           [1020, 1],
           [1260, 1.25],
         ]) {
-          await app.evaluate(
+          const contentWidth = await app.evaluate(
             ({ BrowserWindow }, { width, zoom }) => {
               const win = BrowserWindow.getAllWindows()[0];
               win.setBounds({ width, height: 800 });
               win.webContents.setZoomFactor(zoom);
+              return win.getContentBounds().width;
             },
             { width, zoom },
           );
           await page.waitForFunction(
             (expected) => Math.abs(innerWidth - expected) < 2,
-            width / zoom,
+            contentWidth / zoom,
           );
           const geometry = await page.locator('.check-cell input').evaluateAll((inputs) =>
             inputs.map((input) => {

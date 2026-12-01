@@ -129,12 +129,12 @@ try {
             .click();
         }
         for (const width of [1260, 1020]) {
-          await app.evaluate(
-            ({ BrowserWindow }, width) =>
-              BrowserWindow.getAllWindows()[0].setBounds({ width, height: 800 }),
-            width,
-          );
-          await page.waitForFunction((width) => innerWidth === width, width);
+          const contentWidth = await app.evaluate(({ BrowserWindow }, width) => {
+            const win = BrowserWindow.getAllWindows()[0];
+            win.setBounds({ width, height: 800 });
+            return win.getContentBounds().width;
+          }, width);
+          await page.waitForFunction((width) => innerWidth === width, contentWidth);
           const geometry = await page.locator('.plan-list-workspace').evaluate((workspace) => {
             const header = workspace.querySelector('.workspace-header');
             const list = workspace.querySelector('.plans-scroll');
