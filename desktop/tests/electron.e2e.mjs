@@ -719,11 +719,15 @@ try {
       const confirmation = page.getByRole('dialog', { name: '取消这次课程？' });
       await confirmation.getByRole('button', { name: '取消本次', exact: true }).click();
       await until((s) => s.timetableTerms[0].cancellations.length === 1);
-      assert.equal(await page.locator('.timeline-event[data-kind="course"]').count(), 3);
+      await page.waitForFunction(
+        () => document.querySelectorAll('.timeline-event[data-kind="course"]').length === 3,
+      );
       await page.getByText('调课与停课记录', { exact: true }).click();
       await page.getByRole('button', { name: '恢复课程', exact: true }).click();
       await until((s) => s.timetableTerms[0].cancellations.length === 0);
-      assert.equal(await page.locator('.timeline-event[data-kind="course"]').count(), 4);
+      await page.waitForFunction(
+        () => document.querySelectorAll('.timeline-event[data-kind="course"]').length === 4,
+      );
       await page.screenshot({ path: path.join(evidence, 'teachshelf-electron-timetable.png') });
     },
   );

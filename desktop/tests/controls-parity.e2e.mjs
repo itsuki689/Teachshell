@@ -246,7 +246,9 @@ try {
         overflow: getComputedStyle(n).textOverflow,
       }));
       assert.equal(metrics.overflow, 'ellipsis');
-      assert.equal(metrics.scroll, metrics.client);
+      // DOM width metrics round separately; Linux font rasterization can add
+      // one pixel even when the label fits its measured fractional width.
+      assert.ok(metrics.scroll - metrics.client <= 1, 'Choice label fits without clipping');
       const box = await popup().boundingBox();
       assert.ok(
         box.x >= 6 &&
