@@ -234,7 +234,7 @@ try {
       entered = resolve;
     });
     globalThis.nodeFs.readFile = async (filename, ...args) => {
-      if (String(filename).endsWith('/example.js')) {
+      if (String(filename).replaceAll('\\', '/').endsWith('/example.js')) {
         entered();
         await gate;
       }

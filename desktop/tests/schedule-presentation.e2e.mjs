@@ -208,6 +208,11 @@ try {
       await button('计划月历视图').click();
       const cell = page.locator('.month-day[data-date="2026-11-16"]');
       await cell.waitFor();
+      // The first render precedes ResizeObserver's compact-cell update.
+      await page.waitForFunction(
+        () =>
+          document.querySelectorAll('.month-day[data-date="2026-11-16"] .month-event').length === 1,
+      );
       assert.equal(await cell.locator('.month-event:visible').count(), 1);
       await button('查看课表').click();
       await page.evaluate(

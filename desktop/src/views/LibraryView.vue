@@ -1773,6 +1773,8 @@ onUnmounted(() => {
   vertical-align: middle;
 }
 .materials-table .check-cell input {
+  display: block;
+  margin-inline: auto;
   opacity: 0;
 }
 .materials-table tr:hover .check-cell input,

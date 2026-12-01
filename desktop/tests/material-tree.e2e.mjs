@@ -493,6 +493,8 @@ try {
     'Relinking a missing external reference preserves its record and associated plan',
     async () => {
       await row(loose.id).click();
+      if (!(await page.locator('.material-inspector-drawer').isVisible()))
+        await page.getByRole('button', { name: '资料信息', exact: true }).click();
       const snapshot = await page.evaluate(() => window.teachshelf.snapshot());
       const record = snapshot.state.materials.find((material) => material.id === loose.id);
       await fs.rename(
@@ -500,6 +502,10 @@ try {
         path.join(root, 'missing-original.txt'),
       );
       await page.evaluate(() => window.teachshelf.sync());
+      await waitSnapshot(
+        (snapshot) =>
+          snapshot.state.materials.find((material) => material.id === loose.id)?.isMissing,
+      );
       await page.getByRole('button', { name: '重新定位文件…', exact: true }).waitFor();
       const replacement = path.join(root, '重新定位提纲.txt');
       await fs.writeFile(replacement, '已重新定位的提纲');

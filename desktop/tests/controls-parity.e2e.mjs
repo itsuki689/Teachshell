@@ -23,6 +23,13 @@ async function check(name, run) {
   console.log('PASS', name);
 }
 async function capture(name) {
+  await page.waitForFunction(
+    () =>
+      !document.querySelector('.modal-enter-active, .modal-leave-active, .appearance-curtain') &&
+      [...document.querySelectorAll('.choice-popup')].every((element) =>
+        element.getAnimations().every((animation) => animation.playState !== 'running'),
+      ),
+  );
   assert.match(page.url(), /^file:/);
   assert.match(await page.title(), /Teachshell/);
   assert.equal(await page.locator('vite-error-overlay').count(), 0);
@@ -282,6 +289,35 @@ try {
       assert.equal(saved.repeatRule.frequency, 'daily');
     },
   );
+  await check('Classic scrollbars leave enough room for the full course label', async () => {
+    const style = await page.addStyleTag({
+      content: `
+      .choice-popup { scrollbar-width: auto; scrollbar-gutter: stable; }
+      .choice-popup::-webkit-scrollbar { width: 18px; }
+    `,
+    });
+    try {
+      await b('新建计划').click();
+      const dialog = page.getByRole('dialog', { name: '新建计划', exact: true });
+      await dialog.getByLabel('课程', { exact: true }).click();
+      await page.keyboard.press('End');
+      const metrics = await popup().evaluate((element) => {
+        const label = element.querySelector('.highlighted .choice-label');
+        return {
+          gutter: element.offsetWidth - element.clientWidth,
+          clipped: label.scrollWidth - label.clientWidth,
+        };
+      });
+      assert.ok(metrics.gutter >= 18, 'Fixture uses a real, space-consuming scrollbar');
+      assert.ok(metrics.clipped <= 1, JSON.stringify(metrics));
+      await capture('classic-scrollbar-popup');
+      await page.keyboard.press('Escape');
+      await dialog.getByRole('button', { name: '取消', exact: true }).click();
+      await dialog.waitFor({ state: 'hidden' });
+    } finally {
+      await style.evaluate((element) => element.remove());
+    }
+  });
   await check(
     'Recurring occurrence disables protected choices and scope change re-enables them',
     async () => {

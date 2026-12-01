@@ -1,5 +1,5 @@
 /** Real Chromium compositor overscroll in an isolated Electron library.
- * CDP synthesizes complete touch scroll gestures, including release. Electron 45
+ * CDP holds a touch contact through capture and explicitly releases it. Electron 45
  * sendInputEvent(mouseWheel) does not accept phase/momentumPhase and cannot end
  * a precision contact reliably. DOM scrollTop alone cannot observe rubber banding.
  * Capture the same interior pixels before, during and after the gesture instead.
@@ -197,21 +197,26 @@ async function scrollSurface(
     });
     const baseline = await frame(rect);
     const fixedBaseline = await frame(chromeRect);
-    const running = cdp.send('Input.synthesizeScrollGesture', {
-      ...point,
-      yDistance: edge === 'top' ? 160 : -160,
-      speed: 260,
-      gestureSourceType: 'touch',
-      preventFling: true,
-    });
     let contact, fixedContact;
     try {
-      await page.waitForTimeout(180);
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ ...point, id: 1 }],
+      });
+      for (let step = 1; step <= 8; step++) {
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x: point.x, y: point.y + (edge === 'top' ? 1 : -1) * step * 20, id: 1 }],
+        });
+        await page.waitForTimeout(20);
+      }
+      // Hold contact until both captures finish. A fixed delay within a complete
+      // synthesizeScrollGesture can miss the bounce on a busy remote compositor.
+      await page.waitForTimeout(160);
       contact = await frame(rect);
       fixedContact = await frame(chromeRect);
     } finally {
-      // Never change route/media preferences while an injected gesture is active.
-      await running;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     }
     const peak = difference(baseline, contact);
     const chromePeak = difference(fixedBaseline, fixedContact);
@@ -247,7 +252,15 @@ async function scrollSurface(
 try {
   app = await _electron.launch({
     executablePath: process.env.TEACHSHELF_EXECUTABLE || electron,
-    args: process.env.TEACHSHELF_EXECUTABLE ? [] : [desktop],
+    args: [
+      ...(process.env.TEACHSHELF_EXECUTABLE ? [] : [desktop]),
+      // NSArgumentDomain applies only to this test process. Hosted Mac desktops
+      // have no trackpad; make the enabled-bounce fixture explicit without
+      // changing the machine's preferences. Reduced motion is verified below.
+      ...(process.platform === 'darwin'
+        ? ['-NSScrollViewRubberbanding', 'YES', '-AppleShowScrollBars', 'WhenScrolling']
+        : []),
+    ],
     cwd: desktop,
     env: { ...process.env, TEACHSHELF_TEST_ROOT: root },
   });
@@ -264,6 +277,23 @@ try {
     window.show();
     window.focus();
   });
+  console.log(
+    'SCROLL ENV',
+    await app.evaluate(({ systemPreferences, screen, BrowserWindow }) => ({
+      platform: process.platform,
+      display: screen.getPrimaryDisplay().workAreaSize,
+      window: BrowserWindow.getAllWindows()[0].getContentBounds(),
+      animation: systemPreferences.getAnimationSettings(),
+      scrollbars:
+        process.platform === 'darwin'
+          ? systemPreferences.getUserDefault('AppleShowScrollBars', 'string')
+          : undefined,
+      rubberbanding:
+        process.platform === 'darwin'
+          ? systemPreferences.getUserDefault('NSScrollViewRubberbanding', 'boolean')
+          : undefined,
+    })),
+  );
   cdp = await page.context().newCDPSession(page);
   await check('Course sidebar rebounds at both boundaries without moving the shell', async () => {
     await scrollSurface('.course-list', 'sidebar');

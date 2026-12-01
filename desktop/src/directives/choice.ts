@@ -81,13 +81,17 @@ function attach(select: HTMLSelectElement) {
         0,
       ) + 38,
     );
-    const width = Math.min(Math.max(rect.width, contentWidth), innerWidth - 12);
     const desired = Math.min(options().filter((o) => !o.hidden).length * 32 + 10, 330);
     const below = innerHeight - rect.bottom - 11,
       above = rect.top - 11;
     const flip = below < desired && above > below;
     popup.dataset.direction = flip ? 'above' : 'below';
     const height = Math.max(0, Math.min(desired, flip ? above : below, innerHeight - 12));
+    // Resolve vertical overflow before measuring the native scrollbar. Classic
+    // scrollbars consume content width; overlay scrollbars consume none.
+    popup.style.maxHeight = `${height}px`;
+    const scrollbarWidth = popup.offsetWidth - popup.clientWidth;
+    const width = Math.min(Math.max(rect.width, contentWidth + scrollbarWidth), innerWidth - 12);
     Object.assign(popup.style, {
       width: `${width}px`,
       maxHeight: `${height}px`,

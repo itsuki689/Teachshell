@@ -130,28 +130,35 @@ try {
             (expected) => Math.abs(innerWidth - expected) < 2,
             contentWidth / zoom,
           );
-          const geometry = await page.locator('.check-cell input').evaluateAll((inputs) =>
-            inputs.map((input) => {
-              const rect = input.getBoundingClientRect(),
-                cell = input.closest('.check-cell').getBoundingClientRect();
-              const pseudo = getComputedStyle(input, '::after');
-              return {
-                label: input.getAttribute('aria-label'),
-                width: rect.width,
-                height: rect.height,
-                left: rect.left - cell.left,
-                right: cell.right - rect.right,
-                top: rect.top - cell.top,
-                bottom: cell.bottom - rect.bottom,
-                inkWidth: parseFloat(pseudo.width),
-                inkHeight: parseFloat(pseudo.height),
-                hit: [1, rect.width - 1].every(
-                  (x) =>
-                    document.elementFromPoint(rect.left + x, rect.top + rect.height / 2) === input,
-                ),
-              };
-            }),
-          );
+          const geometry = [];
+          for (const control of await page.locator('.check-cell input').all()) {
+            // Hosted desktops can constrain window height. A row below the fold
+            // must be scrolled into view before testing its actual hit area.
+            await control.scrollIntoViewIfNeeded();
+            geometry.push(
+              await control.evaluate((input) => {
+                const rect = input.getBoundingClientRect(),
+                  cell = input.closest('.check-cell').getBoundingClientRect();
+                const pseudo = getComputedStyle(input, '::after');
+                return {
+                  label: input.getAttribute('aria-label'),
+                  width: rect.width,
+                  height: rect.height,
+                  left: rect.left - cell.left,
+                  right: cell.right - rect.right,
+                  top: rect.top - cell.top,
+                  bottom: cell.bottom - rect.bottom,
+                  inkWidth: parseFloat(pseudo.width),
+                  inkHeight: parseFloat(pseudo.height),
+                  hit: [1, rect.width - 1].every(
+                    (x) =>
+                      document.elementFromPoint(rect.left + x, rect.top + rect.height / 2) ===
+                      input,
+                  ),
+                };
+              }),
+            );
+          }
           for (const control of geometry) {
             assert.equal(control.width, 16, control.label);
             assert.equal(control.height, 16, control.label);
