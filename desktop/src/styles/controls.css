@@ -113,6 +113,7 @@ select.choice-control:focus-visible {
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+  scrollbar-gutter: stable;
   font:
     400 13px/20px -apple-system,
     BlinkMacSystemFont,

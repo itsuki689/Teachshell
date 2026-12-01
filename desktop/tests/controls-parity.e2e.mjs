@@ -255,7 +255,7 @@ try {
       assert.equal(metrics.overflow, 'ellipsis');
       // DOM width metrics round separately; Linux font rasterization can add
       // one pixel even when the label fits its measured fractional width.
-      assert.ok(metrics.scroll - metrics.client <= 1, 'Choice label fits without clipping');
+      assert.ok(metrics.scroll - metrics.client <= 1, JSON.stringify(metrics));
       const box = await popup().boundingBox();
       assert.ok(
         box.x >= 6 &&
@@ -294,6 +294,7 @@ try {
       content: `
       .choice-popup { scrollbar-width: auto; scrollbar-gutter: stable; }
       .choice-popup::-webkit-scrollbar { width: 18px; }
+      .choice-label { font-size: 15px; letter-spacing: .2px; }
     `,
     });
     try {

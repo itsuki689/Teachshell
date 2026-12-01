@@ -197,6 +197,21 @@ async function scrollSurface(
     });
     const baseline = await frame(rect);
     const fixedBaseline = await frame(chromeRect);
+    const hit = await page.evaluate((point) => {
+      const el = document.elementFromPoint(point.x, point.y);
+      window.scrollTestTouchTarget = null;
+      document.addEventListener(
+        'pointerdown',
+        (event) => {
+          window.scrollTestTouchTarget = event.target.className;
+        },
+        { once: true, capture: true },
+      );
+      return {
+        element: el?.className,
+        sidebar: document.querySelector('.sidebar-shell')?.getBoundingClientRect().width,
+      };
+    }, point);
     let contact, fixedContact;
     try {
       await cdp.send('Input.dispatchTouchEvent', {
@@ -227,6 +242,12 @@ async function scrollSurface(
       restored = await frame(rect);
     } while (difference(baseline, restored) > 0.003 && Date.now() < deadline);
     const residual = difference(baseline, restored);
+    console.log('SCROLL HIT', name, edge, {
+      point,
+      hit,
+      target: await page.evaluate(() => window.scrollTestTouchTarget),
+      bounds: await target.boundingBox(),
+    });
     await writeFrame(`${name}-${edge}-baseline`, baseline);
     await writeFrame(`${name}-${edge}-overscroll`, contact);
     await writeFrame(`${name}-${edge}-settled`, restored);
@@ -273,7 +294,7 @@ try {
   await page.waitForSelector('.app-body');
   await app.evaluate(({ BrowserWindow }) => {
     const window = BrowserWindow.getAllWindows()[0];
-    window.setBounds({ width: 1260, height: 800 });
+    window.setBounds({ width: 1260, height: 680 });
     window.show();
     window.focus();
   });
@@ -301,9 +322,10 @@ try {
   await check('Material list and covers rebound and return to their original pixels', async () => {
     await nav('全部资料');
     await button('列表视图').click();
-    await scrollSurface('.material-canvas', 'materials-list');
+    await scrollSurface('.material-canvas', 'materials-list', { insetX: 8 });
     await button('封面视图').click();
-    await scrollSurface('.material-canvas', 'materials-covers');
+    // Keep outside Chromium's touch-adjustment radius around the sidebar handle.
+    await scrollSurface('.material-canvas', 'materials-covers', { insetX: 24 });
   });
   await check('Homework files use the same isolated native scroll boundaries', async () => {
     await nav('作业文件夹');
@@ -373,7 +395,7 @@ try {
       await button('取消', dialog).click();
       await dialog.waitFor({ state: 'detached' });
       await app.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 800 }),
+        BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 680 }),
       );
     },
   );

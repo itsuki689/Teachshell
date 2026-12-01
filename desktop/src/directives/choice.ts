@@ -72,14 +72,25 @@ function attach(select: HTMLSelectElement) {
   function place() {
     if (!open) return;
     const rect = select.getBoundingClientRect();
-    const measure = document.createElement('canvas').getContext('2d')!;
-    measure.font = getComputedStyle(popup).font;
+    // Measure the rendered text: canvas system-font metrics can differ from
+    // DOM fallback fonts, especially for Chinese labels on older macOS releases.
+    const popupStyle = getComputedStyle(popup);
     const contentWidth = Math.ceil(
-      options().reduce(
-        (width, option) =>
-          option.hidden ? width : Math.max(width, measure.measureText(option.label).width),
-        0,
-      ) + 38,
+      rows.reduce((width, row) => {
+        if (row.hidden) return width;
+        const range = document.createRange();
+        range.selectNodeContents(row.querySelector('.choice-label')!);
+        const style = getComputedStyle(row);
+        return Math.max(
+          width,
+          range.getBoundingClientRect().width +
+            parseFloat(style.paddingLeft) +
+            parseFloat(style.paddingRight),
+        );
+      }, 0) +
+        parseFloat(popupStyle.paddingLeft) +
+        parseFloat(popupStyle.paddingRight) +
+        2,
     );
     const desired = Math.min(options().filter((o) => !o.hidden).length * 32 + 10, 330);
     const below = innerHeight - rect.bottom - 11,
