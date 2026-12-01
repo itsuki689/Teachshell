@@ -44,6 +44,8 @@ try {
       '--output=' + path.join(temporary, 'source.tar'),
       commit,
       'desktop',
+      // Packaged regressions load the same committed timetable fixtures as CI.
+      'Resources/Timetable',
     ],
     { cwd: repo },
   );
