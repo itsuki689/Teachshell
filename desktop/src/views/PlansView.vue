@@ -783,18 +783,60 @@ defineExpose({
 
 <style scoped>
 .plan-list-workspace .plan-row,
-.plan-columns {
-  grid-template-columns: 52px minmax(145px, 1fr) 60px 60px 112px;
+.plan-list-workspace .plan-columns {
+  grid-template-columns: 64px minmax(145px, 1fr) 95px 60px 112px;
+  min-width: 516px;
+}
+.plan-columns > span:first-child {
+  white-space: nowrap;
+}
+.plan-list-workspace .workspace-header {
+  flex-wrap: wrap;
+}
+.plan-list-workspace .heading-block {
+  flex: 1 1 320px;
+}
+.plan-list-workspace .workspace-header .toolbar-controls {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 100%;
+  margin-left: auto;
 }
 .plan-selection-cell {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
 }
 .plan-selection-cell input {
+  flex: none;
+  margin: 0;
   width: 16px;
   height: 16px;
   accent-color: var(--accent);
+}
+.plan-selection-cell .complete-button {
+  margin: 0;
+}
+.plan-list-workspace .plan-actions {
+  max-width: none;
+  flex-wrap: nowrap;
+}
+.plan-list-workspace .plan-actions .icon-button {
+  position: relative;
+  flex: 0 0 28px;
+  min-width: 28px;
+}
+.plan-actions .exception-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 11px;
+  padding: 1px 2px;
+  border-radius: 5px;
+  background: var(--surface);
+}
+.plan-title strong {
+  overflow-wrap: anywhere;
 }
 .plan-selection-bar {
   display: flex;
@@ -818,10 +860,6 @@ defineExpose({
 <style scoped>
 .overdue {
   color: #d94a4a;
-}
-.plan-list-workspace .plan-row,
-.plan-list-workspace .plan-columns {
-  grid-template-columns: 30px minmax(145px, 1fr) 95px 60px 112px;
 }
 .plan-date {
   white-space: normal;

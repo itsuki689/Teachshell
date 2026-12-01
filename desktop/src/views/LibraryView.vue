@@ -200,6 +200,49 @@ const browserRows = computed<MaterialBrowserRow[]>(() => {
   });
 });
 const coverRows = computed(() => browserRows.value.filter((row) => !row.ancestors.length));
+// Capture departing rows together, before any one of them leaves table flow.
+// Keeping their column widths lets the remaining rows animate into place without
+// the browser redistributing cells in the detached table rows.
+const leavingRows = new WeakMap<
+  Element,
+  { top: number; left: number; width: number; cells: number[] }
+>();
+watch(browserRows, (rows, previous) => {
+  const remaining = new Set(rows.map((row) => row.id));
+  const removed = new Set(previous.filter((row) => !remaining.has(row.id)).map((row) => row.id));
+  const surface = canvas.value?.querySelector('.material-table-surface');
+  if (!removed.size || !surface) return;
+  const origin = surface.getBoundingClientRect();
+  surface.querySelectorAll<HTMLTableRowElement>('tr[data-browser-id]').forEach((row) => {
+    if (!removed.has(row.dataset.browserId!)) return;
+    const rect = row.getBoundingClientRect();
+    leavingRows.set(row, {
+      top: rect.top - origin.top,
+      left: rect.left - origin.left,
+      width: rect.width,
+      cells: Array.from(row.cells, (cell) => cell.getBoundingClientRect().width),
+    });
+  });
+});
+function prepareRowLeave(element: Element) {
+  const row = element as HTMLTableRowElement;
+  const geometry = leavingRows.get(row);
+  if (!geometry) return;
+  row.style.top = `${geometry.top}px`;
+  row.style.left = `${geometry.left}px`;
+  row.style.width = `${geometry.width}px`;
+  Array.from(row.cells).forEach((cell, index) => {
+    cell.style.width = `${geometry.cells[index]}px`;
+  });
+  row.inert = true;
+}
+function clearRowLeave(element: Element) {
+  const row = element as HTMLTableRowElement;
+  for (const property of ['top', 'left', 'width']) row.style.removeProperty(property);
+  Array.from(row.cells).forEach((cell) => cell.style.removeProperty('width'));
+  row.inert = false;
+  leavingRows.delete(row);
+}
 const folders = computed(() => coverRows.value.flatMap((row) => (row.folder ? [row.folder] : [])));
 const coverMaterials = computed(() =>
   coverRows.value.flatMap((row) => (row.material ? [row.material] : [])),
@@ -1210,7 +1253,13 @@ onUnmounted(() => {
                   <th class="star-cell">收藏</th>
                 </tr>
               </thead>
-              <TransitionGroup name="material-row" tag="tbody">
+              <TransitionGroup
+                name="material-row"
+                tag="tbody"
+                @before-leave="prepareRowLeave"
+                @after-leave="clearRowLeave"
+                @leave-cancelled="clearRowLeave"
+              >
                 <template v-for="row in browserRows" :key="row.id">
                   <tr
                     v-if="row.folder"
@@ -1756,6 +1805,13 @@ onUnmounted(() => {
 .folder-disclosure .rotated {
   transform: rotate(90deg);
 }
+.folder-disclosure svg {
+  transition: transform 220ms ease-in-out;
+}
+.folder-open:hover:not(:disabled),
+.folder-disclosure:hover:not(:disabled) {
+  background: transparent;
+}
 .folder-open {
   min-width: 0;
   gap: 16px;
@@ -1940,8 +1996,8 @@ onUnmounted(() => {
 }
 .library-filter-controls,
 .library-command-bar .selection-bar {
-  grid-column: 2;
-  grid-row: 1;
+  grid-column: 2 / 3;
+  grid-row: 1 / 2;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1957,6 +2013,8 @@ onUnmounted(() => {
     visibility 0s linear 180ms;
 }
 .library-command-bar .selection-bar {
+  position: absolute;
+  inset: 0;
   padding: 0;
   min-height: 32px;
   border: 0;
@@ -1976,6 +2034,10 @@ onUnmounted(() => {
 .edit-materials {
   grid-column: 3;
   grid-row: 1;
+  width: 34px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
 }
 .library-command-bar .search-field {
   width: clamp(100px, 12vw, 164px);
@@ -2104,7 +2166,9 @@ onUnmounted(() => {
 }
 .material-row-enter-active,
 .material-row-leave-active {
-  transition: opacity 180ms ease-out;
+  transition:
+    opacity 220ms ease-out,
+    transform 220ms ease-in-out;
 }
 .material-row-move {
   transition: transform 220ms ease-in-out;
@@ -2112,10 +2176,13 @@ onUnmounted(() => {
 .material-row-enter-from,
 .material-row-leave-to {
   opacity: 0;
+  transform: translateY(-8px);
 }
-.material-row-leave-active {
+.materials-table tbody tr.material-row-leave-active {
   position: absolute;
-  width: 100%;
+  display: table;
+  table-layout: fixed;
+  pointer-events: none;
 }
 .materials-table tbody tr {
   position: relative;
@@ -2128,7 +2195,7 @@ onUnmounted(() => {
 .materials-table tbody tr .row-surface {
   content: '';
   position: absolute;
-  left: calc(6px + var(--row-depth, 0) * 22px + min(1, var(--row-depth, 0)) * 6px);
+  left: 6px;
   right: 6px;
   top: 4px;
   bottom: 4px;
@@ -2141,8 +2208,9 @@ onUnmounted(() => {
     background-color 160ms ease-out,
     border-color 160ms ease-out;
 }
-.materials-table tbody tr:hover .row-surface {
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
+.materials-table tbody tr:hover .row-surface,
+.materials-table tbody tr:focus-within .row-surface {
+  background: var(--surface-hover);
   border-color: color-mix(in srgb, var(--accent) 23%, transparent);
 }
 .materials-table tbody tr.selected .row-surface {
@@ -2259,6 +2327,7 @@ onUnmounted(() => {
   .folder-guide-leave-active,
   .library-filter-controls,
   .selection-bar,
+  .folder-disclosure svg,
   .materials-table tbody tr .row-surface {
     transition: none;
   }

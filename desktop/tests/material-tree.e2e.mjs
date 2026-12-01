@@ -72,6 +72,37 @@ try {
   await page.locator('.course-row').filter({ hasText: course.name }).click();
   await page.getByRole('button', { name: '列表视图', exact: true }).click();
   await check(
+    'Library controls form one compact group at standard and minimum widths',
+    async () => {
+      for (const width of [1260, 1020]) {
+        await app.evaluate(
+          ({ BrowserWindow }, width) =>
+            BrowserWindow.getAllWindows()[0].setBounds({ width, height: 800 }),
+          width,
+        );
+        await page.waitForFunction((width) => innerWidth === width, width);
+        const info = await page
+          .getByRole('button', { name: '资料信息', exact: true })
+          .boundingBox();
+        const edit = await page
+          .getByRole('button', { name: '编辑资料', exact: true })
+          .boundingBox();
+        assert.ok(edit.x - info.x - info.width <= 13, 'No hidden batch-toolbar width before Edit');
+        assert.ok(edit.x >= info.x + info.width, 'Edit does not overlap the info button');
+        assert.ok(edit.x + edit.width <= width, 'Edit stays inside the window');
+        await page.getByRole('button', { name: '编辑资料', exact: true }).click();
+        assert.deepEqual(
+          await page.getByRole('button', { name: '完成资料编辑', exact: true }).boundingBox(),
+          edit,
+        );
+        await page.getByRole('button', { name: '完成资料编辑', exact: true }).click();
+      }
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 800 }),
+      );
+    },
+  );
+  await check(
     'Information drawer supports empty and multiple selections without moving the canvas',
     async () => {
       const before = await page.locator('.material-canvas').boundingBox();
@@ -109,6 +140,99 @@ try {
     );
     await page.screenshot({ path: path.join(evidence, 'materials-tree-light.png') });
   });
+  await check(
+    'Folder hover covers left controls and collapse moves rows continuously',
+    async () => {
+      await row(child.id).locator('.folder-open').hover();
+      await delay(180);
+      const highlight = await row(child.id).evaluate((row) => {
+        const surface = row.querySelector('.row-surface');
+        const button = row.querySelector('.folder-open');
+        const check = row.querySelector('input');
+        return {
+          background: getComputedStyle(surface).backgroundColor,
+          expected: getComputedStyle(row).getPropertyValue('--surface-hover').trim(),
+          button: getComputedStyle(button).backgroundColor,
+          left: surface.getBoundingClientRect().left,
+          checkbox: check.getBoundingClientRect().left,
+        };
+      });
+      assert.notEqual(highlight.background, 'rgba(0, 0, 0, 0)');
+      assert.equal(highlight.button, 'rgba(0, 0, 0, 0)', 'No partial button-only highlight');
+      assert.ok(highlight.left <= highlight.checkbox, 'Highlight includes checkbox and disclosure');
+      const frames = await page.evaluate(
+        async ({ childID, nestedID, siblingID }) => {
+          const row = (id) => document.querySelector(`tr[data-browser-id="${id}"]`);
+          const original = row(nestedID).getBoundingClientRect();
+          const columns = [...row(nestedID).cells].map(
+            (cell) => cell.getBoundingClientRect().width,
+          );
+          const frames = [];
+          const start = performance.now();
+          frames.push({ y: row(siblingID).getBoundingClientRect().y });
+          row(childID).querySelector('.folder-disclosure').click();
+          while (performance.now() - start < 400) {
+            await new Promise(requestAnimationFrame);
+            const leaving = row(nestedID);
+            frames.push({
+              y: row(siblingID).getBoundingClientRect().y,
+              leaving: leaving?.classList.contains('material-row-leave-active'),
+              opacity: leaving && Number(getComputedStyle(leaving).opacity),
+              rowOffset: leaving && leaving.getBoundingClientRect().y - original.y,
+              columnError:
+                leaving &&
+                Math.max(
+                  ...[...leaving.cells].map((cell, index) =>
+                    Math.abs(cell.getBoundingClientRect().width - columns[index]),
+                  ),
+                ),
+            });
+          }
+          return frames;
+        },
+        { childID: child.id, nestedID: nested.id, siblingID: sibling.id },
+      );
+      const start = frames[0].y,
+        end = frames.at(-1).y;
+      assert.ok(start - end >= 60, 'Following rows move up by the collapsed row height');
+      assert.ok(
+        frames.filter((frame) => frame.y < start - 1 && frame.y > end + 1).length >= 3,
+        'Collapse has multiple intermediate positions, not a delayed jump',
+      );
+      assert.ok(frames.some((frame) => frame.leaving && frame.opacity > 0 && frame.opacity < 1));
+      assert.ok(
+        frames
+          .filter((frame) => frame.leaving)
+          .every((frame) => frame.columnError < 2 && Math.abs(frame.rowOffset) <= 9),
+        'Departing row retains its columns and position',
+      );
+      await row(nested.id).waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: '展开文件夹 课件', exact: true }).click();
+      await row(nested.id).waitFor();
+      await delay(260);
+      // Rapid reversal must remove frozen leave geometry and keep a single row.
+      await row(child.id)
+        .locator('.folder-disclosure')
+        .evaluate((button) => button.click());
+      await delay(60);
+      await row(child.id)
+        .locator('.folder-disclosure')
+        .evaluate((button) => button.click());
+      await delay(300);
+      assert.equal(await row(nested.id).count(), 1);
+      assert.equal(
+        await row(nested.id).evaluate((row) => row.inert || row.style.width !== ''),
+        false,
+      );
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.getByRole('button', { name: '收起文件夹 课件', exact: true }).click();
+      await row(nested.id).waitFor({ state: 'detached' });
+      assert.equal(await page.locator('.material-row-leave-active').count(), 0);
+      await page.getByRole('button', { name: '展开文件夹 课件', exact: true }).click();
+      await row(nested.id).waitFor();
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    },
+  );
   await check(
     'Keyboard collapse, expand and range selection include nested materials',
     async () => {
@@ -433,6 +557,11 @@ try {
       const name = await row(nested.id).locator('.material-name strong').boundingBox();
       assert.ok(name.width > 80);
       await page.screenshot({ path: path.join(evidence, 'materials-tree-dark-compact.png') });
+      await page.getByRole('button', { name: '关闭资料信息', exact: true }).click();
+      await page.locator('.material-inspector-drawer').waitFor({ state: 'detached' });
+      await row(parent.id).locator('.folder-open').hover();
+      await delay(200);
+      await page.screenshot({ path: path.join(evidence, 'folder-highlight-dark.png') });
     },
   );
   assert.deepEqual(errors, []);

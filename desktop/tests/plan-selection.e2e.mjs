@@ -114,6 +114,92 @@ try {
   });
   await openList();
   await check(
+    'Plan status controls, titles and header actions fit at standard and minimum sizes',
+    async () => {
+      for (const mode of ['embedded', 'pending']) {
+        if (mode === 'pending') {
+          await page
+            .getByRole('dialog', { name: '计划列表', exact: true })
+            .getByRole('button', { name: '完成', exact: true })
+            .click();
+          await page.waitForFunction(() => !document.querySelector('.modal-backdrop'));
+          await page
+            .locator('.sidebar')
+            .getByRole('button', { name: '待完成计划', exact: true })
+            .click();
+        }
+        for (const width of [1260, 1020]) {
+          await app.evaluate(
+            ({ BrowserWindow }, width) =>
+              BrowserWindow.getAllWindows()[0].setBounds({ width, height: 800 }),
+            width,
+          );
+          await page.waitForFunction((width) => innerWidth === width, width);
+          const geometry = await page.locator('.plan-list-workspace').evaluate((workspace) => {
+            const header = workspace.querySelector('.workspace-header');
+            const list = workspace.querySelector('.plans-scroll');
+            const controls = [...header.querySelectorAll('button')].map((node) =>
+              node.getBoundingClientRect().toJSON(),
+            );
+            return {
+              header: header.getBoundingClientRect().toJSON(),
+              controls,
+              overflow: list.scrollWidth - list.clientWidth,
+              rows: [...workspace.querySelectorAll('.plan-row')].map((row) => ({
+                checkbox: row.querySelector('input').getBoundingClientRect().toJSON(),
+                complete: row.querySelector('.complete-button').getBoundingClientRect().toJSON(),
+                title: row.querySelector('.plan-content').getBoundingClientRect().toJSON(),
+                columns: [...row.children].map((node) => node.getBoundingClientRect().left),
+                actions: [...row.querySelectorAll('.plan-actions button')].map((node) =>
+                  node.getBoundingClientRect().toJSON(),
+                ),
+              })),
+              columns: [...workspace.querySelector('.plan-columns').children].map(
+                (node) => node.getBoundingClientRect().left,
+              ),
+            };
+          });
+          assert.ok(geometry.overflow <= 1, 'Plan columns fit without horizontal clipping');
+          for (const row of geometry.rows) {
+            assert.ok(row.checkbox.right + 8 <= row.complete.left);
+            assert.ok(
+              row.complete.right + 8 <= row.title.left,
+              'Completion circle never touches title',
+            );
+            row.columns.forEach((x, index) => assert.ok(Math.abs(x - geometry.columns[index]) < 1));
+            row.actions.forEach((button, index, actions) => {
+              assert.equal(button.top, actions[0].top, 'Row actions do not wrap at minimum width');
+              if (index) assert.ok(button.left >= actions[index - 1].right);
+            });
+          }
+          for (const button of geometry.controls) {
+            assert.ok(button.left >= geometry.header.left && button.right <= geometry.header.right);
+            assert.ok(button.top >= geometry.header.top && button.bottom <= geometry.header.bottom);
+          }
+        }
+        await page.waitForFunction(() => !document.querySelector('.modal-enter-active'));
+        await page.screenshot({ path: path.join(evidence, `plan-columns-${mode}-minimum.png`) });
+      }
+      await page.evaluate(async () => {
+        const snapshot = await window.teachshelf.snapshot();
+        await window.teachshelf.saveAppearance(
+          { appearance: 'dark' },
+          { root: snapshot.root, revision: snapshot.revision },
+        );
+      });
+      await page.waitForFunction(
+        () =>
+          document.documentElement.dataset.theme === 'dark' &&
+          !document.querySelector('.appearance-curtain'),
+      );
+      await page.screenshot({ path: path.join(evidence, 'pending-plans-dark.png') });
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 800 }),
+      );
+      await openList();
+    },
+  );
+  await check(
     'List renders five base plans including a recurring exception and an archived plan',
     async () => {
       assert.equal(await page.locator('.plan-row').count(), 5);
