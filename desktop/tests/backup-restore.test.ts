@@ -183,6 +183,30 @@ for (const point of ['prepared', 'old:files', 'new:files', 'new:.desktop-chat.js
   });
 }
 
+test('restore recovery rejects a replaced sidecar even when its bytes match', async (t) => {
+  const { live, backup } = await fixture(t);
+  await live.close();
+  await assert.rejects(
+    restoreBackupTransaction(live.root, backup, {
+      prepare,
+      fault: (point) => {
+        if (point === 'index') throw new RestoreInterruption('stop');
+      },
+    }),
+    /stop/,
+  );
+  const sidecar = path.join(live.root, '.desktop-chat.json');
+  const preserved = path.join(live.root, 'preserved-chat.json');
+  const before = await index(live.root);
+  await fs.rename(sidecar, preserved);
+  await fs.copyFile(preserved, sidecar);
+  const journal = await fs.readFile(path.join(live.root, '.desktop-restore.json'), 'utf8');
+  await assert.rejects(recoverBackupRestore(live.root), /已恢复目录不完整/);
+  assert.equal(await index(live.root), before);
+  assert.equal(await fs.readFile(path.join(live.root, '.desktop-restore.json'), 'utf8'), journal);
+  assert.deepEqual(await fs.readFile(sidecar), await fs.readFile(preserved));
+});
+
 test('ordinary file-install failure rolls back old bytes immediately', async (t) => {
   const { live, backup } = await fixture(t);
   const before = await index(live.root);

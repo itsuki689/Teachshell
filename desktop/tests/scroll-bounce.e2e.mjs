@@ -30,8 +30,16 @@ for (let i = 0; i < 24; i++)
 const courseID = repo.state.courses[0].id;
 const files = [];
 for (let i = 0; i < 36; i++) {
-  const file = path.join(root, `回弹资料 ${String(i + 1).padStart(2, '0')}.txt`);
-  await fs.writeFile(file, '仅用于滚动边界验证的本地资料。');
+  const file = path.join(root, `回弹资料 ${String(i + 1).padStart(2, '0')}.png`);
+  // PNG has a native thumbnail on both supported desktop platforms; text-file
+  // thumbnail providers vary with installed OS extensions.
+  await fs.writeFile(
+    file,
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aB1cAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  );
   files.push(file);
 }
 await repo.importFiles(files, { courseID, copy: true });
@@ -170,7 +178,7 @@ async function scrollSurface(
     await target.evaluate((el, edge) => {
       el.scrollTop = edge === 'top' ? 0 : el.scrollHeight;
     }, edge);
-    if (name === 'materials-covers')
+    if (name === 'materials-covers' && ['darwin', 'win32'].includes(process.platform))
       await page.waitForFunction(() => {
         const canvas = document.querySelector('.material-canvas').getBoundingClientRect();
         return [...document.querySelectorAll('.cover-sheet')].every((sheet) => {

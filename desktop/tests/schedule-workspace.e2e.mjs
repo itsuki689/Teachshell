@@ -166,7 +166,16 @@ try {
       assert.equal(await page.locator('.month-day').count(), 42);
       const cell = page.locator('.month-day[data-date="2026-10-26"]');
       assert.equal(await cell.getAttribute('aria-pressed'), 'true');
-      assert.ok((await cell.innerText()).includes('截止作业'));
+      // Compact cells show one event plus an overflow count; the shared
+      // inspector must retain the deadline even when the row is not displayed.
+      assert.equal(await cell.getAttribute('title'), '2026-10-26 · 2 项安排');
+      await page
+        .locator('.schedule-options')
+        .getByRole('button', {
+          name: '编辑月历计划 截止作业',
+          exact: true,
+        })
+        .waitFor();
       assert.equal((await cell.innerText()).includes('普通活动'), false);
       await capture('month-light');
       await mode('计划日程视图');

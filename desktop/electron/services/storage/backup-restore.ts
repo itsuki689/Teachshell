@@ -42,6 +42,14 @@ export type RestoreOptions = {
 async function itemIdentity(root: string, relative: string) {
   const file = await safePath(root, relative, true);
   if (!(await exists(file))) return undefined;
+  // NTFS name tunneling can replace birthtime when a staged sidecar takes the
+  // old file's name. The volume and full-width file ID survive that rename.
+  // https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/fltkernel/nf-fltkernel-fltgettunneledname
+  if (process.platform === 'win32') {
+    const stat = await fs.lstat(file, { bigint: true });
+    if (!stat.isFile() && !stat.isDirectory()) throw new Error('恢复目录含特殊文件');
+    return `win32:${stat.dev}:${stat.ino}`;
+  }
   const stat = await fs.lstat(file);
   if (!stat.isFile() && !stat.isDirectory()) throw new Error('恢复目录含特殊文件');
   return identity(stat);

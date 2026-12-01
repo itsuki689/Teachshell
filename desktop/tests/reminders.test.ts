@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { emptyLibrary, dateMs } from '../shared/model.ts';
 import {
   defaultReminderRule,
@@ -18,6 +19,11 @@ import {
 import type { Repository } from '../electron/services/storage/repository.ts';
 const id = 'A4F32200-97BA-4DD7-A1CB-000000000001';
 const now = Date.parse('2026-11-30T10:00:00+08:00');
+const pythonExecutable = execFileSync(
+  process.platform === 'win32' ? 'python' : '/usr/bin/python3',
+  ['-I', '-c', 'import sys; print(sys.executable)'],
+  { encoding: 'utf8' },
+).trim();
 test('reminder defaults preserve native IDs and validate bounded inputs', () => {
   assert.equal(readReminderSettings(undefined).rules.length, 2);
   assert.throws(() => validateReminderRule({ ...defaultReminderRule(id), minutesBefore: 10081 }));
@@ -140,6 +146,7 @@ test('runtime delivers each due notification once and cancels edited rules', asy
 test('Python evaluation receives context, validates output and changed code needs new trust', async () => {
   const rule = {
     ...defaultReminderRule(id),
+    pythonExecutable,
     kind: 'python' as const,
     pythonSource:
       'import json,sys\ncontext=json.load(sys.stdin)\nprint(json.dumps({"trigger":context["ready"],"key":"one"}))',
@@ -271,6 +278,7 @@ test('a slow Python rule does not block timed delivery or trust queries', async 
   const marker = path.join(directory, 'python-started');
   const rule = {
     ...defaultReminderRule(id),
+    pythonExecutable,
     kind: 'python' as const,
     pythonSource: `import time\nwith open(${JSON.stringify(marker)}, 'w') as f: f.write('started')\ntime.sleep(30)\nprint('{"trigger": false}')`,
   };
@@ -334,6 +342,7 @@ test(
     const descendant = `import os,signal,time\nsignal.signal(signal.SIGTERM,signal.SIG_IGN)\nwith open(${JSON.stringify(childMarker)},'w') as f: f.write(str(os.getpid()))\ntime.sleep(30)`;
     const rule = {
       ...defaultReminderRule(id),
+      pythonExecutable,
       kind: 'python' as const,
       pythonSource: `import json,os,signal,subprocess,sys,time\nsignal.signal(signal.SIGTERM,signal.SIG_IGN)\nchild=subprocess.Popen([sys.executable,'-I','-c',${JSON.stringify(descendant)}])\nwhile not os.path.exists(${JSON.stringify(childMarker)}): time.sleep(0.01)\nwith open(${JSON.stringify(marker)},'w') as f: json.dump([os.getpid(),child.pid],f)\ntime.sleep(30)\nprint('{"trigger": false}')`,
     };
