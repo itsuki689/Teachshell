@@ -3,6 +3,8 @@ import { build } from 'esbuild';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { buildScrollContact } from './build-scroll-contact.mjs';
+await buildScrollContact();
 await fs.mkdir('dist-electron', { recursive: true });
 // Ship an ARM64 Keychain bridge for supported Apple Silicon Macs.
 // End users need no Swift toolchain. Do not bypass runtime link checks.

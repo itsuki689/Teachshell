@@ -18,6 +18,7 @@ const tests = [
   'schedule-controls-parity.e2e.mjs',
   'schedule-week-navigation.e2e.mjs',
   'schedule-dense-week.e2e.mjs',
+  'schedule-contact.e2e.mjs',
   'scroll-bounce.e2e.mjs',
   'material-native-sync.e2e.mjs',
   'material-tree.e2e.mjs',

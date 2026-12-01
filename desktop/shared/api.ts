@@ -1,4 +1,5 @@
 import type { QuickPlanInput } from './schedule-quick-add';
+import type { NativeScrollSample } from './scroll-contact';
 import type { WebsiteAdapterInfo } from './website';
 import type { PluginPolicy, PluginView } from './plugins';
 import type { AppearancePatch } from './appearance';
@@ -113,6 +114,7 @@ export interface DesktopAPI {
   }): Promise<{ width: number; height: number }>;
   scheduleLaunchedAt(): Promise<number>;
   onScrollPhase(callback: (phase: 'begin' | 'end') => void): () => void;
+  onScrollContact(callback: (sample: NativeScrollSample) => void): () => void;
   chooseCursorAvatar(guard: WorkspaceGuard): Promise<string | null>;
   appInfo(): Promise<AppInfo>;
   checkAppUpdate(): Promise<AppUpdate>;

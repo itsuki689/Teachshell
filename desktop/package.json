@@ -1,6 +1,6 @@
 {
   "name": "teachshelf-desktop",
-  "version": "0.3.18",
+  "version": "0.3.19",
   "private": true,
   "type": "module",
   "description": "课屿跨平台课程资料管理",
@@ -60,7 +60,8 @@
       "dist/**/*",
       "dist-electron/**/*",
       "package.json",
-      "!dist-electron/teaching-session-keychain"
+      "!dist-electron/teaching-session-keychain",
+      "!dist-electron/scroll-contact.node"
     ],
     "asar": true,
     "mac": {
@@ -85,6 +86,10 @@
         {
           "from": "dist-electron/teaching-session-keychain",
           "to": "teaching-session-keychain"
+        },
+        {
+          "from": "dist-electron/scroll-contact.node",
+          "to": "scroll-contact.node"
         }
       ]
     },

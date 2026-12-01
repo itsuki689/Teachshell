@@ -54,7 +54,9 @@ async function inspect(directory) {
   assert.equal(JSON.parse(extract(archive, 'package.json')).version, metadata.version);
   const files = asar.listPackage(archive).map((n) => n.replaceAll('\\', '/').replace(/^\//, ''));
   assert.ok(
-    !files.some((n) => n.endsWith('/teaching-session-keychain')),
+    !files.some(
+      (n) => n.endsWith('/teaching-session-keychain') || n.endsWith('/scroll-contact.node'),
+    ),
     'Native helper must remain outside asar',
   );
   for (const name of ['dist/index.html', 'dist-electron/main.cjs', 'dist-electron/preload.cjs'])
@@ -73,6 +75,7 @@ async function inspect(directory) {
     for (const file of [
       'Contents/MacOS/Teachshell',
       'Contents/Resources/teaching-session-keychain',
+      'Contents/Resources/scroll-contact.node',
     ]) {
       assert.equal(
         run('/usr/bin/xcrun', ['lipo', '-archs', path.join(directory, file)]).trim(),

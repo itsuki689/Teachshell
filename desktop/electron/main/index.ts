@@ -1,4 +1,5 @@
 import { validateAppearancePatch } from '../../shared/appearance.ts';
+import { observeScrollContact } from './scroll-contact.ts';
 import type { Appearance, AppearancePatch } from '../../shared/appearance.ts';
 import {
   app,
@@ -1942,6 +1943,7 @@ async function start() {
       scrollBounce: process.platform === 'darwin',
     },
   });
+  observeScrollContact(mainWindow, app.isPackaged, __dirname);
   mainWindow.webContents.session.setPermissionRequestHandler((_web, _permission, callback) =>
     callback(false),
   );

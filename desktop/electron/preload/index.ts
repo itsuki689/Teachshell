@@ -21,6 +21,7 @@ const api: DesktopAPI = {
   copyWeekImage: (rect) => invoke('copyWeekImage', rect),
   scheduleLaunchedAt: () => invoke('scheduleLaunchedAt'),
   onScrollPhase: (callback) => subscribe('teachshelf:scroll-phase', callback),
+  onScrollContact: (callback) => subscribe('teachshelf:scroll-contact', callback),
   chooseCursorAvatar: (guard) => invoke('chooseCursorAvatar', guard),
   saveQuickPlanCreation: (enabled, guard) => invoke('saveQuickPlanCreation', enabled, guard),
   createQuickPlan: (input, guard) => invoke('createQuickPlan', input, guard),

@@ -41,6 +41,7 @@ import { useScheduleMotion } from '../composables/useScheduleMotion';
 import { scheduleTitleLines } from '../../shared/schedule-presentation';
 import PlansView from './PlansView.vue';
 import { ScheduleGesture, weekDragTranslation } from '../../shared/schedule-navigation';
+import { ScrollContactTracker, type NativeScrollSample } from '../../shared/scroll-contact';
 import { useScheduleCursor } from '../composables/useScheduleCursor';
 import ScheduleQuickAdd from '../components/ScheduleQuickAdd.vue';
 import { quickPlanRange } from '../../shared/schedule-quick-add';
@@ -350,9 +351,85 @@ let nativeScrollActive = false,
   nativePhasesSeen = false;
 let nativeReleaseFrame: number | undefined,
   nativeReleaseTime = 0;
+type ScheduleWheelInput = Pick<
+  WheelEvent,
+  | 'target'
+  | 'deltaX'
+  | 'deltaY'
+  | 'deltaMode'
+  | 'ctrlKey'
+  | 'altKey'
+  | 'metaKey'
+  | 'shiftKey'
+  | 'buttons'
+  | 'isTrusted'
+  | 'preventDefault'
+>;
 let pendingNativeWheel:
-  { event: WheelEvent; time: number; mode: typeof scheduleMode.value } | undefined;
-let releaseScrollPhase: (() => void) | undefined;
+  { event: ScheduleWheelInput; time: number; mode: typeof scheduleMode.value } | undefined;
+let releaseScrollPhase: (() => void) | undefined, releaseScrollContact: (() => void) | undefined;
+const contactTracker = new ScrollContactTracker();
+let usesContactEvents = false,
+  contactClockOffset = 0,
+  contactHorizontal = false;
+function scrollContact(sample: NativeScrollSample) {
+  if (!sample.eligible) {
+    contactHorizontal = false;
+    gestureConsumed = false;
+  }
+  const contact = contactTracker.read(sample);
+  if (!contact) return;
+  usesContactEvents = true;
+  if (
+    contact.stage === 'cancel' ||
+    !document.hasFocus() ||
+    document.querySelector('.modal-backdrop:not([inert])')
+  ) {
+    contactTracker.reset();
+    cancelGesture();
+    return;
+  }
+  if (contact.stage === 'begin') {
+    // Replace a possible leading DOM wheel, but preserve a running settle so
+    // the new contact can grab the page at its actual presented position.
+    if (gesture) cancelGesture();
+    clearTimeout(gestureTimer);
+    pendingNativeWheel = undefined;
+    nativePhasesSeen = true;
+    nativeScrollActive = true;
+    gestureConsumed = false;
+    contactHorizontal = false;
+    contactClockOffset = performance.now() - contact.timestamp;
+  }
+  const time = contact.timestamp + contactClockOffset;
+  const target = document.elementFromPoint(contact.x, contact.y);
+  if (target instanceof HTMLElement) {
+    trackScheduleWheel(
+      {
+        target,
+        deltaX: contact.deltaX,
+        deltaY: contact.deltaY,
+        deltaMode: 0,
+        ctrlKey: false,
+        altKey: false,
+        metaKey: false,
+        shiftKey: false,
+        buttons: 0,
+        isTrusted: true,
+        preventDefault() {},
+      },
+      time,
+    );
+    contactHorizontal ||= gesture?.axis === 'x' && scheduleMode.value === 'week';
+  }
+  if (contact.stage === 'end') {
+    nativeScrollActive = false;
+    // AppKit includes the final contact sample. Release immediately; neither
+    // Chromium's coalesced wheel nor its later momentum-end is part of contact.
+    gesture?.release(time);
+    finishGesture();
+  }
+}
 function finishNativeScroll() {
   if (nativeReleaseFrame !== undefined) cancelAnimationFrame(nativeReleaseFrame);
   nativeReleaseFrame = undefined;
@@ -362,6 +439,7 @@ function finishNativeScroll() {
   finishGesture();
 }
 function scrollPhase(phase: 'begin' | 'end') {
+  if (usesContactEvents) return;
   if (!document.hasFocus() || document.querySelector('.modal-backdrop:not([inert])')) {
     cancelGesture();
     return;
@@ -386,7 +464,7 @@ function scrollPhase(phase: 'begin' | 'end') {
       lead.event.target instanceof HTMLElement &&
       lead.event.target.isConnected
     )
-      scheduleWheel(lead.event, lead.time);
+      trackScheduleWheel(lead.event, lead.time);
   } else if (nativeScrollActive) {
     // Native IPC can precede Chromium's last coalesced DOM wheel. That wheel
     // completes the release below; two frames bound the wait if it arrived first.
@@ -429,6 +507,18 @@ function finishGesture() {
   else weekMotion.settle(weekMotion.stop(), current.velocity());
 }
 function scheduleWheel(event: WheelEvent, time = performance.now()) {
+  if (usesContactEvents) {
+    if (
+      (contactHorizontal || gestureConsumed) &&
+      event.target instanceof HTMLElement &&
+      event.target.closest('.timetable-scroll,.schedule-day-view,.month-board')
+    )
+      event.preventDefault();
+    return;
+  }
+  trackScheduleWheel(event, time);
+}
+function trackScheduleWheel(event: ScheduleWheelInput, time: number) {
   const target = event.target as HTMLElement;
   if (
     event.ctrlKey ||
@@ -1270,6 +1360,7 @@ function cancelKey(event: KeyboardEvent) {
   }
 }
 function lostFocus() {
+  contactTracker.reset();
   cancelGesture();
   clearDrag();
 }
@@ -1310,6 +1401,7 @@ watch(
 );
 onMounted(() => {
   releaseScrollPhase = api.onScrollPhase(scrollPhase);
+  releaseScrollContact = api.onScrollContact(scrollContact);
   window.addEventListener('pointermove', movePointer);
   window.addEventListener('pointerup', endPointer);
   window.addEventListener('pointercancel', clearDrag);
@@ -1318,6 +1410,8 @@ onMounted(() => {
 });
 onUnmounted(() => {
   releaseScrollPhase?.();
+  releaseScrollContact?.();
+  contactTracker.reset();
   cancelGesture();
   clearDrag();
   viewportObserver?.disconnect();

@@ -3,6 +3,8 @@ import { createServer } from 'vite';
 import { build } from 'esbuild';
 import fs from 'node:fs/promises';
 import electron from 'electron';
+import { buildScrollContact } from './build-scroll-contact.mjs';
+await buildScrollContact();
 await build({
   entryPoints: ['electron/main/index.ts'],
   bundle: true,
