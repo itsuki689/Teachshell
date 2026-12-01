@@ -43,7 +43,12 @@ async function waitSnapshot(predicate) {
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
     const snapshot = await page.evaluate(() => window.teachshelf.snapshot());
-    if (predicate(snapshot)) return snapshot;
+    if (predicate(snapshot)) {
+      // A committed repository read can overtake the UI command's IPC reply.
+      // Wait for that reply to be applied before starting the next UI mutation.
+      await page.locator('.statusbar .spinning').waitFor({ state: 'hidden' });
+      return snapshot;
+    }
     await delay(50);
   }
   throw new Error('Timed out waiting for committed library snapshot');
@@ -455,6 +460,11 @@ try {
       (snapshot) =>
         snapshot.state.courses.find((item) => item.id === course.id)?.materialSort === 'custom',
     );
+    await page.getByText('课程排序已保存', { exact: true }).waitFor();
+    await page.waitForFunction((id) => {
+      const row = document.querySelector(`tr[data-browser-id="${id}"]`);
+      return row && getComputedStyle(row).getPropertyValue('--row-depth').trim() === '0';
+    }, nested.id);
     const before = await page.evaluate(
       async (id) =>
         (await window.teachshelf.snapshot()).state.materials.find((material) => material.id === id)
@@ -488,6 +498,10 @@ try {
       { id: nested.id, courseID: course.id, folderID: destination.id },
     );
     await page.getByLabel('排序', { exact: true }).selectOption('time');
+    await waitSnapshot(
+      (snapshot) =>
+        snapshot.state.courses.find((item) => item.id === course.id)?.materialSort === 'time',
+    );
   });
   await check(
     'Relinking a missing external reference preserves its record and associated plan',
