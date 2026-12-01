@@ -218,6 +218,21 @@ export function scheduleEvents(
   );
 }
 
+/** A reader belongs to one immutable snapshot and filter selection. Retain the
+ * adjacent dates across navigation, but bound memory during long browsing sessions. */
+export function createScheduleEventReader(state: LibraryState, selection: ScheduleSelection) {
+  const cache = new Map<string, ScheduleEvent[]>();
+  return (day: string, forMonth = false): ScheduleEvent[] => {
+    const key = `${day}:${forMonth}`;
+    let events = cache.get(key);
+    if (events) cache.delete(key);
+    else events = scheduleEvents(day, state, selection, forMonth);
+    cache.set(key, events);
+    if (cache.size > 84) cache.delete(cache.keys().next().value!);
+    return events;
+  };
+}
+
 /** Undated courses remain inspectable; never fabricate an occurrence date. */
 export function scheduleFreeMeetings(
   day: string,

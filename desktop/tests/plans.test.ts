@@ -132,6 +132,49 @@ test('multiday execution clips at midnight and does not create an extra final da
   assert.equal(next.endDate, plan.endsAt);
   assert.equal(planEvents('2026-10-14', [plan]).length, 0);
 });
+test('single plans preserve legacy execution defaults and independently moved exceptions', () => {
+  const plan: StudyTask = {
+    ...weekly(),
+    repeatRule: undefined,
+    hasExecutionTime: undefined,
+    exceptions: undefined,
+  };
+  // Old records with a deadline default to deadline-only, even if startsAt falls
+  // in the visible week. Removing the deadline restores their execution event.
+  assert.equal(planEvents('2026-10-12', [plan]).length, 0);
+  assert.equal(planEvents('2026-10-16', [plan])[0].isDeadline, true);
+  assert.equal(planEvents('2026-10-12', [{ ...plan, deadline: undefined }]).length, 1);
+  plan.hasExecutionTime = true;
+  plan.exceptions = [
+    {
+      originalDate: plan.startsAt,
+      startsAt: '2026-12-03T23:00:00+08:00',
+      endsAt: '2026-12-04T01:00:00+08:00',
+      deadline: '2026-12-05T00:00:00+08:00',
+    },
+  ];
+  assert.equal(planEvents('2026-10-12', [plan]).length, 0);
+  assert.equal(planEvents('2026-12-03', [plan])[0].date, swiftSeconds('2026-12-03T23:00:00+08:00'));
+  assert.equal(
+    planEvents('2026-12-04', [plan])[0].endDate,
+    swiftSeconds('2026-12-04T01:00:00+08:00'),
+  );
+  assert.equal(planEvents('2026-12-05', [plan])[0].isDeadline, true);
+});
+test('unshifted snapshots preserve instants and do not share editable nested data', () => {
+  const plan = weekly();
+  plan.startsAt = '2026-10-12T19:00:00.125+08:00';
+  plan.materialIDs = ['original-material'];
+  plan.exceptions = [{ originalDate: second, location: '原教室' }];
+  const snapshot = planSnapshot(plan, plan.startsAt);
+  assert.equal(snapshot.startsAt, swiftSeconds(plan.startsAt));
+  assert.equal(snapshot.endsAt, swiftSeconds(plan.endsAt!));
+  assert.equal(snapshot.deadline, swiftSeconds(plan.deadline!));
+  snapshot.materialIDs.push('new-material');
+  snapshot.exceptions[0].location = '新教室';
+  assert.deepEqual(plan.materialIDs, ['original-material']);
+  assert.equal(plan.exceptions[0].location, '原教室');
+});
 test('independently moved execution and deadline retain the original occurrence identity', () => {
   const plan = weekly();
   plan.exceptions = [

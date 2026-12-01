@@ -222,13 +222,16 @@ export function applyPlanDetails(plan: Plan, details: PlanDetails): void {
 }
 /** The returned task is a value copy. Its exceptions retain original anchors. */
 export function planSnapshot(input: StudyTask, originalDate: SwiftDate): Plan {
-  const plan = readPlan(input),
-    result = structuredClone(plan),
-    days = planCivilDays(planAnchor(plan), originalDate);
-  result.startsAt = addPlanDays(plan.startsAt, days);
-  if (plan.endsAt != null) result.endsAt = addPlanDays(plan.endsAt, days);
-  if (plan.deadline != null) result.deadline = addPlanDays(plan.deadline, days);
-  const change = plan.exceptions.find(
+  // readPlan already owns a deep copy. Keep unchanged civil dates as instants,
+  // rather than resolving their timezone again for every visible calendar cell.
+  const result = readPlan(input),
+    days = planCivilDays(planAnchor(result), originalDate);
+  const shifted = (value: SwiftDate) =>
+    days === 0 ? swiftSeconds(value) : addPlanDays(value, days);
+  result.startsAt = shifted(result.startsAt);
+  if (result.endsAt != null) result.endsAt = shifted(result.endsAt);
+  if (result.deadline != null) result.deadline = shifted(result.deadline);
+  const change = result.exceptions.find(
     (e) => swiftSeconds(e.originalDate) === swiftSeconds(originalDate),
   );
   if (change) {
@@ -296,8 +299,23 @@ export function planEvents(day: SwiftDate, plans: StudyTask[]): PlanOccurrence[]
   }
   const result: PlanOccurrence[] = [];
   for (const input of plans) {
+    // Most semester plans do not intersect this day. Reject them before copying
+    // their contents/attachments and projecting snapshots. Keep recurring and
+    // exception-bearing plans on the full civil-calendar path below.
+    if (!input.showOnCalendar || input.archivedAt != null || input.cancelledAt != null) continue;
+    if (!input.repeatRule && !input.exceptions?.length) {
+      const begin = swiftSeconds(input.startsAt),
+        end = input.endsAt == null ? undefined : swiftSeconds(input.endsAt),
+        due = input.deadline == null ? undefined : swiftSeconds(input.deadline),
+        timed = input.hasExecutionTime ?? input.deadline == null;
+      const execution =
+        timed &&
+        (end !== undefined && end > begin
+          ? begin < next && end > start
+          : begin >= start && begin < next);
+      if (!execution && !(due !== undefined && due >= start && due < next)) continue;
+    }
     const plan = readPlan(input);
-    if (!plan.showOnCalendar || plan.archivedAt != null || plan.cancelledAt != null) continue;
     const base = planAnchor(plan),
       candidates = new Set<number>();
     if (!plan.repeatRule) candidates.add(base);

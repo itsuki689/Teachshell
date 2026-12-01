@@ -48,7 +48,7 @@ import PlanMonthCalendar from '../components/PlanMonthCalendar.vue';
 import ScheduleEventRows from '../components/ScheduleEventRows.vue';
 import ScheduleMeetingDetails from '../components/ScheduleMeetingDetails.vue';
 import {
-  scheduleEvents,
+  createScheduleEventReader,
   scheduleFreeMeetings,
   scheduleCourses,
   scheduleLoosePlans,
@@ -227,8 +227,8 @@ const floatingMeetings = computed(() =>
     : [],
 );
 const rawState = computed(() => toRaw(store.state));
-const eventsOn = (day: string, month = false) =>
-  scheduleEvents(day, rawState.value, selection.value, month);
+const eventReader = computed(() => createScheduleEventReader(rawState.value, selection.value));
+const eventsOn = (day: string, month = false) => eventReader.value(day, month);
 const selectedEvents = computed(() => eventsOn(ui.day, scheduleMode.value === 'month'));
 const hasDaySelection = computed(
   () => scheduleMode.value !== 'week' || (!!selectedDay.value && !undatedWeek.value),
@@ -611,7 +611,10 @@ const makeDays = (date: string) =>
       items: entries.flatMap((e) => (e.meeting ? [e.meeting] : [])),
     };
   });
-const days = computed(() => makeDays(ui.day));
+// Selecting another day in this week only updates the inspector and highlight.
+// It must not project and lay out all three mounted weeks again.
+const weekAnchor = computed(() => scheduleWeekDays(ui.day)[0]);
+const days = computed(() => makeDays(weekAnchor.value));
 const sections = computed(() =>
   Math.min(
     30,
@@ -726,7 +729,7 @@ const makeTimelineDays = (date: string, weekOffset = 0) =>
     };
   });
 const timelineDays = computed(() =>
-  scheduleMode.value === 'week' ? makeTimelineDays(ui.day) : [],
+  scheduleMode.value === 'week' ? makeTimelineDays(weekAnchor.value) : [],
 );
 const weekPages = computed(() =>
   [-1, 0, 1].map((offset) => ({
@@ -734,7 +737,7 @@ const weekPages = computed(() =>
     days:
       offset === 0
         ? timelineDays.value
-        : makeTimelineDays(shiftScheduleDay(ui.day, 'week', offset), offset),
+        : makeTimelineDays(shiftScheduleDay(weekAnchor.value, 'week', offset), offset),
   })),
 );
 
@@ -2098,6 +2101,7 @@ async function restoreMove(id: string) {
                     :key="day.weekday"
                     class="weekday-heading"
                     :class="{ selected: day.key === selectedDay, today: day.key === today }"
+                    @click.self="day.key && selectDay(day.key)"
                   >
                     <button
                       :aria-label="'选择日期 ' + day.key"
@@ -2958,6 +2962,7 @@ async function restoreMove(id: string) {
   position: relative;
   transform: translate3d(0, 0, 0);
   height: 100%;
+  will-change: transform;
 }
 .week-strip > :is(.timeline-board, .timeline-ghost-board) {
   position: relative;
@@ -3501,8 +3506,11 @@ async function restoreMove(id: string) {
   justify-content: center;
   gap: 4px;
   min-width: 0;
+  position: relative;
 }
-.weekday-heading button {
+.weekday-heading button,
+.weekday-heading button:hover:not(:disabled),
+.weekday-heading button:active:not(:disabled) {
   min-height: 0;
   padding: 0;
   border: 0;
@@ -3511,6 +3519,11 @@ async function restoreMove(id: string) {
   color: inherit;
   box-shadow: none;
   gap: 4px;
+  transform: none;
+}
+.weekday-heading:not(.selected):not(.today):has(> button:not(:disabled)):hover,
+.weekday-heading:not(.selected):not(.today):has(button:focus-visible) {
+  background: color-mix(in srgb, var(--text) 7%, var(--bg));
 }
 .weekday-heading > button {
   font-size: 13px;
