@@ -493,8 +493,16 @@ try {
     'Relinking a missing external reference preserves its record and associated plan',
     async () => {
       await row(loose.id).click();
-      if (!(await page.locator('.material-inspector-drawer').isVisible()))
-        await page.getByRole('button', { name: '资料信息', exact: true }).click();
+      // Row selection awaits the draft leave guard. Inspect the committed UI
+      // state before toggling, or a delayed selection can open the drawer just
+      // before the test's click closes it again.
+      await page.waitForFunction((id) => {
+        const selected = document.querySelectorAll('tr[data-browser-id][aria-selected="true"]');
+        return selected.length === 1 && selected[0].getAttribute('data-browser-id') === id;
+      }, loose.id);
+      const info = page.getByRole('button', { name: '资料信息', exact: true });
+      if ((await info.getAttribute('aria-pressed')) !== 'true') await info.click();
+      await page.locator('.material-inspector-drawer').waitFor();
       const snapshot = await page.evaluate(() => window.teachshelf.snapshot());
       const record = snapshot.state.materials.find((material) => material.id === loose.id);
       await fs.rename(
