@@ -6,6 +6,66 @@
 :root[data-theme='dark'] {
   --choice-surface: #292b2d;
 }
+/* Selection marks have fixed geometry, independent of text metrics or UA margins. */
+input.selection-checkbox,
+.selection-checkbox {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  margin: 0;
+  padding: 0;
+  vertical-align: middle;
+  flex-shrink: 0;
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--accent);
+  line-height: 1;
+}
+.selection-checkbox::after {
+  content: '';
+  display: block;
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2 6 2.5 2.5L10 3' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  opacity: 0;
+}
+.selection-checkbox:checked::after,
+.selection-checkbox.checked::after,
+.selection-checkbox:indeterminate::after {
+  opacity: 1;
+}
+.selection-checkbox:indeterminate::after {
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  mask: none;
+}
+.selection-checkbox:focus {
+  box-shadow: none;
+}
+.selection-checkbox:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.selection-checkbox:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+@media (forced-colors: active) {
+  .selection-checkbox {
+    color: CanvasText;
+  }
+  .selection-checkbox::after {
+    forced-color-adjust: none;
+  }
+}
 select.choice-control {
   appearance: none;
   background-color: var(--choice-surface);

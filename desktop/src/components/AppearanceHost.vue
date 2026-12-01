@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch, watchEffect } from 'vue';
+import { Check } from 'lucide-vue-next';
 import DayNightArtwork from './DayNightArtwork.vue';
 import { AppearanceCurtain, contrastColor, cssColor, rainbow } from '../../shared/appearance';
 import { useAppearance } from '../stores/appearance';
@@ -195,7 +196,8 @@ onUnmounted(() => {
           appearance.save({ appearance: mode });
         "
       >
-        {{ label }}<span>{{ appearance.mode === mode ? '✓' : '' }}</span>
+        {{ label
+        }}<span aria-hidden="true"><Check v-if="appearance.mode === mode" :size="14" /></span>
       </button>
     </div>
   </div>

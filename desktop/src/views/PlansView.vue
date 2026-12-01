@@ -465,6 +465,7 @@ defineExpose({
         >
           <div class="plan-selection-cell">
             <input
+              class="selection-checkbox"
               type="checkbox"
               :checked="selection.includes(row.key)"
               :aria-label="'选择计划 ' + row.task.title"

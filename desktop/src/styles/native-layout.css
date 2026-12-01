@@ -385,12 +385,15 @@
   font-size: 12px;
 }
 .appearance-check {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
   width: 14px;
   height: 14px;
   border: 1px solid var(--border);
   border-radius: 50%;
   color: var(--accent);
-  line-height: 12px;
+  line-height: 1;
 }
 .schedule-options {
   display: flex;

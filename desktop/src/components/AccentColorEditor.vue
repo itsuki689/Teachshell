@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue';
+import { Check } from 'lucide-vue-next';
 import Modal from './Modal.vue';
 import { accentPresets, normalizeHex } from '../../shared/appearance';
 import { useAppearance } from '../stores/appearance';
@@ -40,7 +41,7 @@ async function save() {
           :style="{ background: color }"
           @click="hex = color"
         >
-          {{ valid === color ? '✓' : '' }}
+          <Check v-if="valid === color" :size="18" aria-hidden="true" />
         </button>
       </div>
       <div class="accent-custom">
@@ -66,7 +67,8 @@ async function save() {
         <strong>效果预览</strong>
         <div>
           <span class="sample-primary">主要操作</span
-          ><span class="sample-selection">✓ 选中项目</span><span class="sample-check">✓</span>
+          ><span class="sample-selection"><Check :size="14" aria-hidden="true" />选中项目</span
+          ><span class="selection-checkbox checked" aria-hidden="true" />
         </div>
       </div>
       <footer class="dialog-actions">
@@ -141,10 +143,10 @@ async function save() {
   color: white;
 }
 .sample-selection {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: var(--selection);
-  color: var(--accent);
-}
-.sample-check {
   color: var(--accent);
 }
 </style>

@@ -257,6 +257,15 @@ const selectableIDs = computed(() => [
   ...new Set(renderedRows.value.flatMap((row) => row.materialIDs)),
 ]);
 const materialCount = computed(() => selectableIDs.value.length);
+const allMaterialsSelected = computed(
+  () =>
+    selectableIDs.value.length > 0 &&
+    selectableIDs.value.every((id) => store.selected.includes(id)),
+);
+const someMaterialsSelected = computed(
+  () =>
+    !allMaterialsSelected.value && selectableIDs.value.some((id) => store.selected.includes(id)),
+);
 const editingToolbar = computed(() => editingMaterials.value);
 const folderGuides = computed(() =>
   browserRows.value.flatMap((row, index, rows) => {
@@ -271,7 +280,7 @@ const folderGuides = computed(() =>
     return [
       {
         id: row.id,
-        left: 26 + row.ancestors.length * 22,
+        left: 36 + row.ancestors.length * 22,
         top: 29 + (index + 1) * 62 + 4,
         height: (end - index) * 62 - 8,
         color: row.folder.colorHex || store.course?.colorHex || 'var(--accent)',
@@ -944,7 +953,11 @@ onUnmounted(() => {
 <template>
   <section
     class="workspace library-workspace"
-    :class="{ 'drop-active': dropActive, 'window-inactive': !windowFocused }"
+    :class="{
+      'drop-active': dropActive,
+      'window-inactive': !windowFocused,
+      'materials-editing': editingMaterials,
+    }"
     @dragover.prevent="dropActive = true"
     @dragleave="leaveDrop"
     @drop="drop($event)"
@@ -1214,7 +1227,7 @@ onUnmounted(() => {
               class="materials-table"
               :style="
                 nameColumnWidth
-                  ? { width: nameColumnWidth + 326 + 'px', minWidth: '100%' }
+                  ? { width: nameColumnWidth + 336 + 'px', minWidth: '100%' }
                   : undefined
               "
               aria-label="资料列表"
@@ -1223,12 +1236,11 @@ onUnmounted(() => {
                 <tr>
                   <th class="check-cell">
                     <input
+                      class="selection-checkbox"
                       type="checkbox"
                       aria-label="选择全部资料"
-                      :checked="
-                        selectableIDs.length > 0 &&
-                        selectableIDs.every((id) => store.selected.includes(id))
-                      "
+                      :checked="allMaterialsSelected"
+                      :indeterminate="someMaterialsSelected"
                       @change="selectAll(false, $event)"
                     />
                   </th>
@@ -1287,6 +1299,7 @@ onUnmounted(() => {
                     <td class="check-cell" @click.stop @dblclick.stop>
                       <span class="row-surface" aria-hidden="true" />
                       <input
+                        class="selection-checkbox"
                         type="checkbox"
                         :aria-label="'选择文件夹内资料 ' + row.folder.name"
                         :checked="folderSelected(row.id)"
@@ -1378,6 +1391,7 @@ onUnmounted(() => {
                     <td class="check-cell" @click.stop>
                       <span class="row-surface" aria-hidden="true" />
                       <input
+                        class="selection-checkbox"
                         type="checkbox"
                         :checked="store.selected.includes(row.id)"
                         :aria-label="'选择 ' + row.material.title"
@@ -1478,7 +1492,7 @@ onUnmounted(() => {
               "
             >
               <input
-                class="cover-select"
+                class="cover-select selection-checkbox"
                 v-show="editingMaterials"
                 type="checkbox"
                 :aria-label="'选择文件夹内资料 ' + f.name"
@@ -1518,10 +1532,14 @@ onUnmounted(() => {
             >
               <span
                 class="cover-selection-mark"
-                :class="{ checked: store.selected.includes(m.id), editing: editingMaterials }"
+                :class="{
+                  checked: store.selected.includes(m.id),
+                  editing: editingMaterials,
+                  'selection-checkbox': editingMaterials,
+                }"
                 aria-hidden="true"
-                >{{ store.selected.includes(m.id) ? '✓' : '' }}</span
-              >
+                ><Check v-if="store.selected.includes(m.id) && !editingMaterials" :size="14"
+              /></span>
               <MaterialThumbnail :material="m" />
               <strong>{{ m.title }}</strong
               ><span>{{
@@ -1725,7 +1743,7 @@ onUnmounted(() => {
   border-right: 1px solid var(--border);
 }
 .materials-table th:nth-child(1) {
-  width: 26px;
+  width: 36px;
 }
 .materials-table th:nth-child(3) {
   width: 80px;
@@ -1748,8 +1766,11 @@ onUnmounted(() => {
   border: 0;
   font-size: 11px;
 }
-.materials-table .check-cell {
-  padding-left: 9px;
+.materials-table th.check-cell,
+.materials-table td.check-cell {
+  padding: 0;
+  text-align: center;
+  vertical-align: middle;
 }
 .materials-table .check-cell input {
   opacity: 0;
@@ -1759,6 +1780,14 @@ onUnmounted(() => {
 .materials-table .check-cell input:checked,
 .materials-table .check-cell input:indeterminate {
   opacity: 1;
+}
+.materials-editing .materials-table .check-cell input:not(:disabled) {
+  opacity: 1;
+}
+.materials-editing .materials-table .check-cell input:disabled,
+.materials-table tr:hover .check-cell input:disabled,
+.materials-table tr:focus-within .check-cell input:disabled {
+  opacity: 0.45;
 }
 .materials-table tr.selected > td {
   box-shadow:
@@ -1954,27 +1983,6 @@ onUnmounted(() => {
 .cover-selection-mark.checked {
   border-color: var(--accent);
   background: var(--selection);
-}
-.check-cell input[type='checkbox'],
-.cover-select {
-  appearance: none;
-  padding: 0;
-  border: 1px solid var(--muted);
-  border-radius: 4px;
-  background: var(--bg);
-  display: inline-grid;
-  place-items: center;
-}
-.check-cell input[type='checkbox']:checked::after,
-.cover-select:checked::after {
-  content: '✓';
-  color: var(--accent);
-  font-size: 12px;
-}
-.check-cell input[type='checkbox']:indeterminate::after,
-.cover-select:indeterminate::after {
-  content: '−';
-  color: var(--accent);
 }
 @media (prefers-reduced-motion: reduce) {
   .folder-cover:hover .folder-cover-art svg {
@@ -2292,6 +2300,8 @@ onUnmounted(() => {
 .cover-selection-mark.editing {
   left: 16px;
   right: auto;
+  width: 16px;
+  height: 16px;
   border-radius: 4px;
   opacity: 1;
   border: 1px solid var(--muted);

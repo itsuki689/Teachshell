@@ -20,6 +20,7 @@ const tests = [
   'scroll-bounce.e2e.mjs',
   'material-native-sync.e2e.mjs',
   'material-tree.e2e.mjs',
+  'selection-controls.e2e.mjs',
   'sidebar-interactions.e2e.mjs',
   'reminders.e2e.mjs',
   'schedule-presentation.e2e.mjs',

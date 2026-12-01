@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue';
-import { Monitor, Palette, Sun, Moon, Sparkles } from 'lucide-vue-next';
+import { Check, Monitor, Palette, Sun, Moon, Sparkles } from 'lucide-vue-next';
 import { defaultTransition, normalizeHex, rainbow } from '../../shared/appearance';
 import type { Appearance } from '../../shared/appearance';
 import { useAppearance } from '../stores/appearance';
@@ -68,10 +68,9 @@ async function reset() {
           ></span>
           <span class="appearance-label"
             ><component :is="option.icon" :size="16" />{{ option.label
-            }}<span class="spacer" /><span class="appearance-check">{{
-              appearance.mode === option.value ? '✓' : ''
-            }}</span></span
-          >
+            }}<span class="spacer" /><span class="appearance-check" aria-hidden="true"
+              ><Check v-if="appearance.mode === option.value" :size="10" /></span
+          ></span>
         </button>
       </div>
       <p class="field-note">跟随系统会自动匹配操作系统的外观。</p>
