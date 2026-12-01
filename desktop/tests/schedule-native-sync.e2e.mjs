@@ -152,6 +152,7 @@ try {
       .first()
       .waitFor();
     assert.equal(await panel().isVisible(), true);
+    await page.getByRole('button', { name: '关闭错误提示', exact: true }).click();
     await panel().getByRole('button', { name: '取消', exact: true }).click();
   });
   await check(

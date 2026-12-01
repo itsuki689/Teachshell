@@ -69,8 +69,11 @@ async function clipboardFiles() {
     );
   }
   return app.evaluate(async ({ clipboard }) => {
-    const format = 'electron application/osclipboard;format="text/uri-list"',
+    // Electron exposes native formats with a standard MIME mapping under that
+    // MIME type on read, rather than the raw osclipboard spelling used to write.
+    const format = 'text/uri-list',
       item = (await clipboard.read()).find((i) => i.types.includes(format));
+    if (!item) throw new Error('Native clipboard has no file URI list');
     return (await (await item.getType(format)).text())
       .trim()
       .split('\r\n')

@@ -56,6 +56,7 @@ if (!process.env.TEACHSHELF_EXECUTABLE)
     'website-plugin-access.e2e.mjs',
     'external-runtime.e2e.mjs',
   );
+const failed = [];
 for (const test of tests) {
   console.log('SUITE', test);
   const code = await new Promise((resolve, reject) => {
@@ -73,7 +74,10 @@ for (const test of tests) {
     });
   });
   if (code !== 0) {
-    process.exitCode = Number(code);
-    break;
+    failed.push(test);
   }
+}
+if (failed.length) {
+  console.error('FAILED SUITES', failed.join(', '));
+  process.exitCode = 1;
 }
