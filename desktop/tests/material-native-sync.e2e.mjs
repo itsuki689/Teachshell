@@ -80,6 +80,18 @@ async function clipboardFiles() {
       .map((url) => decodeURIComponent(new URL(url).pathname));
   });
 }
+async function waitClipboardFiles(expected) {
+  const deadline = Date.now() + 10000;
+  for (;;) {
+    try {
+      assert.deepEqual(await clipboardFiles(), expected);
+      return;
+    } catch (error) {
+      if (Date.now() >= deadline) throw error;
+      await page.waitForTimeout(100);
+    }
+  }
+}
 try {
   app = await _electron.launch({
     executablePath: process.env.TEACHSHELF_EXECUTABLE || electron,
@@ -136,11 +148,13 @@ try {
       .getByRole('menuitem', { name: /复制文件/ })
       .click();
     await menu().waitFor({ state: 'hidden' });
-    assert.deepEqual(await clipboardFiles(), [files.find((f) => f.includes(material.id))]);
+    const copiedFiles = [files.find((f) => f.includes(material.id))];
+    // Closing the menu dispatches async native copying; it does not complete it.
+    await waitClipboardFiles(copiedFiles);
+    await app.evaluate(({ clipboard }) => clipboard.clear());
     await row.focus();
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+c' : 'Control+c');
-    await page.waitForTimeout(100);
-    assert.equal((await clipboardFiles()).length, 1);
+    await waitClipboardFiles(copiedFiles);
     await row.focus();
     await page.keyboard.press('Shift+F10');
     await menu().waitFor();
