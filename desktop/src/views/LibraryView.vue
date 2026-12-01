@@ -1631,7 +1631,8 @@ onUnmounted(() => {
 }
 .library-heading h1 {
   font-size: 26px;
-  line-height: 1.25;
+  /* Keep the native scrollport boundary on a whole CSS pixel at 1× scale. */
+  line-height: 33px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

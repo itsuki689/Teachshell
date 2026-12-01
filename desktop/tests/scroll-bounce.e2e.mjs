@@ -275,6 +275,9 @@ try {
     executablePath: process.env.TEACHSHELF_EXECUTABLE || electron,
     args: [
       ...(process.env.TEACHSHELF_EXECUTABLE ? [] : [desktop]),
+      ...(process.env.TEACHSHELF_TEST_SCALE
+        ? [`--force-device-scale-factor=${process.env.TEACHSHELF_TEST_SCALE}`]
+        : []),
       // NSArgumentDomain applies only to this test process. Hosted Mac desktops
       // have no trackpad; make the enabled-bounce fixture explicit without
       // changing the machine's preferences. Reduced motion is verified below.
@@ -316,6 +319,7 @@ try {
     })),
   );
   cdp = await page.context().newCDPSession(page);
+  console.log('PIXEL RATIO', await page.evaluate(() => devicePixelRatio));
   await check('Course sidebar rebounds at both boundaries without moving the shell', async () => {
     await scrollSurface('.course-list', 'sidebar');
   });
