@@ -19,6 +19,7 @@ import {
   Notification,
 } from 'electron';
 import fs from 'node:fs/promises';
+import { mkdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
@@ -27,6 +28,7 @@ import { z } from 'zod';
 import { Repository, copyLibrary } from '../services/storage/repository.ts';
 import { KeychainLoginStore } from '../services/website/login-storage.ts';
 import { SettingsService } from '../services/storage/settings.ts';
+import { portableDirectory, storePortablePath } from '../services/storage/portable.ts';
 import { DataUpgradeService, startupLibraryPath } from '../services/update/data-upgrade.ts';
 import { ReleaseService } from '../services/update/releases.ts';
 import { WebsiteBrowser } from '../services/website/browser.ts';
@@ -98,13 +100,35 @@ async function runWebsiteAction(fn: () => unknown) {
 }
 let clearMaterialVersions: (() => void) | undefined;
 const testRoot = process.env.TEACHSHELF_TEST_ROOT;
+let portableRoot: string | undefined;
+try {
+  const directory = portableDirectory(process.platform, app.isPackaged, process.env);
+  if (directory) {
+    portableRoot = realpathSync(directory);
+    const data = path.join(portableRoot, 'TeachshellData');
+    mkdirSync(data, { recursive: true });
+    app.setPath('userData', data);
+    app.setPath('sessionData', data);
+    mkdirSync(path.join(data, 'Crashpad'), { recursive: true });
+    mkdirSync(path.join(data, 'logs'), { recursive: true });
+    app.setPath('crashDumps', path.join(data, 'Crashpad'));
+    app.setAppLogsPath(path.join(data, 'logs'));
+  }
+} catch (error) {
+  dialog.showErrorBox(
+    '无法打开便携版数据',
+    '请将便携 EXE 与 TeachshellData 一起放在可写文件夹中，然后重试。\n' + String(error),
+  );
+  app.exit(1);
+}
 // Keep the existing data location across the Teachshell product-name change.
-app.setPath(
-  'userData',
-  testRoot
-    ? path.join(testRoot, 'app-data')
-    : path.join(app.getPath('appData'), 'teachshelf-desktop'),
-);
+if (!portableRoot)
+  app.setPath(
+    'userData',
+    testRoot
+      ? path.join(testRoot, 'app-data')
+      : path.join(app.getPath('appData'), 'teachshelf-desktop'),
+  );
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'shelf-preview',
@@ -164,6 +188,7 @@ const releases = new ReleaseService({
   version: app.getVersion(),
   platform: process.platform,
   arch: process.arch,
+  portable: !!portableRoot,
 });
 let updateDownload: Promise<unknown> | undefined;
 let website: WebsiteBrowser;
@@ -296,7 +321,11 @@ async function setupWebsite() {
   let initializing = true;
   let host: PluginHost | undefined;
   let instance: WebsiteBrowser | undefined;
-  const directory = path.join(app.getPath('userData'), 'Plugins', digest(repo.root));
+  const directory = path.join(
+    app.getPath('userData'),
+    'Plugins',
+    digest(storePortablePath(repo.root, portableRoot)),
+  );
   packageStore = undefined;
   externalPackages = new Map();
   quarantinedPackages = new Map();
@@ -379,7 +408,7 @@ async function setupWebsite() {
   plugins = host;
   instance = new WebsiteBrowser(
     path.join(__dirname, 'website-scripts'),
-    digest(repository.root).slice(0, 16),
+    digest(storePortablePath(repo.root, portableRoot)).slice(0, 16),
     {
       onLoginState: (status) => {
         if (website === instance && !quitting) {
@@ -498,7 +527,11 @@ async function switchLibrary(root: string) {
   switching = true;
   aiConnectionTest.cancel();
   const previous = repository;
-  const nextUpgrades = new DataUpgradeService(app.getPath('userData'), app.getVersion());
+  const nextUpgrades = new DataUpgradeService(
+    app.getPath('userData'),
+    app.getVersion(),
+    portableRoot,
+  );
   let next: Repository | undefined;
   let saved = false;
   let paused = false;
@@ -1811,6 +1844,7 @@ async function start() {
   settings = await new SettingsService(app.getPath('userData'), {
     crypto: safeStorage,
     platform: process.platform,
+    portableRoot,
     secret:
       process.platform === 'darwin'
         ? (profile) =>
@@ -1825,7 +1859,7 @@ async function start() {
             )
         : undefined,
   }).load();
-  dataUpgrades = new DataUpgradeService(app.getPath('userData'), app.getVersion());
+  dataUpgrades = new DataUpgradeService(app.getPath('userData'), app.getVersion(), portableRoot);
   let selected: string | undefined;
   while (true) {
     try {

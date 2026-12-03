@@ -44,6 +44,9 @@ jobs:
       - name: Verify Windows and macOS archives
         if: runner.os != 'Linux'
         run: npm run verify:release
+      - name: Portable launcher and data relocation (Windows)
+        if: runner.os == 'Windows'
+        run: node tests/portable-release.e2e.mjs
       - name: Desktop integration (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum npm run test:e2e

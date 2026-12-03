@@ -126,7 +126,7 @@ try {
       run('/usr/bin/hdiutil', ['detach', dest]);
       mounted = undefined;
     } else {
-      const dest = path.join(scratch, 'nsis');
+      const dest = path.join(scratch, name + '-nsis');
       await fs.mkdir(dest);
       const payloadEntries = run(seven, ['l', '-slt', file])
         .split(/\r?\n/)
@@ -137,7 +137,7 @@ try {
       run(seven, ['e', '-y', '-o' + dest, file, payloadEntries[0]]);
       const payload = path.join(dest, 'app-64.7z');
       run(seven, ['t', payload]);
-      const unpacked = path.join(scratch, 'windows');
+      const unpacked = path.join(scratch, name + '-windows');
       await fs.mkdir(unpacked);
       run(seven, ['x', '-y', '-o' + unpacked, payload]);
       assert.equal(await inspect(unpacked), asarSHA256);

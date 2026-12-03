@@ -52,6 +52,9 @@ jobs:
         run: npx electron-builder --${{ matrix.target }} --${{ matrix.arch }} --publish never
       - name: Verify distribution archives
         run: npm run verify:release -- ${{ matrix.platform }} ${{ matrix.arch }}
+      - name: Exercise portable launcher and moved data
+        if: matrix.platform == 'win32'
+        run: node tests/portable-release.e2e.mjs
       - name: Full desktop integration
         run: npm run test:e2e
       - name: Exercise packaged input, drafts, calendar and login

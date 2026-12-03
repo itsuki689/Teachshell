@@ -8,9 +8,9 @@
 
 当前入口：[使用指南](docs/usage.md) · [开发与构建](desktop/README.md) · [技术文档目录](docs/README.md) · [最新验证](docs/electron/validation.md)。2026-10-28 修复 macOS 连续目录改名后的监听丢事件，增加自动同步与切库回归；根因、证据及平台差异见[文件监听说明](docs/electron/filesystem-watch.md)。
 
-当前版本 **0.3.12**，汇总输入响应与文件同步修复，提供 Windows x64 和 macOS Apple Silicon 安装包；[更新说明](desktop/release-notes/0.3.12.md)。发布由同标签的双平台构建、测试及校验流水线完成。
+当前版本 **0.3.24**，新增 Windows x64 便携版，同时保留 Windows 安装包和 macOS Apple Silicon DMG/ZIP；[更新说明](desktop/release-notes/0.3.24.md)。发布由同标签的双平台构建、测试及校验流水线完成。
 
-安装形式：Windows EXE 是 NSIS 安装版，macOS DMG 是拖拽安装镜像，ZIP 是同一个 `.app` 的压缩包；它们均使用独立用户数据目录，不是数据随程序目录移动的便携版。当前开发版新增「设置 → 关于 → 检查新版本」：手动检查正式 Release、备份后打开对应平台下载；首次识别旧数据或版本变化时保存升级前副本并继续使用原资料库。同版本重启不会重复复制，旧磁盘失联或索引缺失不会新建空库替代。此功能尚未发布到 v0.3.12，使用与恢复方法见[开发版升级说明](desktop/README.md#应用升级与旧数据保留)。
+安装形式：Windows 文件名以 `-portable.exe` 结尾的是便携版，双击运行，设置、默认资料库和缓存保存在旁边的 `TeachshellData` 文件夹中；移动时一起携带该文件夹。普通 Windows EXE 是 NSIS 安装版，macOS DMG/ZIP 使用独立用户数据目录。应用内「设置 → 关于 → 检查新版本」会匹配当前运行形式，并在下载前备份资料。使用、迁移限制和更新方法见[便携版说明](desktop/README.md#windows-便携版)。
 
 同日补充按键响应修复：刷新结束后立即恢复操作；设置、作业目录读取期间可继续使用顶栏和搜索快捷键。保存与草稿保护保留，见[异步状态与回归](docs/electron/ui-sync-migration.md)。
 

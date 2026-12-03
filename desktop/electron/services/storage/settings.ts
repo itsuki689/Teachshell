@@ -6,6 +6,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { completionURL } from '../ai/stream.ts';
 import { applyAIEndpoint } from './settings-policy.ts';
 import { atomicWrite } from './atomic.ts';
+import { resolvePortablePath, storePortablePath } from './portable.ts';
 import { safePath, exists } from '../filesystem/paths.ts';
 import type { Settings } from '../../../shared/api.ts';
 export interface SettingsKeyOptions {
@@ -17,6 +18,7 @@ export interface SettingsKeyOptions {
     | 'getSelectedStorageBackend'
   >;
   platform: string;
+  portableRoot?: string;
   secret?: (profile: string) => LoginSecretStore;
 }
 interface Stored {
@@ -152,7 +154,9 @@ export class SettingsService {
     };
   }
   get libraryPath() {
-    return this.value.libraryPath;
+    return this.value.libraryPath === undefined
+      ? undefined
+      : resolvePortablePath(this.value.libraryPath, this.options.portableRoot);
   }
   private serial<T>(work: () => Promise<T>): Promise<T> {
     const result = this.queue.then(work);
@@ -160,7 +164,12 @@ export class SettingsService {
     return result;
   }
   async setLibraryPath(libraryPath: string) {
-    await this.serial(() => this.save({ ...this.value, libraryPath }));
+    await this.serial(() =>
+      this.save({
+        ...this.value,
+        libraryPath: storePortablePath(libraryPath, this.options.portableRoot),
+      }),
+    );
   }
   private async save(value: Stored) {
     await atomicWrite(

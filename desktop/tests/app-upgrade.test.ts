@@ -352,5 +352,11 @@ test('installer identity is stable and uninstall keeps application data', () => 
   assert.equal(metadata.build.appId, 'com.teachshelf.desktop');
   assert.equal(metadata.name, 'teachshelf-desktop');
   assert.equal(metadata.build.nsis.deleteAppDataOnUninstall, false);
-  assert.deepEqual(metadata.build.win.target, ['nsis']);
+  assert.deepEqual(metadata.build.win.target, ['nsis', 'portable']);
+  assert.equal(metadata.build.portable.unpackDirName, false);
+  assert.equal(metadata.build.portable.requestExecutionLevel, 'user');
+  assert.equal(
+    metadata.build.portable.artifactName,
+    '${productName}-${version}-win-${arch}-portable.${ext}',
+  );
 });

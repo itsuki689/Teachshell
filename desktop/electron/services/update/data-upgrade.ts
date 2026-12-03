@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { atomicWrite, digest, digestFile } from '../storage/atomic.ts';
+import { resolvePortablePath, storePortablePath } from '../storage/portable.ts';
 import { exists, safePath, safeExternal } from '../filesystem/paths.ts';
 import { compareVersions } from './releases.ts';
 import type { DataUpgradeStatus } from '../../../shared/update.ts';
@@ -90,18 +91,23 @@ export class DataUpgradeService {
   private status?: DataUpgradeStatus;
   private readonly userData: string;
   private readonly version: string;
-  constructor(userData: string, version: string) {
+  private readonly portableRoot?: string;
+  constructor(userData: string, version: string, portableRoot?: string) {
     this.userData = userData;
     this.version = version;
+    this.portableRoot = portableRoot;
     compareVersions(version, version);
   }
   view() {
     return this.status ? { ...this.status } : undefined;
   }
+  private key(root: string) {
+    return digest(storePortablePath(root, this.portableRoot));
+  }
   async preflight(root: string): Promise<void> {
     if (!(await exists(root))) return;
     const resolved = await fs.realpath(root);
-    const previous = (await this.ledger()).libraries[digest(resolved)];
+    const previous = (await this.ledger()).libraries[this.key(resolved)];
     if (previous && compareVersions(previous.version, this.version) > 0)
       throw new Error(
         `此资料库已由 ${previous.version} 使用，请安装相同或更新版本；旧程序不会写入资料库。`,
@@ -114,8 +120,12 @@ export class DataUpgradeService {
     if ((await fs.stat(file)).size > 1_000_000) throw new Error('升级记录过大，原记录保留');
     try {
       const value = ledgerSchema.parse(JSON.parse(await fs.readFile(file, 'utf8')));
-      for (const entry of Object.values(value.libraries))
+      for (const entry of Object.values(value.libraries)) {
         compareVersions(entry.version, this.version);
+        entry.libraryPath = resolvePortablePath(entry.libraryPath, this.portableRoot);
+        if (entry.backupPath)
+          entry.backupPath = resolvePortablePath(entry.backupPath, this.portableRoot);
+      }
       return value;
     } catch {
       throw new Error('升级记录无法读取，原文件保留；请恢复 data-upgrades.json 后重试');
@@ -124,7 +134,7 @@ export class DataUpgradeService {
   /** Invoked while the repository owns its writer lock and before any migration. */
   async prepare(root: string, existing: boolean): Promise<void> {
     const ledger = await this.ledger(),
-      previous = ledger.libraries[digest(root)];
+      previous = ledger.libraries[this.key(root)];
     if (previous && compareVersions(previous.version, this.version) > 0)
       throw new Error(
         `此资料库已由 ${previous.version} 使用，请安装相同或更新版本；旧程序不会写入资料库。`,
@@ -147,7 +157,12 @@ export class DataUpgradeService {
   async complete(): Promise<void> {
     if (!this.status) throw new Error('尚未完成资料库升级检查');
     const ledger = await this.ledger();
-    ledger.libraries[digest(this.status.libraryPath)] = this.status;
+    ledger.libraries[this.key(this.status.libraryPath)] = { ...this.status };
+    for (const entry of Object.values(ledger.libraries)) {
+      entry.libraryPath = storePortablePath(entry.libraryPath, this.portableRoot);
+      if (entry.backupPath)
+        entry.backupPath = storePortablePath(entry.backupPath, this.portableRoot);
+    }
     await atomicWrite(this.userData, ledgerName, JSON.stringify(ledger, null, 2) + '\n', true);
   }
   async backup(

@@ -8,7 +8,9 @@ export function expectedReleaseFiles(version, platform, arch) {
   if (!releaseTargets.some((t) => t.platform === platform && t.arch === arch))
     throw new Error('Unsupported release target');
   const stem = `Teachshell-${version}-${platform === 'darwin' ? 'mac' : 'win'}-${arch}`;
-  return platform === 'darwin' ? [stem + '.dmg', stem + '.zip'] : [stem + '.exe'];
+  return platform === 'darwin'
+    ? [stem + '.dmg', stem + '.zip']
+    : [stem + '.exe', stem + '-portable.exe'];
 }
 export function mergeReleaseManifests(manifests, version, commit) {
   if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error('Invalid release commit');

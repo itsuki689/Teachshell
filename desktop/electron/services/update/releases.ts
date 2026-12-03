@@ -20,6 +20,7 @@ export function parseRelease(
   currentVersion: string,
   platform: string,
   arch: string,
+  portable = false,
 ): AppUpdate {
   if (!raw || typeof raw !== 'object') throw new Error('更新信息格式错误');
   const value = raw as Record<string, unknown>;
@@ -32,7 +33,7 @@ export function parseRelease(
     throw new Error('更新来源不匹配');
   const fileName =
     platform === 'win32' && arch === 'x64'
-      ? `Teachshell-${latestVersion}-win-x64.exe`
+      ? `Teachshell-${latestVersion}-win-x64${portable ? '-portable' : ''}.exe`
       : platform === 'darwin' && arch === 'arm64'
         ? `Teachshell-${latestVersion}-mac-arm64.dmg`
         : undefined;
@@ -72,8 +73,20 @@ export function parseRelease(
 export class ReleaseService {
   private running?: Promise<AppUpdate>;
   private checked?: AppUpdate;
-  private options: { version: string; platform: string; arch: string; fetch?: typeof fetch };
-  constructor(options: { version: string; platform: string; arch: string; fetch?: typeof fetch }) {
+  private options: {
+    version: string;
+    platform: string;
+    arch: string;
+    portable?: boolean;
+    fetch?: typeof fetch;
+  };
+  constructor(options: {
+    version: string;
+    platform: string;
+    arch: string;
+    portable?: boolean;
+    fetch?: typeof fetch;
+  }) {
     this.options = options;
   }
   check(): Promise<AppUpdate> {
@@ -109,6 +122,7 @@ export class ReleaseService {
       this.options.version,
       this.options.platform,
       this.options.arch,
+      this.options.portable,
     );
     return this.checked;
   }

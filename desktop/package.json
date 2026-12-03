@@ -1,6 +1,6 @@
 {
   "name": "teachshelf-desktop",
-  "version": "0.3.23",
+  "version": "0.3.24",
   "private": true,
   "type": "module",
   "description": "课屿跨平台课程资料管理",
@@ -95,7 +95,8 @@
     },
     "win": {
       "target": [
-        "nsis"
+        "nsis",
+        "portable"
       ],
       "icon": "build-assets/icon.png"
     },
@@ -129,7 +130,12 @@
       }
     ],
     "beforePack": "scripts/before-pack.cjs",
-    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}"
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "portable": {
+      "artifactName": "${productName}-${version}-win-${arch}-portable.${ext}",
+      "unpackDirName": false,
+      "requestExecutionLevel": "user"
+    }
   },
   "desktopName": "com.teachshelf.desktop.desktop",
   "homepage": "https://github.com/itsuki689/Teachshell"
