@@ -111,8 +111,9 @@ try {
   await fs.rename(path.join(directory, filename), path.join(directory, 'Teachshell-portable.exe'));
   await launch('Teachshell-portable.exe');
   const snapshot = await page.evaluate(() => window.teachshelf.snapshot());
-  assert.equal(snapshot.courses[0].name, '移动后保留的课程');
-  assert.ok(snapshot.materials.some((m) => m.id === material.id));
+  assert.equal(snapshot.root, path.join(directory, 'TeachshellData/Library'));
+  assert.equal(snapshot.state.courses[0].name, '移动后保留的课程');
+  assert.ok(snapshot.state.materials.some((m) => m.id === material.id));
   assert.equal(
     await fs.readFile(path.join(directory, 'TeachshellData/Library', material.storedPath), 'utf8'),
     '便携文件内容',
