@@ -3,9 +3,10 @@
 from pathlib import Path
 import subprocess
 import tempfile
+from swift_reference import core_sources
 
 ROOT = Path(__file__).resolve().parents[2]
-sources = sorted((ROOT / "Sources/TeachshelfCore").rglob("*.swift"))
+sources = core_sources()
 with tempfile.TemporaryDirectory(prefix="teachshelf-homework-check-") as scratch:
     executable = Path(scratch) / "generate-homework"
     subprocess.run([

@@ -4,13 +4,14 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from swift_reference import core_sources
 ROOT = Path(__file__).resolve().parents[2]
 if len(sys.argv) != 2:
     raise SystemExit("Pass the generated schedule-interactions JSON bundle path")
 bundle = Path(sys.argv[1]).resolve(strict=True)
 with tempfile.TemporaryDirectory(prefix="teachshell-interactions-swift-") as scratch:
     executable = Path(scratch) / "verify-interactions"
-    sources = sorted((ROOT / "Sources/TeachshelfCore").rglob("*.swift"))
+    sources = core_sources()
     subprocess.run([
         "swiftc", "-swift-version", "5", "-parse-as-library", "-whole-module-optimization", "-Onone",
         "-module-cache-path", str(Path(scratch) / "ModuleCache"), *map(str, sources),

@@ -5,6 +5,23 @@ build/
 *.xcuserstate
 xcuserdata/
 
+# Local, read-only Teachshelf reference project (not part of Teachshell)
+/Package.swift
+/Sources/
+/Tests/
+/Start.command
+/NJUmacOSImport.zip
+/example/
+/Resources/AppIcon.icns
+/Resources/AppIcon.png
+/Resources/Info.plist
+/Resources/TeachingWebsite/
+/scripts/build-macos.sh
+/scripts/generate-icon.swift
+/scripts/run-macos.sh
+/scripts/test-macos.sh
+__pycache__/
+
 # Independent Electron build outputs
 desktop/node_modules/
 desktop/dist/

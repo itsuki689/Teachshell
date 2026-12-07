@@ -108,13 +108,16 @@ npm run test:e2e
 
 右上角刷新专项可运行 `node tests/page-refresh.e2e.mjs` 和 `node tests/toolbar-feedback.e2e.mjs`：覆盖真实文件改名后的索引、月周日日期及筛选保留、当前作业子目录、设置草稿确认、聊天输入、离线无连接刷新、慢 IPC 重复点击和失败重试；新建菜单覆盖课程、计划和教学网站三项；教学网站入口另验证不存在导入/审核控件、设置草稿的取消与丢弃确认，以及不自动启动登录。`toolbar.e2e.mjs` 验证自定义顶栏和旧设置兼容，`settings-lifecycle.e2e.mjs` 与 `website-access.e2e.mjs` 验证关联功能。2026-10-27 本机 macOS ARM64 验证：328 项业务测试、上述 5 组窗口测试共 45 项、生产构建、修改文件格式检查与差异检查均通过，窗口测试无 renderer 错误。本轮刷新实现独立使用 Electron 本地服务，未参照或修改原生课屿实现；Windows/Linux 未在本轮重新运行窗口测试。
 
-Swift 兼容夹具可重新生成：
+Swift 原版项目不随本仓库分发；日常 `npm test` 和构建使用已提交的 JSON 夹具，不依赖参考源码。需要重新生成夹具或运行可选差分验证时，准备独立的只读参考项目，通过 `TEACHSHELF_REFERENCE_ROOT` 指定其根目录；未设置时默认查找本仓库旁的 `../Teachshelf`。脚本仅读取其 `Sources/TeachshelfCore/`，不修改参考项目或用户资料库，缺失时会明确报错。
+
+Swift 兼容夹具可在仓库根目录重新生成：
 
 ```sh
+export TEACHSHELF_REFERENCE_ROOT=/path/to/Teachshelf
 python3 desktop/scripts/generate-swift-fixtures.py
 ```
 
-在仓库根目录运行，需要 macOS Swift 6；编译未修改的 `Sources/TeachshelfCore`，生产编码器生成 JSON，生产 Repository 验证读取。差分验证先生成 TypeScript 测试输入，再由未修改的生产 Swift 核心解码、验证并比对。以下在 `desktop/` 中运行（macOS）：
+需要 macOS Swift 6；编译外部参考项目中未修改的 `Sources/TeachshelfCore`，生产编码器生成 JSON，生产 Repository 验证读取。差分验证先生成 TypeScript 测试输入，再由参考 Swift 核心解码、验证并比对。以下在 `desktop/` 中运行（macOS，沿用上面的环境变量）：
 
 ```sh
 TEACHSHELF_PLANS_ROUNDTRIP=/tmp/plans.json TEACHSHELF_TIMETABLE_ROUNDTRIP=/tmp/timetable.json node --experimental-strip-types --test tests/plans.test.ts tests/timetable.test.ts

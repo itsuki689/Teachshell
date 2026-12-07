@@ -72,7 +72,7 @@ npm run dev
 
 [开发、测试与构建](desktop/README.md) · [使用指南](docs/usage.md) · [AI 助手](docs/AI.md) · [MCP 接入](docs/MCP.md) · [插件开发](docs/electron/plugin-sdk.md) · [Issues](https://github.com/itsuki689/Teachshell/issues)
 
-界面与交互参考[课屿 Teachshelf](https://github.com/itsuki689/Teachshelf-mac)。Teachshell 独立维护，保留的 Swift 实现用于行为对照和兼容性验证。开发过程与原生版历史说明见[文档目录](docs/README.md)和[旧首页归档](docs/archive/homepage-before-2026-12.md)。
+界面与交互参考[课屿 Teachshelf](https://github.com/itsuki689/Teachshelf-mac)。Teachshell 独立维护，原版 Swift 项目不纳入本仓库；可选兼容性验证读取外部只读参考项目。开发过程与原生版历史说明见[文档目录](docs/README.md)和[旧首页归档](docs/archive/homepage-before-2026-12.md)。
 
 ## 开源许可证 / License
 

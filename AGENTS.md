@@ -1,6 +1,6 @@
 # 项目协作约定
 
-- Teachshell 使用独立 Git 仓库，主实现位于 `desktop/`；`/Users/theself/Codx/Teachshelf` 仅作只读参考。不得重新建立共享 worktree、共享对象库或指向原版仓库的远程；本仓库保留的 Swift 文件用于行为对照和兼容性验证。
+- Teachshell 使用独立 Git 仓库，主实现位于 `desktop/`；`/Users/theself/Codx/Teachshelf` 仅作只读参考。不得重新建立共享 worktree、共享对象库或指向原版仓库的远程。原版 Swift 项目、测试、构建脚本与 `example/` 不再纳入 Git 跟踪，本地参考文件保留并忽略。`desktop/` 内 Teachshell 自身的原生辅助程序及兼容性验证工具继续维护；可选 Swift 差分验证通过 `TEACHSHELF_REFERENCE_ROOT` 读取外部参考项目。
 - 完成用户要求的代码或文档改动，并通过与改动相关的验证后，自动在当前分支创建本地 Git 提交，无需再次询问。
 - 每次提交只包含本次任务的改动；保留其他未提交内容，不混入无关修改。
 - 提交说明简洁描述实际变化，完成后报告提交编号与验证结果。

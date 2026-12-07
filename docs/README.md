@@ -1,6 +1,6 @@
 # 技术文档目录
 
-2026-11-13 同步原版计划、外观、资料操作及静默凭据更新，详见 [上游增量与平台差异](electron/upstream-2026-11.md)。当前应用为独立仓库 `desktop/` 中的 Electron + Vue 3 + TypeScript 实现；保留的 Swift、资源和测试用于兼容性对照，`example/` WPF 不参与。macOS 仅 Apple Silicon，另支持 Windows x64 和 Linux。Moodle 导入/同步仍按用户要求排除。
+2026-11-13 同步原版计划、外观、资料操作及静默凭据更新，详见 [上游增量与平台差异](electron/upstream-2026-11.md)。当前应用为独立仓库 `desktop/` 中的 Electron + Vue 3 + TypeScript 实现。2026-12-07 起原版 Swift 项目及 `example/` 子模块取消 Git 跟踪，本地副本保留并忽略；可选差分验证读取外部只读参考项目，常规测试使用已提交的兼容性夹具。`Resources/Timetable/` 保留共享课表样例、解析器与第三方授权。macOS 仅 Apple Silicon，另支持 Windows x64 和 Linux。Moodle 导入/同步仍按用户要求排除。
 
 ## 当前使用与开发
 

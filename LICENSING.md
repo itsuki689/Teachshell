@@ -14,9 +14,9 @@
 
 > This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-本目录声明用于未逐文件放置许可头的第一方文件；SDK 和第三方文件按上表及就近声明处理。已有版权、来源、NOTICE 和许可头继续保留，不被本声明替代。保留的 Swift 参考实现中来自第三方的部分同样遵循原有声明。
+本目录声明用于未逐文件放置许可头的第一方文件；SDK 和第三方文件按上表及就近声明处理。已有版权、来源、NOTICE 和许可头继续保留，不被本声明替代。原版 Teachshelf Swift 项目不纳入本仓库；本地忽略的参考副本及外部参考项目不在本许可声明范围内，保留其原有声明。
 
-This directory-level notice applies to first-party files without individual license headers. The SDK and third-party files follow the exceptions above and their local notices. Existing copyright, attribution, NOTICE files and license headers remain in effect, including third-party portions of the retained Swift reference implementation.
+This directory-level notice applies to first-party files without individual license headers. The SDK and third-party files follow the exceptions above and their local notices. Existing copyright, attribution, NOTICE files and license headers remain in effect. The original Teachshelf Swift project is not tracked in this repository; ignored local copies and external reference projects are outside this licensing scope and retain their original notices.
 
 应用构建会将主程序许可证、SDK 许可证、第三方声明及已安装生产依赖的许可文本收集到 `dist-electron/licenses/`，随应用打包。对应源代码可从 [GitHub](https://github.com/itsuki689/Teachshell) 获取；包内 `source.json` 记录构建的确切提交与源代码链接。
 

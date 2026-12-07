@@ -9,12 +9,13 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from swift_reference import core_sources
 
 ROOT = Path(__file__).resolve().parents[2]
 if len(sys.argv) != 2:
     raise SystemExit("Pass the generated timetable test-bundle JSON path.")
 bundle = Path(sys.argv[1]).resolve(strict=True)
-sources = sorted((ROOT / "Sources/TeachshelfCore").rglob("*.swift"))
+sources = core_sources()
 with tempfile.TemporaryDirectory(prefix="teachshelf-timetable-check-") as scratch:
     executable = Path(scratch) / "verify-timetable"
     subprocess.run([

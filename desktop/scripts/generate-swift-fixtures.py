@@ -7,9 +7,10 @@ opens the user's library. The compiler/module cache stays in a temporary folder.
 from pathlib import Path
 import subprocess
 import tempfile
+from swift_reference import core_sources
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCES = sorted((ROOT / "Sources/TeachshelfCore").rglob("*.swift"))
+SOURCES = core_sources()
 
 with tempfile.TemporaryDirectory(prefix="teachshelf-swift-fixtures-") as scratch:
     executable = Path(scratch) / "generate-fixtures"
