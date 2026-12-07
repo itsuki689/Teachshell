@@ -1,10 +1,10 @@
-# Teachshell 使用指南
+# Techshell 使用指南
 
 [项目首页](../README.md) · [文档目录](README.md) · [开发与构建](../desktop/README.md)。以下适用于当前 Electron 应用，原生课屿仍独立保留。
 
 ## 安装、更新与旧数据
 
-Windows Release 的 EXE 是安装版；macOS DMG 是拖拽安装镜像，ZIP 解压为同一个 Teachshell.app。数据保存在独立的用户目录或你选择的资料库，不是便携版。安装新版时不用卸载旧版，也不要删除资料目录；Windows 安装器识别旧安装，macOS 正常退出后替换 Teachshell.app，原生课屿保持不变。
+Windows Release 提供安装版和便携版；macOS DMG 是拖拽安装镜像，ZIP 解压为同一个应用包。已发布的 v0.3.24 沿用 Teachshell 名称。安装版数据保存在独立用户目录或你选择的资料库，便携版数据与 EXE 一起保存。安装新版时不用卸载旧版，也不要删除资料目录；Windows 安装器识别旧安装，macOS 正常退出后替换 Techshell.app，原生课屿保持不变。
 
 v0.3.12 之后的开发版新增「设置 → 关于 → 检查新版本」。发现新版本后可「备份并下载安装包」，完成资料副本后通过浏览器下载，仍由你运行安装器或拖拽替换。首次识别旧数据或版本变化时还会保存升级前副本，继续使用原资料库；「查看升级备份」可定位副本。旧磁盘未连接或索引缺失时会提示恢复原位置，不会用空库替代。
 
@@ -38,10 +38,10 @@ v0.3.12 之后的开发版新增「设置 → 关于 → 检查新版本」。�
 
 从设置“复制导入原版资料库”选择含 `library.json` 的源目录与新的空目录；复制包含原目录中的真实文件，保留源库。不能给原库手工增加 Electron 标记或让两版同时写同一库。聊天新增历史在 `.desktop-chat.json`，原生内存聊天没有可导入文件。
 
-默认库在 Electron `userData/Library`；macOS 通常为 `~/Library/Application Support/teachshelf-desktop/Library`，其他平台以设置显示路径为准。备份是完整目录副本，包含未索引库内文件，外部引用和外部作业只保留路径，需另外备份。恢复时复制导入到新的空位置再打开。课程资料位于 `files/<课程名> [UUID]/资料/`，作业位于同级 `作业/`。安全边界和 JSON 兼容规则见[兼容契约](electron/data-compatibility.md)。
+默认库在 Electron `userData/Library`；新安装的 macOS 通常为 `~/Library/Application Support/techshell-desktop/Library`，已有安装继续原位使用旧 `teachshelf-desktop` 目录，其他平台以设置显示路径为准。备份是完整目录副本，包含未索引库内文件，外部引用和外部作业只保留路径，需另外备份。恢复时复制导入到新的空位置再打开。课程资料位于 `files/<课程名> [UUID]/资料/`，作业位于同级 `作业/`。安全边界和 JSON 兼容规则见[兼容契约](electron/data-compatibility.md)。
 
 <details>
-<summary>原生 Swift 历史说明（保留作行为对照，不作为 Teachshell 操作指引）</summary>
+<summary>原生 Swift 历史说明（保留作行为对照，不作为 Techshell 操作指引）</summary>
 
 # 使用指南
 

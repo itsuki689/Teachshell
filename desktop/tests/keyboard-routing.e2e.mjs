@@ -61,7 +61,7 @@ try {
   await page.locator('.app-body').waitFor();
   await idle();
   assert.match(page.url(), /^file:.*index\.html$/);
-  assert.equal(await page.title(), 'Teachshell · 课屿');
+  assert.equal(await page.title(), 'Techshell · 课屿');
   const sources = ['键盘资料甲.txt', '键盘资料乙.txt'].map((name) => path.join(root, name));
   await Promise.all(sources.map((source) => fs.writeFile(source, 'keyboard routing fixture')));
   await app.evaluate(({ dialog, shell }, sources) => {

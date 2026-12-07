@@ -92,7 +92,7 @@ try {
     if (m.type() === 'error') errors.push(m.text());
   });
   await page.waitForSelector('.app-body');
-  assert.match(await page.title(), /Teachshell/);
+  assert.match(await page.title(), /Techshell/);
   assert.match(page.url(), /index.html/);
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 800 }),

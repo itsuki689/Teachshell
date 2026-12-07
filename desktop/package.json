@@ -1,12 +1,12 @@
 {
-  "name": "teachshelf-desktop",
+  "name": "techshell-desktop",
   "version": "0.3.24",
   "private": true,
   "type": "module",
-  "description": "课屿跨平台课程资料管理",
+  "description": "Techshell 本地课程资料与学习计划管理",
   "author": {
-    "name": "Teachshelf contributors",
-    "email": "codex@local.invalid"
+    "name": "Techshell contributors",
+    "url": "https://github.com/itsuki689/Teachshell/issues"
   },
   "main": "dist-electron/main.cjs",
   "scripts": {
@@ -50,8 +50,8 @@
     "vue-tsc": "^3.1.4"
   },
   "build": {
-    "appId": "com.teachshelf.desktop",
-    "productName": "Teachshell",
+    "appId": "com.techshell.desktop",
+    "productName": "Techshell",
     "directories": {
       "output": "release",
       "buildResources": "build-assets"
@@ -108,12 +108,14 @@
       "category": "Education",
       "icon": "build-assets/icon.png",
       "syncDesktopName": true,
-      "maintainer": "Teachshelf contributors <codex@local.invalid>"
+      "maintainer": "Techshell contributors",
+      "vendor": "Techshell contributors"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "guid": "654e46e6-8340-5601-b56f-ab64d041161e"
     },
     "publish": null,
     "toolsets": {
@@ -137,7 +139,8 @@
       "requestExecutionLevel": "user"
     }
   },
-  "desktopName": "com.teachshelf.desktop.desktop",
+  "desktopName": "com.techshell.desktop.desktop",
   "homepage": "https://github.com/itsuki689/Teachshell",
-  "license": "MPL-2.0"
+  "license": "MPL-2.0",
+  "productName": "Techshell"
 }

@@ -11,7 +11,7 @@ import { Repository } from '../electron/services/storage/repository.ts';
 
 assert.equal(process.platform, 'win32', 'Run the portable launcher test on Windows');
 const { version } = JSON.parse(await fs.readFile('package.json', 'utf8'));
-const filename = `Teachshell-${version}-win-x64-portable.exe`;
+const filename = `Techshell-${version}-win-x64-portable.exe`;
 const scratch = await fs.realpath(
   await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-portable-launch-')),
 );
@@ -81,7 +81,7 @@ async function close() {
 }
 async function readSettings() {
   return JSON.parse(
-    await fs.readFile(path.join(directory, 'TeachshellData/desktop-settings.json'), 'utf8'),
+    await fs.readFile(path.join(directory, 'TechshellData/desktop-settings.json'), 'utf8'),
   );
 }
 try {
@@ -92,10 +92,10 @@ try {
     localStorage.setItem('portable-test-marker', 'retained');
   });
   const status = await page.evaluate(() => window.teachshelf.dataUpgradeStatus());
-  assert.equal(status.libraryPath, path.join(directory, 'TeachshellData/Library'));
-  assert.equal((await readSettings()).libraryPath, './TeachshellData/Library');
+  assert.equal(status.libraryPath, path.join(directory, 'TechshellData/Library'));
+  assert.equal((await readSettings()).libraryPath, './TechshellData/Library');
   await close();
-  const data = path.join(directory, 'TeachshellData');
+  const data = path.join(directory, 'TechshellData');
   const repo = await Repository.open(path.join(data, 'Library'));
   const source = path.join(scratch, '讲义.txt');
   await fs.writeFile(source, '便携文件内容');
@@ -108,14 +108,14 @@ try {
   await fs.rename(directory, moved);
   directory = moved;
   // A downloaded newer EXE can have a different filename; data folder identity is fixed.
-  await fs.rename(path.join(directory, filename), path.join(directory, 'Teachshell-portable.exe'));
-  await launch('Teachshell-portable.exe');
+  await fs.rename(path.join(directory, filename), path.join(directory, 'Techshell-portable.exe'));
+  await launch('Techshell-portable.exe');
   const snapshot = await page.evaluate(() => window.teachshelf.snapshot());
-  assert.equal(snapshot.root, path.join(directory, 'TeachshellData/Library'));
+  assert.equal(snapshot.root, path.join(directory, 'TechshellData/Library'));
   assert.equal(snapshot.state.courses[0].name, '移动后保留的课程');
   assert.ok(snapshot.state.materials.some((m) => m.id === material.id));
   assert.equal(
-    await fs.readFile(path.join(directory, 'TeachshellData/Library', material.storedPath), 'utf8'),
+    await fs.readFile(path.join(directory, 'TechshellData/Library', material.storedPath), 'utf8'),
     '便携文件内容',
   );
   assert.equal(
@@ -126,7 +126,7 @@ try {
   assert.equal((await readSettings()).mcpToken, token);
   const movedStatus = await page.evaluate(() => window.teachshelf.dataUpgradeStatus());
   assert.equal(movedStatus.state, 'reused');
-  assert.equal(movedStatus.libraryPath, path.join(directory, 'TeachshellData/Library'));
+  assert.equal(movedStatus.libraryPath, path.join(directory, 'TechshellData/Library'));
   await close();
   assert.equal(
     await fs.stat(path.join(host, 'teachshelf-desktop/desktop-settings.json')).then(

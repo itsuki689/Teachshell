@@ -2,7 +2,7 @@ import { runBridge } from './stdio.ts';
 const args = process.argv.slice(2);
 if (args.length === 1 && args[0] === '--help')
   process.stderr.write(
-    'Teachshelf MCP stdio: node mcp-stdio.cjs --config /absolute/path/desktop-settings.json\n',
+    'Techshell MCP stdio: node mcp-stdio.cjs --config /absolute/path/desktop-settings.json\n',
   );
 else if (args.length !== 2 || args[0] !== '--config') {
   process.stderr.write('请提供 --config /absolute/path/desktop-settings.json\n');

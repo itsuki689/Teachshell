@@ -87,7 +87,7 @@ let first, second, materialID;
 try {
   await launch();
   await check('Real Electron window renders empty library with sandboxed renderer', async () => {
-    assert.match(await page.title(), /课屿|Teachshelf|Teachshell/);
+    assert.match(await page.title(), /课屿|Teachshelf|Techshell/);
     await page.getByText('这里还没有资料', { exact: true }).waitFor();
     assert.deepEqual(
       await page.evaluate(() => ({

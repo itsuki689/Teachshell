@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="desktop/build-assets/icon.png" width="96" height="96" alt="Teachshell 图标 / app icon">
-  <h1>Teachshell</h1>
+  <img src="desktop/build-assets/icon.png" width="96" height="96" alt="Techshell 图标 / app icon">
+  <h1>Techshell</h1>
   <p><strong>课件、课表和 DDL，都有位置。</strong></p>
   <p>A local workspace for course materials, timetables and deadlines.</p>
   <p>
@@ -11,15 +11,15 @@
   </p>
 </div>
 
-Teachshell 是一款本地课程资料与学习计划管理应用。按课程整理文件，把课表、作业截止时间和课外活动放进同一个日历；离线管理无需注册 Teachshell 账户。
+Techshell 是一款本地课程资料与学习计划管理应用。按课程整理文件，把课表、作业截止时间和课外活动放进同一个日历；离线管理无需注册 Techshell 账户。
 
-![Teachshell 周计划：课程、学习安排与课外活动同屏展示](docs/images/week.png)
+![Techshell 周计划：课程、学习安排与课外活动同屏展示](docs/images/week.png)
 
 *真实应用截图，使用虚构课程与模拟资料。/ Actual application screenshots with fictional demo data.*
 
 ## 下载 / Download
 
-当前公开版本 **[v0.3.24](https://github.com/itsuki689/Teachshell/releases/tag/v0.3.24)** · [最新 Release / Latest release](https://github.com/itsuki689/Teachshell/releases/latest) · [更新说明 / Release notes](desktop/release-notes/0.3.24.md)
+当前公开版本沿用旧名称 Teachshell：**[v0.3.24](https://github.com/itsuki689/Teachshell/releases/tag/v0.3.24)** · [最新 Release / Latest release](https://github.com/itsuki689/Teachshell/releases/latest) · [更新说明 / Release notes](desktop/release-notes/0.3.24.md)
 
 | 平台 / Platform | 下载 / Download | 使用方式 / Usage |
 | --- | --- | --- |
@@ -48,13 +48,13 @@ macOS 当前使用 ad-hoc 签名、未公证；Windows 暂无发布者签名。m
 <details>
 <summary><strong>查看深色月历 / Dark calendar preview</strong></summary>
 
-![Teachshell 深色月历，展示学习计划与活动](docs/images/month-dark.png)
+![Techshell 深色月历，展示学习计划与活动](docs/images/month-dark.png)
 
 </details>
 
 ## English
 
-Teachshell brings course files, timetables, assignments and personal plans into one desktop workspace. Organize materials with nested folders and tags, plan your week alongside deadlines, and keep your library on your own disk. Core features work offline without a Teachshell account.
+Techshell brings course files, timetables, assignments and personal plans into one desktop workspace. Organize materials with nested folders and tags, plan your week alongside deadlines, and keep your library on your own disk. Core features work offline without a Techshell account.
 
 Use month, week, day or list views; back up and restore your library; import an NJU undergraduate timetable or a compatible JSON timetable. Optional AI and MCP integrations connect to services you configure. The standalone plugin SDK supports permission-controlled extensions and school adapters.
 
@@ -72,7 +72,7 @@ npm run dev
 
 [开发、测试与构建](desktop/README.md) · [使用指南](docs/usage.md) · [AI 助手](docs/AI.md) · [MCP 接入](docs/MCP.md) · [插件开发](docs/electron/plugin-sdk.md) · [Issues](https://github.com/itsuki689/Teachshell/issues)
 
-界面与交互参考[课屿 Teachshelf](https://github.com/itsuki689/Teachshelf-mac)。Teachshell 独立维护，原版 Swift 项目不纳入本仓库；可选兼容性验证读取外部只读参考项目。开发过程与原生版历史说明见[文档目录](docs/README.md)和[旧首页归档](docs/archive/homepage-before-2026-12.md)。
+界面与交互参考[课屿 Teachshelf](https://github.com/itsuki689/Teachshelf-mac)。Techshell 独立维护，原版 Swift 项目不纳入本仓库；可选兼容性验证读取外部只读参考项目。开发过程与原生版历史说明见[文档目录](docs/README.md)和[旧首页归档](docs/archive/homepage-before-2026-12.md)。
 
 ## 开源许可证 / License
 

@@ -31,7 +31,7 @@ wav.writeUInt16LE(16, 34);
 wav.write('data', 36);
 wav.writeUInt32LE(16000, 40);
 await fs.writeFile(path.join(root, '测试音频.wav'), wav);
-const stream = 'BT /F1 24 Tf 30 150 Td (Teachshell PDF preview fixture) Tj ET';
+const stream = 'BT /F1 24 Tf 30 150 Td (Techshell PDF preview fixture) Tj ET';
 const objs = [
   '<< /Type /Catalog /Pages 2 0 R >>',
   '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',

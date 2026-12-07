@@ -138,7 +138,7 @@ try {
     'Week uses the selected civil date and shows both courses and cross-midnight activities',
     async () => {
       assert.match(page.url(), /^file:/);
-      assert.equal(await page.title(), 'Teachshell · 课屿');
+      assert.equal(await page.title(), 'Techshell · 课屿');
       await jumpScheduleDate(page, '2026-10-26');
       await page.locator('.timeline-event').filter({ hasText: '统一日历课程' }).waitFor();
       assert.match(await page.locator('.schedule-date-title').innerText(), /10月26日–11月1日/);

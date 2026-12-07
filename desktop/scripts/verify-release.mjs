@@ -52,6 +52,10 @@ async function inspect(directory) {
   const archive = path.join(resources, 'app.asar');
   assert.deepEqual(JSON.parse(extract(archive, 'dist-electron/release-info.json')), release);
   assert.equal(JSON.parse(extract(archive, 'package.json')).version, metadata.version);
+  const packaged = JSON.parse(extract(archive, 'package.json'));
+  assert.equal(packaged.name, metadata.name);
+  assert.equal(packaged.productName, metadata.productName);
+  assert.deepEqual(packaged.author, metadata.author);
   const licenseSource = JSON.parse(extract(archive, 'dist-electron/licenses/source.json'));
   assert.equal(licenseSource.commit, commit);
   assert.equal(licenseSource.application, 'MPL-2.0');
@@ -80,8 +84,19 @@ async function inspect(directory) {
   if (mac) {
     assert.equal(process.platform, 'darwin', 'Verify Mac archives on a Mac');
     run('/usr/bin/codesign', ['--verify', '--deep', '--strict', directory]);
+    assert.equal(
+      run('/usr/bin/plutil', [
+        '-extract',
+        'CFBundleIdentifier',
+        'raw',
+        '-o',
+        '-',
+        path.join(directory, 'Contents/Info.plist'),
+      ]).trim(),
+      metadata.build.appId,
+    );
     for (const file of [
-      'Contents/MacOS/Teachshell',
+      'Contents/MacOS/Techshell',
       'Contents/Resources/teaching-session-keychain',
       'Contents/Resources/scroll-contact.node',
     ]) {
@@ -92,7 +107,7 @@ async function inspect(directory) {
       run('/usr/bin/codesign', ['--verify', '--strict', path.join(directory, file)]);
     }
   } else {
-    const exe = await fs.readFile(path.join(directory, 'Teachshell.exe'));
+    const exe = await fs.readFile(path.join(directory, 'Techshell.exe'));
     assert.equal(exe.toString('ascii', 0, 2), 'MZ');
     const pe = exe.readUInt32LE(0x3c);
     assert.equal(exe.toString('ascii', pe, pe + 4), 'PE\0\0');
@@ -112,7 +127,7 @@ try {
   const directory = path.join(
     output,
     platform === 'darwin'
-      ? (arch === 'arm64' ? 'mac-arm64' : 'mac') + '/Teachshell.app'
+      ? (arch === 'arm64' ? 'mac-arm64' : 'mac') + '/Techshell.app'
       : 'win-unpacked',
   );
   const asarSHA256 = await inspect(directory);
@@ -123,14 +138,14 @@ try {
       const dest = path.join(scratch, 'zip');
       await fs.mkdir(dest);
       run('/usr/bin/ditto', ['-x', '-k', file, dest]);
-      assert.equal(await inspect(path.join(dest, 'Teachshell.app')), asarSHA256);
+      assert.equal(await inspect(path.join(dest, 'Techshell.app')), asarSHA256);
     } else if (name.endsWith('.dmg')) {
       run('/usr/bin/hdiutil', ['verify', file]);
       const dest = path.join(scratch, 'dmg');
       await fs.mkdir(dest);
       run('/usr/bin/hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', dest, file]);
       mounted = dest;
-      assert.equal(await inspect(path.join(dest, 'Teachshell.app')), asarSHA256);
+      assert.equal(await inspect(path.join(dest, 'Techshell.app')), asarSHA256);
       run('/usr/bin/hdiutil', ['detach', dest]);
       mounted = undefined;
     } else {
@@ -150,8 +165,8 @@ try {
       run(seven, ['x', '-y', '-o' + unpacked, payload]);
       assert.equal(await inspect(unpacked), asarSHA256);
       assert.equal(
-        await hash(path.join(unpacked, 'Teachshell.exe')),
-        await hash(path.join(directory, 'Teachshell.exe')),
+        await hash(path.join(unpacked, 'Techshell.exe')),
+        await hash(path.join(directory, 'Techshell.exe')),
       );
     }
     console.log('PASS archive, version, commit and payload:', name);

@@ -38,6 +38,7 @@ if (process.platform === 'darwin') {
       '--sign',
       '-',
       '--identifier',
+      // Stable helper identity preserves access to existing Keychain ACLs.
       'com.teachshelf.desktop.teaching-session-keychain',
       'dist-electron/teaching-session-keychain',
     ]);

@@ -8,12 +8,15 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 const exec = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const target = '/Applications/Teachshell.app';
+const target = '/Applications/Techshell.app';
+const legacyTarget = '/Applications/Teachshell.app';
+const currentID = 'com.techshell.desktop';
+const legacyID = 'com.teachshelf.desktop';
 const register =
   '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';
 const source = path.resolve(
   process.argv[2] ??
-    path.join(root, 'release', process.arch === 'arm64' ? 'mac-arm64' : 'mac', 'Teachshell.app'),
+    path.join(root, 'release', process.arch === 'arm64' ? 'mac-arm64' : 'mac', 'Techshell.app'),
 );
 if (process.platform !== 'darwin') throw new Error('macOS installation requires macOS');
 async function exists(file) {
@@ -42,57 +45,61 @@ async function appID(bundle) {
     ])
   ).stdout.trim();
 }
-async function verify(bundle) {
+async function verify(bundle, expectedID = currentID) {
   if ((await fs.lstat(bundle)).isSymbolicLink())
     throw new Error('Refusing symbolic application bundle');
-  if ((await appID(bundle)) !== 'com.teachshelf.desktop')
+  if ((await appID(bundle)) !== expectedID)
     throw new Error('Refusing to replace an unrelated application');
   await exec('/usr/bin/codesign', ['--verify', '--deep', '--strict', bundle]);
 }
-async function running(terminate = false) {
-  const script = `ObjC.import('AppKit'); const result=[]; const apps=$.NSWorkspace.sharedWorkspace.runningApplications; for(let i=0;i<apps.count;i++){const app=apps.objectAtIndex(i);let p;try{p=ObjC.unwrap(app.bundleURL.path);}catch{}if(p===${JSON.stringify(target)}){result.push(Number(app.processIdentifier));${terminate ? 'app.terminate;' : ''}}} JSON.stringify(result);`;
+async function running(terminate = false, bundles = [target]) {
+  const script = `ObjC.import('AppKit'); const result=[]; const apps=$.NSWorkspace.sharedWorkspace.runningApplications; for(let i=0;i<apps.count;i++){const app=apps.objectAtIndex(i);let p;try{p=ObjC.unwrap(app.bundleURL.path);}catch{}if(${JSON.stringify(bundles)}.includes(p)){result.push(Number(app.processIdentifier));${terminate ? 'app.terminate;' : ''}}} JSON.stringify(result);`;
   return JSON.parse(
     (await exec('/usr/bin/osascript', ['-l', 'JavaScript', '-e', script])).stdout.trim() || '[]',
   );
 }
 async function quitNormally() {
-  const ids = await running(true);
+  const bundles = [target, legacyTarget];
+  const ids = await running(true, bundles);
   if (!ids.length) return;
   console.log('Requested normal quit; waiting for saved work and shutdown.');
   for (let i = 0; i < 60; i++) {
-    if (!(await running()).length) return;
+    if (!(await running(false, bundles)).length) return;
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   throw new Error(
-    'Teachshell has not quit. Resolve its save/close prompt; the installed bundle was not replaced.',
+    'Techshell has not quit. Resolve its save/close prompt; the installed bundle was not replaced.',
   );
 }
 await verify(source);
 const expected = await hash(path.join(source, 'Contents/Resources/app.asar'));
-const stage = '/Applications/.Teachshell-install-' + randomUUID() + '.app';
-let backup;
+const stage = '/Applications/.Techshell-install-' + randomUUID() + '.app';
+const backups = [];
 let installed = false;
 try {
   if (await exists(target)) await verify(target);
+  if (await exists(legacyTarget)) await verify(legacyTarget, legacyID);
   await exec('/usr/bin/ditto', [source, stage]);
   await verify(stage);
   if ((await hash(path.join(stage, 'Contents/Resources/app.asar'))) !== expected)
     throw new Error('Application staging checksum mismatch');
   await quitNormally();
-  if (await exists(target)) {
-    const backups = '/Applications/.Teachshell-backups';
-    if (await exists(backups)) {
-      const stat = await fs.lstat(backups);
+  for (const original of [target, legacyTarget]) {
+    if (!(await exists(original))) continue;
+    const backupRoot = '/Applications/.Techshell-backups';
+    if (await exists(backupRoot)) {
+      const stat = await fs.lstat(backupRoot);
       if (stat.isSymbolicLink() || !stat.isDirectory())
         throw new Error('Unsafe application backup directory');
-    } else await fs.mkdir(backups, { mode: 0o700 });
+    } else await fs.mkdir(backupRoot, { mode: 0o700 });
     const folder = path.join(
-      backups,
+      backupRoot,
       new Date().toISOString().replace(/[:.]/g, '-') + '-' + randomUUID(),
     );
     await fs.mkdir(folder, { mode: 0o700 });
-    backup = path.join(folder, 'Teachshell.app');
-    await fs.rename(target, backup);
+    const backup = path.join(folder, path.basename(original));
+    await fs.rename(original, backup);
+    backups.push({ original, backup });
   }
   await fs.rename(stage, target);
   installed = true;
@@ -113,7 +120,8 @@ try {
   const receipt = {
     installed: target,
     source,
-    backup: backup ?? null,
+    backup: backups[0]?.backup ?? null,
+    backups,
     asarSHA256: expected,
     pids,
     verifiedAt: new Date().toISOString(),
@@ -127,14 +135,15 @@ try {
 } catch (error) {
   if (installed) {
     await quitNormally();
-    const failed = '/Applications/.Teachshell-failed-' + randomUUID() + '.app';
+    const failed = '/Applications/.Techshell-failed-' + randomUUID() + '.app';
     await fs.rename(target, failed);
     console.error('Preserved unsuccessful new bundle at ' + failed);
   }
-  if (backup && (await exists(backup)) && !(await exists(target))) {
-    await fs.rename(backup, target);
-    await exec(register, ['-f', '-R', target]);
-    await exec('/usr/bin/open', ['-a', target]);
+  for (const { original, backup } of backups) {
+    if (!(await exists(backup)) || (await exists(original))) continue;
+    await fs.rename(backup, original);
+    await exec(register, ['-f', '-R', original]);
+    await exec('/usr/bin/open', ['-a', original]);
     console.error('Restored the previous application.');
   }
   throw error;

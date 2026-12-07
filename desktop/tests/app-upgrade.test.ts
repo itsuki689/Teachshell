@@ -23,11 +23,11 @@ function release(version = '0.3.13') {
     draft: false,
     prerelease: false,
     assets: ['win-x64.exe', 'mac-arm64.dmg'].map((suffix) => ({
-      name: `Teachshell-${version}-${suffix}`,
+      name: `Techshell-${version}-${suffix}`,
       size: 123,
       state: 'uploaded',
       digest: `sha256:${'a'.repeat(64)}`,
-      browser_download_url: `${releaseBase}/download/v${version}/Teachshell-${version}-${suffix}`,
+      browser_download_url: `${releaseBase}/download/v${version}/Techshell-${version}-${suffix}`,
     })),
   };
 }
@@ -96,6 +96,20 @@ test('release comparison is numeric; no downgrade, preview, other origin or Inte
     mutate(data);
     assert.throws(() => parseRelease(data, '0.3.12', 'win32', 'x64'));
   }
+});
+
+test('rebranded updater accepts old names and byte-identical aliases only', () => {
+  const legacy = release();
+  for (const asset of legacy.assets) {
+    asset.name = asset.name.replace('Techshell-', 'Teachshell-');
+    asset.browser_download_url = asset.browser_download_url.replace('/Techshell-', '/Teachshell-');
+  }
+  assert.match(parseRelease(legacy, '0.3.12', 'win32', 'x64').fileName!, /^Teachshell-/);
+  const ambiguous = release();
+  ambiguous.assets.push(...legacy.assets);
+  assert.match(parseRelease(ambiguous, '0.3.12', 'win32', 'x64').fileName!, /^Techshell-/);
+  ambiguous.assets[2].digest = `sha256:${'b'.repeat(64)}`;
+  assert.throws(() => parseRelease(ambiguous, '0.3.12', 'win32', 'x64'), /不一致/);
 });
 
 test('manual checks coalesce; offline errors clear stale download proposals and allow retry', async () => {
@@ -349,8 +363,18 @@ test(
 
 test('installer identity is stable and uninstall keeps application data', () => {
   const metadata = createRequire(import.meta.url)('../package.json');
-  assert.equal(metadata.build.appId, 'com.teachshelf.desktop');
-  assert.equal(metadata.name, 'teachshelf-desktop');
+  assert.equal(metadata.build.appId, 'com.techshell.desktop');
+  assert.equal(metadata.name, 'techshell-desktop');
+  assert.equal(metadata.productName, 'Techshell');
+  assert.equal(metadata.build.productName, 'Techshell');
+  // Pin the previous appId-derived GUID so NSIS still locates old installations.
+  const { UUID } = createRequire(import.meta.url)('builder-util-runtime');
+  assert.equal(
+    metadata.build.nsis.guid,
+    UUID.v5('com.teachshelf.desktop', UUID.parse('50e065bc-3134-11e6-9bab-38c9862bdaf3')),
+  );
+  assert.equal(metadata.author.email, undefined);
+  assert.equal(metadata.author.url, 'https://github.com/itsuki689/Teachshell/issues');
   assert.equal(metadata.build.nsis.deleteAppDataOnUninstall, false);
   assert.deepEqual(metadata.build.win.target, ['nsis', 'portable']);
   assert.equal(metadata.build.portable.unpackDirName, false);

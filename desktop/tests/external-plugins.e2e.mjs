@@ -410,7 +410,7 @@ try {
       });
       assert.ok(dimensions[1] <= dimensions[0] + 1);
       assert.match(page.url(), /index\.html$/);
-      assert.match(await page.title(), /Teachshell/);
+      assert.match(await page.title(), /Techshell/);
       assert.ok((await page.locator('.app-body').innerText()).length > 100);
       assert.equal(await page.locator('vite-error-overlay').count(), 0);
       assert.deepEqual(errors, []);

@@ -37,7 +37,7 @@ zip.addBuffer(
 );
 zip.addBuffer(
   Buffer.from(
-    '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:color w:val="39786B"/><w:sz w:val="56"/><w:b/></w:rPr><w:t>Course Notes</w:t></w:r></w:p><w:p><w:r><w:rPr><w:sz w:val="32"/></w:rPr><w:t>Week 01 — Introduction</w:t></w:r></w:p><w:p><w:r><w:t>Native Office preview fixture for Teachshell.</w:t></w:r></w:p><w:p><w:r><w:t>1. Read the lecture materials.</w:t></w:r></w:p><w:p><w:r><w:t>2. Complete the exercises.</w:t></w:r></w:p><w:p><w:r><w:t>3. Discuss the key questions.</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>',
+    '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:color w:val="39786B"/><w:sz w:val="56"/><w:b/></w:rPr><w:t>Course Notes</w:t></w:r></w:p><w:p><w:r><w:rPr><w:sz w:val="32"/></w:rPr><w:t>Week 01 — Introduction</w:t></w:r></w:p><w:p><w:r><w:t>Native Office preview fixture for Techshell.</w:t></w:r></w:p><w:p><w:r><w:t>1. Read the lecture materials.</w:t></w:r></w:p><w:p><w:r><w:t>2. Complete the exercises.</w:t></w:r></w:p><w:p><w:r><w:t>3. Discuss the key questions.</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>',
   ),
   'word/document.xml',
 );
@@ -59,7 +59,7 @@ try {
   });
   await page.waitForSelector('.app-body');
   assert.match(page.url(), /^file:/);
-  assert.match(await page.title(), /Teachshell/);
+  assert.match(await page.title(), /Techshell/);
   const graphic = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 420;

@@ -143,7 +143,7 @@ try {
     cwd: desktop,
   });
   console.log(
-    'Installed and registered committed Teachshell Release ' +
+    'Installed and registered committed Techshell Release ' +
       release.version +
       ' (' +
       commit.slice(0, 7) +

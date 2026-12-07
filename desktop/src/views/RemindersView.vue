@@ -148,7 +148,7 @@ async function testNotification() {
       <header class="reminder-heading">
         <div>
           <h1>提醒</h1>
-          <p>把时间与条件交给 Teachshell，在需要时收到系统通知。</p>
+          <p>把时间与条件交给 Techshell，在需要时收到系统通知。</p>
         </div>
         <div class="reminder-master">
           <span>启用提醒</span
@@ -271,7 +271,7 @@ async function testNotification() {
       </section>
       <p class="reminder-footnote">
         计划提醒覆盖有开始时间的计划与课表，跳过已完成、已取消和已归档的安排。应用运行时持续检查未来
-        30 天内的计划提醒与指定时间规则；退出 Teachshell 后不会发送提醒。Python
+        30 天内的计划提醒与指定时间规则；退出 Techshell 后不会发送提醒。Python
         条件仅在应用运行时检查，休眠期间不执行。
       </p>
     </div>

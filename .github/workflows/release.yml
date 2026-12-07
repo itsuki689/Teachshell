@@ -109,7 +109,7 @@ jobs:
           if gh release view "$RELEASE_TAG" --json isDraft > "$RUNNER_TEMP/release-state.json" 2>/dev/null; then
             node -e 'if(!JSON.parse(require("fs").readFileSync(process.argv[1])).isDraft) throw Error("Refusing to overwrite a published release")' "$RUNNER_TEMP/release-state.json"
           else
-            gh release create "$RELEASE_TAG" --verify-tag --draft --title "Teachshell $version" --notes-file "desktop/release-notes/$version.md"
+            gh release create "$RELEASE_TAG" --verify-tag --draft --title "Techshell $version" --notes-file "desktop/release-notes/$version.md"
           fi
           gh release upload "$RELEASE_TAG" desktop/release/*.exe desktop/release/*.dmg desktop/release/*.zip desktop/release/SHA256SUMS.txt desktop/release/release-manifest.json --clobber
           gh release edit "$RELEASE_TAG" --draft=false --latest

@@ -27,6 +27,8 @@ guard input.count <= 120_000,
     emit(["ok": false, "code": -1, "message": "无效的登录存储请求"])
     exit(1)
 }
+// These are credential storage identifiers, not the application's bundle ID.
+// Keep existing keys readable across the Techshell rebrand.
 var query: [String: Any] = [
     kSecClass as String: kSecClassGenericPassword,
     kSecAttrService as String: request.purpose == "ai-key" ? "com.teachshelf.desktop.ai-key" : "com.teachshelf.desktop.teaching-session",
@@ -51,7 +53,7 @@ case "write":
         emit(["ok": false, "code": -1, "message": "登录会话过大或无效"])
         exit(1)
     }
-    let attributes: [String: Any] = [kSecValueData as String: data, kSecAttrLabel as String: request.purpose == "ai-key" ? "Teachshell · AI API 密钥" : "Teachshell · 教学网站登录"]
+    let attributes: [String: Any] = [kSecValueData as String: data, kSecAttrLabel as String: request.purpose == "ai-key" ? "Techshell · AI API 密钥" : "Techshell · 教学网站登录"]
     var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
     if status == errSecItemNotFound {
         var addition = query

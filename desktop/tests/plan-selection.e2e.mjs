@@ -105,7 +105,7 @@ try {
   });
   await page.waitForSelector('.app-body');
   assert.match(page.url(), /^file:/);
-  assert.match(await page.title(), /Teachshell/);
+  assert.match(await page.title(), /Techshell/);
   await app.evaluate(({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows()[0];
     win.setBounds({ width: 1260, height: 800 });

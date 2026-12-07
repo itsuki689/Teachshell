@@ -7,7 +7,7 @@ import Foundation
         let cases = try JSONSerialization.jsonObject(with: data) as! [[String: Any]]
         for item in cases {
             let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
-                .appendingPathComponent("Teachshell-interaction-parity-\(UUID())")
+                .appendingPathComponent("Techshell-interaction-parity-\(UUID())")
             defer { try? FileManager.default.removeItem(at: root) }
             let before = try LibraryRepository.decode(JSONSerialization.data(withJSONObject: item["before"]!))
             let expected = try LibraryRepository.decode(JSONSerialization.data(withJSONObject: item["after"]!))

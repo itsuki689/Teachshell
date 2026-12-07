@@ -94,7 +94,7 @@ try {
     'Shared semester filtering applies to all materials, favorites and unassigned files',
     async () => {
       assert.match(page.url(), /^file:.*\/dist\/index.html$/);
-      assert.match(await page.title(), /Teachshell|课屿/);
+      assert.match(await page.title(), /Techshell|课屿/);
       assert.equal(await page.locator('vite-error-overlay').count(), 0);
       const initial = await snapshot();
       originalRoot = initial.root;

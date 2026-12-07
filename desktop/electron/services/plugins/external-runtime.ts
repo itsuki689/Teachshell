@@ -103,7 +103,7 @@ export class ExternalPluginRuntime {
       "sandbox allow-scripts; default-src 'none'; script-src 'nonce-" +
       nonce +
       "'; script-src-attr 'none'; connect-src 'none'; img-src 'none'; media-src 'none'; font-src 'none'; style-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'";
-    const html = '<!doctype html><meta charset="utf-8"><title>Teachshell plugin sandbox</title>';
+    const html = '<!doctype html><meta charset="utf-8"><title>Techshell plugin sandbox</title>';
     // A response-header sandbox also constrains child realms and scripted print.
     // Keep this public document address independent from the private IPC token.
     const documentURL = 'https://' + randomBytes(24).toString('hex') + '.invalid/runtime';

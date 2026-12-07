@@ -15,6 +15,6 @@ def core_sources():
         raise SystemExit(
             f"Swift reference core not found at {core}. "
             "Set TEACHSHELF_REFERENCE_ROOT to a separate Teachshelf checkout. "
-            "Normal Teachshell tests and builds do not require it."
+            "Normal Techshell tests and builds do not require it."
         )
     return sources

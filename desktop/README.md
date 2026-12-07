@@ -1,4 +1,4 @@
-# Teachshell
+# Techshell
 
 2026-11-30 第三阶段：支持本地签名第三方插件包的安装、更新、回滚和卸载。第三方代码运行于独立 Chromium 沙箱进程，课表适配器仅在明确授权后取得网页快照并通过原有预览确认导入；新装默认停用，更新不扩权，卸载保留已有资料与私有设置。包完整性、发布密钥和版本检查在安装及重新加载时执行。详见[插件 SDK 与安装说明](../docs/electron/plugin-sdk.md)。
 
@@ -18,9 +18,9 @@
 
 2026-10-28：macOS 改用系统递归文件监听，处理连续目录改名、`files/` 替换和无文件名事件；监听就绪后主动核对一次索引。Windows 保留无目录锁的轮询，Linux 保留 Chokidar 原生监听。见[诊断与回归](../docs/electron/filesystem-watch.md)、[当前验证](../docs/electron/validation.md)、[全部技术文档](../docs/README.md)。本轮发布版本为 0.3.12，开发更新按提交编号区分；历史 GitHub Release 保留。
 
-本工程属于独立的 Teachshell Git 仓库，主目录为 `desktop/`。原生 Teachshelf 仅作只读参考；两者不共享 worktree、Git 对象库或远程配置。仓库内保留的 Swift 实现用于对照与兼容性验证。
+本工程属于独立的 Techshell Git 仓库，主目录为 `desktop/`。原生 Teachshelf 仅作只读参考；两者不共享 worktree、Git 对象库或远程配置。原版 Swift 项目不纳入版本控制，可选兼容性验证读取外部参考项目。
 
-Electron + Vue 3 + TypeScript 的跨平台课程与资料应用，当前版本 0.3.12。保留原 Swift 工程及原生课屿应用，使用独立应用标识 `com.teachshelf.desktop`。跨平台实现已对照 Swift 补齐学期筛选、分词搜索、视图和日期记忆、键盘选择，并修复切库、并发草稿、聊天及网站审核的界面同步问题，详见[界面同步说明](../docs/electron/ui-sync-migration.md)。受控登录记忆、分钟拖动/缩放和已有资料的离线版本恢复继续保留；网站导入/同步及后台巡检已移除。应用更名后继续使用原 `teachshelf-desktop` 用户数据目录下的 `Library`；实际验收范围与剩余平台差异见末节及验证报告。
+Electron + Vue 3 + TypeScript 的跨平台课程与资料应用，当前开发版本 0.3.24，应用标识为 `com.techshell.desktop`，包名为 `techshell-desktop`。原生课屿应用保持独立。跨平台实现已对照 Swift 补齐学期筛选、分词搜索、视图和日期记忆、键盘选择，并修复切库、并发草稿、聊天及网站审核的界面同步问题，详见[界面同步说明](../docs/electron/ui-sync-migration.md)。受控登录记忆、分钟拖动/缩放和已有资料的离线版本恢复继续保留；网站导入/同步及后台巡检已移除。已有安装继续原位使用 `teachshelf-desktop` 数据目录，新安装使用 `techshell-desktop`；实际验收范围与剩余平台差异见末节及验证报告。
 
 0.3.3 对照 Swift 同步计划默认周视图、无课表本地周计划、强调色编辑和十条色带明暗动效。外观设置随资料库保存；十二色预设、取消恢复、课程色边框、日夜开关、减少动态效果及切库同步见[周视图与外观验收](../docs/electron/appearance-week-parity.md)。
 
@@ -137,7 +137,7 @@ npm run package -- --publish never
 npm run test:packaged
 ```
 
-输出在 `desktop/release/`，应用名为「Teachshell」。macOS 生成 DMG/ZIP，Windows 生成 NSIS EXE，Linux 生成 AppImage/DEB。`.github/workflows/desktop.yml` 在各平台原生 runner 安装依赖、测试、构建安装包，再用打包后的应用重复主界面及网站浏览/课表窗口验收并上传产物和截图。每次必须核对本次源提交的工作流结果；历史成功不代表当前提交已通过。见[验证报告](../docs/electron/validation.md)。
+输出在 `desktop/release/`，应用名为「Techshell」。macOS 生成 DMG/ZIP，Windows 生成 NSIS EXE，Linux 生成 AppImage/DEB。`.github/workflows/desktop.yml` 在各平台原生 runner 安装依赖、测试、构建安装包，再用打包后的应用重复主界面及网站浏览/课表窗口验收并上传产物和截图。每次必须核对本次源提交的工作流结果；历史成功不代表当前提交已通过。见[验证报告](../docs/electron/validation.md)。
 
 日常 `.app` 构建优先复用本机 Electron 运行时，但必须与已提交 lockfile 的精确版本和 ARM64 架构一致；不匹配则使用正常下载流程。分发安装包继续使用正常打包流程。
 
@@ -155,11 +155,11 @@ macOS helper 和应用均为 ARM64，打包前验证架构；从 0.3.10 起不�
 
 本节对应 v0.3.12 之后的开发改动，已发布的 v0.3.12 安装包尚未包含应用内检查入口。
 
-- Windows `.exe` 是 NSIS 安装器，使用稳定的 `com.teachshelf.desktop` 身份识别旧安装并替换程序；配置明确设置 `deleteAppDataOnUninstall: false`。macOS DMG 用于将 Teachshell 拖入“应用程序”并替换，ZIP 解压得到同一个 `.app`。没有提供 Windows 便携包；macOS ZIP 也不会把用户数据放进应用包。
-- 数据目录继续固定为 Electron `appData/teachshelf-desktop`（Windows 通常是 `%APPDATA%/teachshelf-desktop`，macOS 是 `~/Library/Application Support/teachshelf-desktop`，Linux 是用户配置目录下的 `teachshelf-desktop`）。`desktop-settings.json` 保存资料库位置；更换安装目录、应用版本或安装包格式不会改变该位置。
+- Windows 提供 NSIS 安装版与便携版。应用标识更新为 `com.techshell.desktop`，NSIS GUID 固定为旧安装使用的值，以便识别并升级旧版；配置保留 `deleteAppDataOnUninstall: false`。macOS DMG/ZIP 包含 `Techshell.app`，数据仍位于应用包之外。
+- 新安装使用 Electron `appData/techshell-desktop`。如果尚无新目录、但存在旧 `appData/teachshelf-desktop`，继续原位使用旧目录；两者同时存在时使用新目录，不自动合并或搬移。`desktop-settings.json` 保存资料库位置；更换安装目录、应用版本或安装包格式不会改变该位置。
 - 「设置 → 关于 → 检查新版本」仅在点击后访问固定 GitHub 仓库的正式 Release API。主进程验证数字版本号、非草稿/预发行版、完整的仓库下载地址、平台、架构、附件大小及 SHA-256 元数据。网络超时 15 秒；失败可重试，旧结果不能继续用于下载，不推荐降级。Windows x64 和 macOS ARM64 显示对应安装包；Linux/Intel 不伪造下载入口。
 - 「备份并下载安装包」先弹出确认，获得资料库写入队列后复制当前资料、聊天与配置，完成后才调用系统浏览器打开官方安装包链接。应用本身不执行安装器，也不验证浏览器最终下载的文件字节；可使用 Release 的 `SHA256SUMS.txt` 验证下载。Windows 运行安装器，macOS 正常退出后拖拽替换。没有后台自动检查、静默安装或强制终止应用。
-- 首次识别没有升级记录的旧库、或新版本首次打开已有库时，先取得资料库写入锁、恢复未完成的 Electron 事务并验证格式，再在迁移前复制完整库及 `desktop-settings.json`、`WebsitePreferences` 等配置。副本位于 `appData/teachshelf-desktop/UpgradeBackups/<时间-随机编号>/`，只有 `backup.json` 的 `complete: true` 才表示完成。`Library/` 包含库内索引、文件、孤立文件及聊天记录；`Settings/` 保存对应配置。复制校验文件摘要和复制期间变化，失败不继续迁移、不记录成功；原数据保留。首次备份耗时和空间取决于库大小，副本不会自动删除。
+- 首次识别没有升级记录的旧库、或新版本首次打开已有库时，先取得资料库写入锁、恢复未完成的 Electron 事务并验证格式，再在迁移前复制完整库及 `desktop-settings.json`、`WebsitePreferences` 等配置。副本位于 当前用户数据目录下的 `UpgradeBackups/<时间-随机编号>/`，只有 `backup.json` 的 `complete: true` 才表示完成。`Library/` 包含库内索引、文件、孤立文件及聊天记录；`Settings/` 保存对应配置。复制校验文件摘要和复制期间变化，失败不继续迁移、不记录成功；原数据保留。首次备份耗时和空间取决于库大小，副本不会自动删除。
 - 成功打开后原子保存 `data-upgrades.json`，记录版本、库路径及备份。同版本重启不重复复制；出现新版本记录时，支持此机制的旧程序在事务恢复前拒绝降级打开。新库只登记版本；原生课屿库仍要求显式复制导入。默认库路径也写入设置，路径失联、索引缺失或配置损坏时不静默建立空库，可重试或选择已有 Desktop 资料库。
 - 外部引用、挂载目录、OS 钥匙串保持原位置，不随副本复制。「设置 → 资料库 → 还原备份」可选择备份资料库（升级备份请选择其中的 `Library/`），确认后将当前索引、资料、作业与聊天保留至 `History/Restore-…` 再还原；恢复失败回滚，未能安全收尾时暂停写入并要求重启恢复事务。也可将备份复制到独立新目录后用「打开 Desktop 资料库」选择副本。若恢复应用设置，应退出后先另存现有设置，再使用对应 `Settings/` 文件；加密密钥只适用于原系统账户。原生 `/Applications/课屿.app` 和原生数据目录不参与升级。
 
@@ -173,11 +173,11 @@ macOS helper 和应用均为 ARM64，打包前验证架构；从 0.3.10 起不�
 
 ### Windows 便携版
 
-- 下载 `Teachshell-<版本>-win-x64-portable.exe`，放入有写入权限的文件夹后双击，无需安装或管理员权限。程序运行时临时解包，正常退出后清理临时程序；首次启动可能比安装版慢。
-- 固定的同级 `TeachshellData` 保存设置、默认 `Library`、浏览器会话/缓存、插件和升级备份。不自动导入或改动已安装版本的数据。安装版和便携版默认使用不同资料库。
-- 退出应用后，连同 EXE 和整个 `TeachshellData` 一起移动或备份。程序目录内另选的资料库也应一起移动；程序目录内的资料库路径以相对路径保存，移动后继续沿用原库和升级记录。程序目录之外的资料库仍使用绝对路径，失联时提示重新选择，不创建空库覆盖。
+- 下载 `Techshell-<版本>-win-x64-portable.exe`，放入有写入权限的文件夹后双击，无需安装或管理员权限。程序运行时临时解包，正常退出后清理临时程序；首次启动可能比安装版慢。
+- 新便携版使用同级 `TechshellData` 保存设置、默认 `Library`、浏览器会话/缓存、插件和升级备份；已有 `TeachshellData` 且没有新目录时继续原位读取，升级时保留原目录名称。不自动导入或改动已安装版本的数据。安装版和便携版默认使用不同资料库。
+- 退出应用后，连同 EXE 和整个 `TechshellData` 一起移动或备份。程序目录内另选的资料库也应一起移动；程序目录内的资料库路径以相对路径保存，移动后继续沿用原库和升级记录。程序目录之外的资料库仍使用绝对路径，失联时提示重新选择，不创建空库覆盖。
 - 导入时选择“复制”的资料随资料库携带；外部引用文件、挂载的作业目录、外部脚本和本机插件依赖需另行迁移。API Key、保存的密码和部分网站登录凭据受系统账户加密保护，换电脑或用户后可能需要重新输入/登录；不会为便携而明文保存密码。
-- 更新时正常退出，将新版 `-portable.exe` 放到原文件夹，保留 `TeachshellData`，再打开新版即可。EXE 名称含版本号也使用同一数据文件夹；不要同时运行旧版与新版。应用内更新仅选择便携资产，不会下载 NSIS 安装器。Mac DMG/ZIP 仍为常规应用分发包，本次没有新增 Mac 便携数据模式。
+- 更新时正常退出，将新版 `-portable.exe` 放到原文件夹，保留 `TechshellData`，再打开新版即可。EXE 名称含版本号也使用同一数据文件夹；不要同时运行旧版与新版。应用内更新仅选择便携资产，不会下载 NSIS 安装器。Mac DMG/ZIP 仍为常规应用分发包，本次没有新增 Mac 便携数据模式。
 
 本地构建命令：
 
@@ -189,10 +189,16 @@ npm run package:win
 npm run verify:release -- win32 x64
 ```
 
-Windows 安装包可在 Mac 交叉构建并解包校验，但实际 Windows 运行验收由 Windows runner 完成。Mac helper 与应用均为 ARM64，不再构建或发布 Intel 版本；本地更新仍使用 `npm run release:mac` 备份替换 Teachshell，不修改原生课屿。发布版本 0.3.8 起附件名称包含平台和架构。macOS 当前为 ad-hoc 签名、未公证；Windows 未配置发布者证书。
+Windows 安装包可在 Mac 交叉构建并解包校验，但实际 Windows 运行验收由 Windows runner 完成。Mac helper 与应用均为 ARM64，不再构建或发布 Intel 版本；本地更新仍使用 `npm run release:mac` 备份替换 Techshell，不修改原生课屿。发布版本 0.3.8 起附件名称包含平台和架构。macOS 当前为 ad-hoc 签名、未公证；Windows 未配置发布者证书。
 
 Windows 文件监听使用 500ms 目录/文本轮询与 1000ms 二进制文件轮询，避免系统子目录监听句柄阻止应用内改名或资源管理器移动。大型资料库的 CPU/磁盘开销可能高于原生事件监听；Windows/Linux 保留 Chokidar 的 350ms 写入稳定检查，所有平台由主进程 500ms 合并后扫描。macOS 不依赖逐目录扫描注册，不把事件路径当作改名事实。
 
 Windows 本机执行 `verify:release` 需要完整 7-Zip（默认 `C:\Program Files\7-Zip\7z.exe`，可用 `TEACHSHELL_7ZIP_PATH` 指定）。校验会先检查 NSIS 格式支持，再解包对比；electron-builder 自带的 Windows 精简版 7za 不包含该读取器。GitHub Windows runner 已提供完整版本。
 
 资料支持右键/快捷键复制真实文件以及按课程、文件夹分组导出 ZIP。ZIP 导出不覆盖已有文件；导出期间源文件发生变化时中止，保留原始资料。
+
+## 品牌与兼容标识
+
+产品名为 **Techshell**，包名 `techshell-desktop`，应用标识 `com.techshell.desktop`，维护者为 **Techshell contributors**，联系入口为 [Issues](https://github.com/itsuki689/Teachshell/issues)，不公开维护者邮箱。仓库地址和已发布附件保持原地址。后续发布以 `Techshell-*` 为主附件，同时生成经过相同 SHA-256 校验的 `Teachshell-*` 兼容副本，让旧版更新器仍可升级；新版本优先选取新名称，拒绝校验值不同的同版本副本。
+
+旧用户数据目录、Windows 安装 GUID、Electron 加密命名空间、Keychain service/helper 签名标识、MCP 工具名、插件协议与配置键属于兼容标识，保留以读取已有资料、密钥和第三方插件。运行时的内部 `app.name` 保留为 `teachshelf-desktop` 以保持系统加密服务一致；窗口、应用菜单、关于信息与安装包使用 Techshell。更名不会自动搬移资料或重新授权第三方资源。依据：[Electron 45 加密服务初始化](https://github.com/electron/electron/blob/v45.0.0/shell/browser/electron_browser_main_parts.cc#L667-L712)、[NSIS 安装 GUID](https://www.electron.build/v26/docs/nsis/)。

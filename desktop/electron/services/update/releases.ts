@@ -31,11 +31,11 @@ export function parseRelease(
   const releaseURL = `${releaseBase}/tag/v${latestVersion}`;
   if (value.tag_name !== `v${latestVersion}` || value.html_url !== releaseURL)
     throw new Error('更新来源不匹配');
-  const fileName =
+  const suffix =
     platform === 'win32' && arch === 'x64'
-      ? `Teachshell-${latestVersion}-win-x64${portable ? '-portable' : ''}.exe`
+      ? `win-x64${portable ? '-portable' : ''}.exe`
       : platform === 'darwin' && arch === 'arm64'
-        ? `Teachshell-${latestVersion}-mac-arm64.dmg`
+        ? 'mac-arm64.dmg'
         : undefined;
   const result: AppUpdate = {
     currentVersion,
@@ -45,21 +45,33 @@ export function parseRelease(
     checkedAt: new Date().toISOString(),
     platform: `${platform}-${arch}`,
   };
-  if (fileName) {
+  if (suffix) {
     const assets = Array.isArray(value.assets) ? value.assets : [];
-    const matches = assets.filter((a) => a && a.name === fileName);
-    if (matches.length !== 1) throw new Error('该版本缺少唯一的当前平台安装包');
-    const asset = matches[0];
+    // Existing releases keep their original asset names and remain valid update sources.
+    const candidates = ['Techshell', 'Teachshell'].map(
+      (brand) => `${brand}-${latestVersion}-${suffix}`,
+    );
+    const matches = assets.filter((a) => a && candidates.includes(a.name));
+    if (!matches.length || new Set(matches.map((a) => a.name)).size !== matches.length)
+      throw new Error('该版本缺少唯一的当前平台安装包');
+    for (const item of matches) {
+      if (
+        item.state !== 'uploaded' ||
+        item.browser_download_url !== `${releaseBase}/download/v${latestVersion}/${item.name}` ||
+        !Number.isSafeInteger(item.size) ||
+        item.size <= 0 ||
+        typeof item.digest !== 'string' ||
+        !/^sha256:[a-f0-9]{64}$/.test(item.digest)
+      )
+        throw new Error('安装包来源或校验信息无效');
+    }
+    // Release aliases let pre-rebrand clients update too. Both names must identify
+    // the exact same payload; never silently choose between different installers.
+    if (matches.some((item) => item.digest !== matches[0].digest || item.size !== matches[0].size))
+      throw new Error('新旧名称的安装包校验信息不一致');
+    const asset = matches.find((item) => item.name === candidates[0]) ?? matches[0];
+    const fileName = asset.name;
     const downloadURL = `${releaseBase}/download/v${latestVersion}/${fileName}`;
-    if (
-      asset.state !== 'uploaded' ||
-      asset.browser_download_url !== downloadURL ||
-      !Number.isSafeInteger(asset.size) ||
-      asset.size <= 0 ||
-      typeof asset.digest !== 'string' ||
-      !/^sha256:[a-f0-9]{64}$/.test(asset.digest)
-    )
-      throw new Error('安装包来源或校验信息无效');
     Object.assign(result, {
       fileName,
       downloadURL,
@@ -97,7 +109,7 @@ export class ReleaseService {
   private async read(): Promise<AppUpdate> {
     this.checked = undefined;
     const response = await (this.options.fetch ?? fetch)(endpoint, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Teachshell' },
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Techshell' },
       signal: AbortSignal.timeout(15_000),
       redirect: 'error',
     });

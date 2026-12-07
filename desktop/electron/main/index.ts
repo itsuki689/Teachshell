@@ -29,6 +29,12 @@ import { Repository, copyLibrary } from '../services/storage/repository.ts';
 import { KeychainLoginStore } from '../services/website/login-storage.ts';
 import { SettingsService } from '../services/storage/settings.ts';
 import { portableDirectory, storePortablePath } from '../services/storage/portable.ts';
+import {
+  productName,
+  applicationID,
+  encryptionApplicationName,
+  applicationDataDirectory,
+} from '../services/storage/application-identity.ts';
 import { DataUpgradeService, startupLibraryPath } from '../services/update/data-upgrade.ts';
 import { ReleaseService } from '../services/update/releases.ts';
 import { WebsiteBrowser } from '../services/website/browser.ts';
@@ -100,12 +106,15 @@ async function runWebsiteAction(fn: () => unknown) {
 }
 let clearMaterialVersions: (() => void) | undefined;
 const testRoot = process.env.TEACHSHELF_TEST_ROOT;
+app.setName(encryptionApplicationName);
+app.setAboutPanelOptions({ applicationName: productName });
+if (process.platform === 'win32') app.setAppUserModelId(applicationID);
 let portableRoot: string | undefined;
 try {
   const directory = portableDirectory(process.platform, app.isPackaged, process.env);
   if (directory) {
     portableRoot = realpathSync(directory);
-    const data = path.join(portableRoot, 'TeachshellData');
+    const data = applicationDataDirectory(portableRoot, true);
     mkdirSync(data, { recursive: true });
     app.setPath('userData', data);
     app.setPath('sessionData', data);
@@ -117,17 +126,15 @@ try {
 } catch (error) {
   dialog.showErrorBox(
     '无法打开便携版数据',
-    '请将便携 EXE 与 TeachshellData 一起放在可写文件夹中，然后重试。\n' + String(error),
+    '请将便携 EXE 与 TechshellData 一起放在可写文件夹中，然后重试。\n' + String(error),
   );
   app.exit(1);
 }
-// Keep the existing data location across the Teachshell product-name change.
+// Use Techshell for fresh installations and reuse the legacy profile in place.
 if (!portableRoot)
   app.setPath(
     'userData',
-    testRoot
-      ? path.join(testRoot, 'app-data')
-      : path.join(app.getPath('appData'), 'teachshelf-desktop'),
+    testRoot ? path.join(testRoot, 'app-data') : applicationDataDirectory(app.getPath('appData')),
   );
 protocol.registerSchemesAsPrivileged([
   {
@@ -702,7 +709,7 @@ function installIPC() {
       id: 'test-' + randomUUID(),
       ruleID: randomUUID(),
       fireAt: swiftNow(),
-      title: 'Teachshell 提醒已就绪',
+      title: 'Techshell 提醒已就绪',
       body: '这是一条系统测试通知。',
       sound: true,
     }),
@@ -1514,7 +1521,7 @@ function installIPC() {
       release = JSON.parse(await fs.readFile(path.join(__dirname, 'release-info.json'), 'utf8'));
     } catch {}
     return {
-      name: 'Teachshell',
+      name: 'Techshell',
       version: app.getVersion(),
       commit: release.commit ?? '',
       builtAt: release.builtAt ?? '',
@@ -1537,9 +1544,9 @@ function installIPC() {
       const answer = await dialog.showMessageBox(mainWindow, {
         type: 'question',
         title: '备份并下载更新',
-        message: `下载 Teachshell ${update.latestVersion} 安装包？`,
+        message: `下载 Techshell ${update.latestVersion} 安装包？`,
         detail:
-          '先备份当前资料库、聊天及应用设置，再通过系统浏览器下载安装包。外部引用和挂载文件保留原位置，请另行备份。安装时正常退出 Teachshell；原生课屿不会被替换。',
+          '先备份当前资料库、聊天及应用设置，再通过系统浏览器下载安装包。外部引用和挂载文件保留原位置，请另行备份。安装时正常退出 Techshell；原生课屿不会被替换。',
         buttons: ['取消', '备份并下载'],
         defaultId: 1,
         cancelId: 0,
@@ -1638,7 +1645,7 @@ function installIPC() {
         const file = await dialog.showOpenDialog(mainWindow, {
           title: '安装或更新第三方插件',
           properties: ['openFile'],
-          filters: [{ name: 'Teachshell 插件', extensions: ['teachshell-plugin'] }],
+          filters: [{ name: 'Techshell 插件', extensions: ['teachshell-plugin'] }],
         });
         current();
         if (file.canceled || !file.filePaths[0]) return null;
@@ -1803,7 +1810,24 @@ function installIPC() {
 function menu() {
   const action = (value: string) => () => post('menu', value);
   const template: Electron.MenuItemConstructorOptions[] = [
-    ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
+    ...(process.platform === 'darwin'
+      ? [
+          {
+            label: productName,
+            submenu: [
+              { role: 'about' as const, label: `关于 ${productName}` },
+              { type: 'separator' as const },
+              { role: 'services' as const },
+              { type: 'separator' as const },
+              { role: 'hide' as const, label: `隐藏 ${productName}` },
+              { role: 'hideOthers' as const },
+              { role: 'unhide' as const },
+              { type: 'separator' as const },
+              { role: 'quit' as const, label: `退出 ${productName}` },
+            ],
+          },
+        ]
+      : []),
     {
       label: '文件',
       submenu: [
@@ -1963,7 +1987,7 @@ async function start() {
     height: 800,
     minWidth: 1020,
     minHeight: 680,
-    title: 'Teachshell · 课屿',
+    title: 'Techshell · 课屿',
     show: false,
     backgroundColor: '#f5f6f5',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
@@ -2033,7 +2057,7 @@ else {
     .whenReady()
     .then(start)
     .catch((e) => {
-      dialog.showErrorBox('Teachshell 启动失败', String(e));
+      dialog.showErrorBox('Techshell 启动失败', String(e));
       app.quit();
     });
 }

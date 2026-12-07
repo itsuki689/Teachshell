@@ -1,10 +1,10 @@
-# Teachshell MCP 接入
+# Techshell MCP 接入
 
 适用于 Electron 应用；[文档目录](README.md) · [功能与工具映射](electron/feature-map.md) · [当前验证](electron/validation.md)。
 
-MCP 默认关闭。在 Teachshell 的设置 → MCP 启用，确认显示实际运行状态，再复制 HTTP 或 stdio 配置。默认只监听 `http://127.0.0.1:53142/mcp`，与原生课屿的 53141 分离；应用必须保持运行。HTTP 配置包含随机 Bearer token，拒绝浏览器 Origin、错误 Host 和非法协议请求。不能将令牌提交到仓库或交给模型 API。
+MCP 默认关闭。在 Techshell 的设置 → MCP 启用，确认显示实际运行状态，再复制 HTTP 或 stdio 配置。默认只监听 `http://127.0.0.1:53142/mcp`，与原生课屿的 53141 分离；应用必须保持运行。HTTP 配置包含随机 Bearer token，拒绝浏览器 Origin、错误 Host 和非法协议请求。不能将令牌提交到仓库或交给模型 API。
 
-stdio 配置由应用生成，使用当前 Teachshell 可执行文件、随包 `mcp-stdio.cjs`、`--config <userData>/desktop-settings.json` 和 `ELECTRON_RUN_AS_NODE=1`，不要求用户安装 Node.js。请复制实际配置，不能使用下方 Swift 历史示例的 `TeachshelfMCP` 路径。更换安装位置后重新复制配置。
+stdio 配置由应用生成，使用当前 Techshell 可执行文件、随包 `mcp-stdio.cjs`、`--config <userData>/desktop-settings.json` 和 `ELECTRON_RUN_AS_NODE=1`，不要求用户安装 Node.js。请复制实际配置，不能使用下方 Swift 历史示例的 `TeachshelfMCP` 路径。更换安装位置后重新复制配置。
 
 内置 AI 与 MCP 共享 25 个工具：计划查询/重复发生项/修改/撤销，以及课程、资料元数据和物理文件夹操作。工具名和 schema 对照见 `desktop/tests/fixtures/mcp-tool-catalog.json`；实现位于 `desktop/electron/services/mcp/`。查询先获取当前资料库 ID 与 revision，再提交写入；不要沿用 Swift 客户端缓存的 revision。文件事件重新核对索引后也可能改变 revision，冲突时应重新读取。资料移除保留真实文件，计划撤销不撤销课程和资料文件事务。
 
@@ -13,7 +13,7 @@ stdio 配置由应用生成，使用当前 Teachshell 可执行文件、随包 `
 验证（在 `desktop/`）：`node --experimental-strip-types --test tests/mcp.test.ts`；完整入口为 `npm test`。真实 HTTP/stdio 回归需要允许本地回环监听；安装版 E2E 校验实际桥接脚本。配置、构建和限制以[开发说明](../desktop/README.md)为准。
 
 <details>
-<summary>原生 Swift 历史说明（保留作行为对照，不作为 Teachshell 操作指引）</summary>
+<summary>原生 Swift 历史说明（保留作行为对照，不作为 Techshell 操作指引）</summary>
 
 # 用 LLM 操作课屿计划与课程资料
 

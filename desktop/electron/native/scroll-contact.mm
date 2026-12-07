@@ -58,7 +58,7 @@ static napi_value Start(napi_env env, napi_callback_info info) {
   if (![view isKindOfClass:[NSView class]] || !view.window || ![NSThread isMainThread]) {
     napi_throw_error(env, nullptr, "Scroll contact monitor requires the main window thread"); return nullptr;
   }
-  napi_value name; napi_create_string_utf8(env, "Teachshell scroll contact", NAPI_AUTO_LENGTH, &name);
+  napi_value name; napi_create_string_utf8(env, "Techshell scroll contact", NAPI_AUTO_LENGTH, &name);
   if (napi_create_threadsafe_function(env, args[1], nullptr, name, 0, 1, nullptr,
       nullptr, nullptr, Deliver, &monitor->callback) != napi_ok) {
     napi_throw_error(env, nullptr, "Cannot create scroll contact callback"); return nullptr;

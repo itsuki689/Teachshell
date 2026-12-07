@@ -61,7 +61,7 @@ jobs:
         run: npm run test:packaged
       - uses: actions/upload-artifact@v4
         with:
-          name: teachshelf-${{ matrix.os }}
+          name: techshell-${{ matrix.os }}
           path: |
             desktop/release/*.dmg
             desktop/release/*.zip
@@ -72,6 +72,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: teachshelf-tests-${{ matrix.os }}
+          name: techshell-tests-${{ matrix.os }}
           path: ${{ github.workspace }}/desktop/test-results/teachshelf-e2e/
           if-no-files-found: warn

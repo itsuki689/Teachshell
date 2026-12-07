@@ -80,7 +80,7 @@ try {
     'Native filled-books brand renders at its intended size; titlebar controls share a vertical center',
     async () => {
       assert.match(page.url(), /^file:.*index\.html$/);
-      assert.equal(await page.title(), 'Teachshell · 课屿');
+      assert.equal(await page.title(), 'Techshell · 课屿');
       assert.equal(await page.locator('vite-error-overlay').count(), 0);
       const artwork = page.locator('.brand-symbol[data-symbol="books-filled"]');
       const shape = await artwork.evaluate((svg) => ({

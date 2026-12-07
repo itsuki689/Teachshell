@@ -137,7 +137,7 @@ try {
     'Application brand artwork and every toolbar hit area render without clipping or drag interception',
     async () => {
       assert.match(page.url(), /^file:.*index\.html$/);
-      assert.equal(await page.title(), 'Teachshell · 课屿');
+      assert.equal(await page.title(), 'Techshell · 课屿');
       assert.equal(
         await page.locator('vite-error-overlay, #webpack-dev-server-client-overlay').count(),
         0,

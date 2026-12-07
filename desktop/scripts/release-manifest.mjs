@@ -7,7 +7,7 @@ export function expectedReleaseFiles(version, platform, arch) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Release version must be x.y.z');
   if (!releaseTargets.some((t) => t.platform === platform && t.arch === arch))
     throw new Error('Unsupported release target');
-  const stem = `Teachshell-${version}-${platform === 'darwin' ? 'mac' : 'win'}-${arch}`;
+  const stem = `Techshell-${version}-${platform === 'darwin' ? 'mac' : 'win'}-${arch}`;
   return platform === 'darwin'
     ? [stem + '.dmg', stem + '.zip']
     : [stem + '.exe', stem + '-portable.exe'];
