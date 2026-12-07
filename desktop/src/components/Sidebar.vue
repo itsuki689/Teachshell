@@ -186,7 +186,7 @@ async function drop(e: DragEvent, courseID?: string) {
   <aside class="sidebar">
     <div class="brand">
       <AppSymbol class="brand-symbol" name="books-filled" :size="27" />
-      <div><strong>Techshell</strong><span>每一份知识，都有位置</span></div>
+      <div><strong>Teachshell</strong><span>每一份知识，都有位置</span></div>
     </div>
     <select v-choice v-model="semester" aria-label="学期" class="semester">
       <option value="">全部学期</option>

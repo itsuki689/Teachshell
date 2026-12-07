@@ -109,7 +109,7 @@ try {
   await check(
     'Shipped page identity, nonblank layout, isolated renderer and original four toolbar actions',
     async () => {
-      assert.match(await page.title(), /Techshell|课屿/);
+      assert.match(await page.title(), /Teachshell|课屿/);
       assert.match(page.url(), /^file:.*\/dist\/index.html$/);
       await page.getByRole('heading', { name: '全部资料', exact: true }).waitFor();
       assert.equal(

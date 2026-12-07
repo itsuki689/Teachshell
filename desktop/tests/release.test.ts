@@ -28,10 +28,10 @@ const manifests = () =>
 test('release requires Windows installer and portable plus Apple Silicon Mac archives', () => {
   const merged = mergeReleaseManifests(manifests(), version, commit);
   assert.deepEqual(merged.targets.flatMap((t) => t.artifacts.map((a) => a.name)).sort(), [
-    'Techshell-0.3.8-mac-arm64.dmg',
-    'Techshell-0.3.8-mac-arm64.zip',
-    'Techshell-0.3.8-win-x64-portable.exe',
-    'Techshell-0.3.8-win-x64.exe',
+    'Teachshell-0.3.8-mac-arm64.dmg',
+    'Teachshell-0.3.8-mac-arm64.zip',
+    'Teachshell-0.3.8-win-x64-portable.exe',
+    'Teachshell-0.3.8-win-x64.exe',
   ]);
   assert.throws(() => expectedReleaseFiles(version, 'darwin', 'x64'), /Unsupported release target/);
   const intel = manifests();
@@ -78,8 +78,8 @@ test('publication refuses unsafe names, empty installers and invalid digests', (
     assert.throws(() => expectedReleaseFiles(version, 'darwin', 'arm64'));
 });
 
-test('release collection verifies byte-identical legacy aliases and rejects changed copies', async (t) => {
-  const output = await fs.mkdtemp(path.join(os.tmpdir(), 'techshell-release-alias-'));
+test('release collection publishes only correctly named assets and rejects changed payloads', async (t) => {
+  const output = await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-release-alias-'));
   t.after(() => fs.rm(output, { recursive: true, force: true }));
   const metadata = createRequire(import.meta.url)('../package.json');
   const source = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
@@ -108,23 +108,19 @@ test('release collection verifies byte-identical legacy aliases and rejects chan
   const collect = () =>
     execFileSync(process.execPath, ['scripts/collect-release.mjs', output], { stdio: 'pipe' });
   collect();
-  collect(); // Publishing retries can reuse matching aliases.
+  collect(); // Publishing retries keep the same verified artifact set.
   const manifest = JSON.parse(
     await fs.readFile(path.join(output, 'release-manifest.json'), 'utf8'),
   );
-  assert.equal(manifest.compatibilityAliases.length, 4);
-  for (const alias of manifest.compatibilityAliases) {
-    assert.match(alias.name, /^Teachshell-/);
-    assert.match(alias.source, /^Techshell-/);
-    assert.deepEqual(
-      await fs.readFile(path.join(output, alias.name)),
-      await fs.readFile(path.join(output, alias.source)),
-    );
-  }
+  assert.equal(manifest.compatibilityAliases, undefined);
+  const assets = manifest.targets.flatMap((target) => target.artifacts);
+  assert.equal(assets.length, 4);
+  assert.ok(assets.every((asset) => asset.name.startsWith('Teachshell-')));
   assert.equal(
     (await fs.readFile(path.join(output, 'SHA256SUMS.txt'), 'utf8')).trim().split('\n').length,
-    8,
+    4,
   );
-  await fs.writeFile(path.join(output, manifest.compatibilityAliases[0].name), 'tampered');
-  assert.throws(collect, /Compatibility alias differs/);
+  assert.ok(!(await fs.readdir(output)).some((name) => name.startsWith('Techshell-')));
+  await fs.writeFile(path.join(output, assets[0].name), 'tampered');
+  assert.throws(collect, /Artifact changed/);
 });

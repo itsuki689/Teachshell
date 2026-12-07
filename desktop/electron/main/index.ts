@@ -126,11 +126,11 @@ try {
 } catch (error) {
   dialog.showErrorBox(
     '无法打开便携版数据',
-    '请将便携 EXE 与 TechshellData 一起放在可写文件夹中，然后重试。\n' + String(error),
+    '请将便携 EXE 与 TeachshellData 一起放在可写文件夹中，然后重试。\n' + String(error),
   );
   app.exit(1);
 }
-// Use Techshell for fresh installations and reuse the legacy profile in place.
+// Use Teachshell for fresh installations and reuse the legacy profile in place.
 if (!portableRoot)
   app.setPath(
     'userData',
@@ -709,7 +709,7 @@ function installIPC() {
       id: 'test-' + randomUUID(),
       ruleID: randomUUID(),
       fireAt: swiftNow(),
-      title: 'Techshell 提醒已就绪',
+      title: 'Teachshell 提醒已就绪',
       body: '这是一条系统测试通知。',
       sound: true,
     }),
@@ -1521,7 +1521,7 @@ function installIPC() {
       release = JSON.parse(await fs.readFile(path.join(__dirname, 'release-info.json'), 'utf8'));
     } catch {}
     return {
-      name: 'Techshell',
+      name: 'Teachshell',
       version: app.getVersion(),
       commit: release.commit ?? '',
       builtAt: release.builtAt ?? '',
@@ -1544,9 +1544,9 @@ function installIPC() {
       const answer = await dialog.showMessageBox(mainWindow, {
         type: 'question',
         title: '备份并下载更新',
-        message: `下载 Techshell ${update.latestVersion} 安装包？`,
+        message: `下载 Teachshell ${update.latestVersion} 安装包？`,
         detail:
-          '先备份当前资料库、聊天及应用设置，再通过系统浏览器下载安装包。外部引用和挂载文件保留原位置，请另行备份。安装时正常退出 Techshell；原生课屿不会被替换。',
+          '先备份当前资料库、聊天及应用设置，再通过系统浏览器下载安装包。外部引用和挂载文件保留原位置，请另行备份。安装时正常退出 Teachshell；原生课屿不会被替换。',
         buttons: ['取消', '备份并下载'],
         defaultId: 1,
         cancelId: 0,
@@ -1645,7 +1645,7 @@ function installIPC() {
         const file = await dialog.showOpenDialog(mainWindow, {
           title: '安装或更新第三方插件',
           properties: ['openFile'],
-          filters: [{ name: 'Techshell 插件', extensions: ['teachshell-plugin'] }],
+          filters: [{ name: 'Teachshell 插件', extensions: ['teachshell-plugin'] }],
         });
         current();
         if (file.canceled || !file.filePaths[0]) return null;
@@ -1987,7 +1987,7 @@ async function start() {
     height: 800,
     minWidth: 1020,
     minHeight: 680,
-    title: 'Techshell · 课屿',
+    title: 'Teachshell · 课屿',
     show: false,
     backgroundColor: '#f5f6f5',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
@@ -2057,7 +2057,7 @@ else {
     .whenReady()
     .then(start)
     .catch((e) => {
-      dialog.showErrorBox('Techshell 启动失败', String(e));
+      dialog.showErrorBox('Teachshell 启动失败', String(e));
       app.quit();
     });
 }

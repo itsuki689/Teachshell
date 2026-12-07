@@ -80,7 +80,7 @@ const restore = () => page.getByRole('button', { name: '还原备份…', exact:
 try {
   await launch();
   assert.match(page.url(), /^file:/);
-  assert.match(await page.title(), /Techshell/);
+  assert.match(await page.title(), /Teachshell/);
   await settings('AI 助手');
   await check(
     'Unsaved model drafts guard restore before a native directory chooser opens',

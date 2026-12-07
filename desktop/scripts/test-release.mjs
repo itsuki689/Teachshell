@@ -3,8 +3,8 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 const executable = path.resolve(
   process.platform === 'darwin'
-    ? `release/${process.arch === 'arm64' ? 'mac-arm64' : 'mac'}/Techshell.app/Contents/MacOS/Techshell`
-    : 'release/win-unpacked/Techshell.exe',
+    ? `release/${process.arch === 'arm64' ? 'mac-arm64' : 'mac'}/Teachshell.app/Contents/MacOS/Teachshell`
+    : 'release/win-unpacked/Teachshell.exe',
 );
 await fs.access(executable);
 for (const test of [

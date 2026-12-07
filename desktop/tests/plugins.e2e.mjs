@@ -613,7 +613,7 @@ try {
       });
       assert.ok(dimensions.scrollWidth <= dimensions.width + 1);
       assert.match(page.url(), /index\.html$/);
-      assert.match(await page.title(), /Techshell/);
+      assert.match(await page.title(), /Teachshell/);
       assert.ok((await page.locator('.app-body').innerText()).length > 100);
       assert.equal(await page.locator('vite-error-overlay').count(), 0);
       assert.deepEqual(errors, []);

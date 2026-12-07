@@ -5,12 +5,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { applicationDataDirectory } from '../electron/services/storage/application-identity.ts';
 
-for (const portable of [false, true]) {
-  test(`rebrand preserves existing ${portable ? 'portable' : 'installed'} data in place`, async (t) => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'techshell-identity-'));
+for (const [portable, previousName] of [
+  [false, 'teachshelf-desktop'],
+  [false, 'techshell-desktop'],
+  [true, 'TechshellData'],
+] as const) {
+  test(`name correction preserves ${previousName} data in place`, async (t) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-identity-'));
     t.after(() => fs.rm(root, { recursive: true, force: true }));
-    const current = path.join(root, portable ? 'TechshellData' : 'techshell-desktop');
-    const legacy = path.join(root, portable ? 'TeachshellData' : 'teachshelf-desktop');
+    const current = path.join(root, portable ? 'TeachshellData' : 'teachshell-desktop');
+    const legacy = path.join(root, previousName);
     assert.equal(applicationDataDirectory(root, portable), current);
     assert.deepEqual(await fs.readdir(root), []);
     await fs.mkdir(legacy);

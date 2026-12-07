@@ -96,7 +96,7 @@ async function inspect(directory) {
       metadata.build.appId,
     );
     for (const file of [
-      'Contents/MacOS/Techshell',
+      'Contents/MacOS/Teachshell',
       'Contents/Resources/teaching-session-keychain',
       'Contents/Resources/scroll-contact.node',
     ]) {
@@ -107,7 +107,7 @@ async function inspect(directory) {
       run('/usr/bin/codesign', ['--verify', '--strict', path.join(directory, file)]);
     }
   } else {
-    const exe = await fs.readFile(path.join(directory, 'Techshell.exe'));
+    const exe = await fs.readFile(path.join(directory, 'Teachshell.exe'));
     assert.equal(exe.toString('ascii', 0, 2), 'MZ');
     const pe = exe.readUInt32LE(0x3c);
     assert.equal(exe.toString('ascii', pe, pe + 4), 'PE\0\0');
@@ -127,7 +127,7 @@ try {
   const directory = path.join(
     output,
     platform === 'darwin'
-      ? (arch === 'arm64' ? 'mac-arm64' : 'mac') + '/Techshell.app'
+      ? (arch === 'arm64' ? 'mac-arm64' : 'mac') + '/Teachshell.app'
       : 'win-unpacked',
   );
   const asarSHA256 = await inspect(directory);
@@ -138,14 +138,14 @@ try {
       const dest = path.join(scratch, 'zip');
       await fs.mkdir(dest);
       run('/usr/bin/ditto', ['-x', '-k', file, dest]);
-      assert.equal(await inspect(path.join(dest, 'Techshell.app')), asarSHA256);
+      assert.equal(await inspect(path.join(dest, 'Teachshell.app')), asarSHA256);
     } else if (name.endsWith('.dmg')) {
       run('/usr/bin/hdiutil', ['verify', file]);
       const dest = path.join(scratch, 'dmg');
       await fs.mkdir(dest);
       run('/usr/bin/hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', dest, file]);
       mounted = dest;
-      assert.equal(await inspect(path.join(dest, 'Techshell.app')), asarSHA256);
+      assert.equal(await inspect(path.join(dest, 'Teachshell.app')), asarSHA256);
       run('/usr/bin/hdiutil', ['detach', dest]);
       mounted = undefined;
     } else {
@@ -165,8 +165,8 @@ try {
       run(seven, ['x', '-y', '-o' + unpacked, payload]);
       assert.equal(await inspect(unpacked), asarSHA256);
       assert.equal(
-        await hash(path.join(unpacked, 'Techshell.exe')),
-        await hash(path.join(directory, 'Techshell.exe')),
+        await hash(path.join(unpacked, 'Teachshell.exe')),
+        await hash(path.join(directory, 'Teachshell.exe')),
       );
     }
     console.log('PASS archive, version, commit and payload:', name);

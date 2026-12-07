@@ -8,15 +8,16 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 const exec = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const target = '/Applications/Techshell.app';
-const legacyTarget = '/Applications/Teachshell.app';
-const currentID = 'com.techshell.desktop';
+const target = '/Applications/Teachshell.app';
+// Accept the brief misspelled build only for migration back to Teachshell.
+const legacyTarget = '/Applications/Techshell.app';
+const currentID = 'com.teachshell.desktop';
 const legacyID = 'com.teachshelf.desktop';
 const register =
   '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';
 const source = path.resolve(
   process.argv[2] ??
-    path.join(root, 'release', process.arch === 'arm64' ? 'mac-arm64' : 'mac', 'Techshell.app'),
+    path.join(root, 'release', process.arch === 'arm64' ? 'mac-arm64' : 'mac', 'Teachshell.app'),
 );
 if (process.platform !== 'darwin') throw new Error('macOS installation requires macOS');
 async function exists(file) {
@@ -48,7 +49,7 @@ async function appID(bundle) {
 async function verify(bundle, expectedID = currentID) {
   if ((await fs.lstat(bundle)).isSymbolicLink())
     throw new Error('Refusing symbolic application bundle');
-  if ((await appID(bundle)) !== expectedID)
+  if (![expectedID].flat().includes(await appID(bundle)))
     throw new Error('Refusing to replace an unrelated application');
   await exec('/usr/bin/codesign', ['--verify', '--deep', '--strict', bundle]);
 }
@@ -68,17 +69,17 @@ async function quitNormally() {
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   throw new Error(
-    'Techshell has not quit. Resolve its save/close prompt; the installed bundle was not replaced.',
+    'Teachshell has not quit. Resolve its save/close prompt; the installed bundle was not replaced.',
   );
 }
 await verify(source);
 const expected = await hash(path.join(source, 'Contents/Resources/app.asar'));
-const stage = '/Applications/.Techshell-install-' + randomUUID() + '.app';
+const stage = '/Applications/.Teachshell-install-' + randomUUID() + '.app';
 const backups = [];
 let installed = false;
 try {
-  if (await exists(target)) await verify(target);
-  if (await exists(legacyTarget)) await verify(legacyTarget, legacyID);
+  if (await exists(target)) await verify(target, [currentID, legacyID]);
+  if (await exists(legacyTarget)) await verify(legacyTarget, 'com.techshell.desktop');
   await exec('/usr/bin/ditto', [source, stage]);
   await verify(stage);
   if ((await hash(path.join(stage, 'Contents/Resources/app.asar'))) !== expected)
@@ -86,7 +87,7 @@ try {
   await quitNormally();
   for (const original of [target, legacyTarget]) {
     if (!(await exists(original))) continue;
-    const backupRoot = '/Applications/.Techshell-backups';
+    const backupRoot = '/Applications/.Teachshell-backups';
     if (await exists(backupRoot)) {
       const stat = await fs.lstat(backupRoot);
       if (stat.isSymbolicLink() || !stat.isDirectory())
@@ -135,7 +136,7 @@ try {
 } catch (error) {
   if (installed) {
     await quitNormally();
-    const failed = '/Applications/.Techshell-failed-' + randomUUID() + '.app';
+    const failed = '/Applications/.Teachshell-failed-' + randomUUID() + '.app';
     await fs.rename(target, failed);
     console.error('Preserved unsuccessful new bundle at ' + failed);
   }

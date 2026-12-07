@@ -77,7 +77,7 @@ try {
   });
   await page.waitForSelector('.app-body');
   assert.match(page.url(), /^file:/);
-  assert.match(await page.title(), /Techshell/);
+  assert.match(await page.title(), /Teachshell/);
   await app.evaluate(({ BrowserWindow, shell }) => {
     BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 800 });
     globalThis.homeworkOpened = [];

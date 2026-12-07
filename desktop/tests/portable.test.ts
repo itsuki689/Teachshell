@@ -17,7 +17,7 @@ import { Repository } from '../electron/services/storage/repository.ts';
 import { parseRelease, ReleaseService, releaseBase } from '../electron/services/update/releases.ts';
 
 test('only packaged Windows launcher enables portable storage; isolated tests take precedence', () => {
-  const env = { PORTABLE_EXECUTABLE_DIR: 'D:\\课程 资料\\Techshell' };
+  const env = { PORTABLE_EXECUTABLE_DIR: 'D:\\课程 资料\\Teachshell' };
   assert.equal(portableDirectory('win32', true, env), env.PORTABLE_EXECUTABLE_DIR);
   assert.equal(portableDirectory('win32', true, {}), undefined);
   assert.equal(portableDirectory('win32', false, env), undefined);
@@ -49,7 +49,7 @@ test('moving a portable folder retains settings, managed files and downgrade/bac
   t.after(() => fs.rm(scratch, { recursive: true, force: true }));
   const original = path.join(scratch, '移动前');
   const moved = path.join(scratch, '移动后 空格');
-  const data = path.join(original, 'TechshellData');
+  const data = path.join(original, 'TeachshellData');
   const options = { platform: process.platform, crypto: {} as any, portableRoot: original };
   const settings = await new SettingsService(data, options).load();
   const library = await startupLibraryPath(data);
@@ -75,7 +75,7 @@ test('moving a portable folder retains settings, managed files and downgrade/bac
   await next.complete();
   await opened.close();
   await fs.rename(original, moved);
-  const movedData = path.join(moved, 'TechshellData');
+  const movedData = path.join(moved, 'TeachshellData');
   const restored = await new SettingsService(movedData, { ...options, portableRoot: moved }).load();
   assert.equal(restored.libraryPath, path.join(movedData, 'Library'));
   assert.equal(restored.view().theme, 'dark');
@@ -95,11 +95,11 @@ test('moving a portable folder retains settings, managed files and downgrade/bac
 
 test('portable updates require their own verified asset and never fall back to the installer', async () => {
   const asset = (suffix: string) => ({
-    name: 'Techshell-0.3.25-win-x64' + suffix + '.exe',
+    name: 'Teachshell-0.3.25-win-x64' + suffix + '.exe',
     size: 123,
     state: 'uploaded',
     digest: 'sha256:' + 'a'.repeat(64),
-    browser_download_url: `${releaseBase}/download/v0.3.25/Techshell-0.3.25-win-x64${suffix}.exe`,
+    browser_download_url: `${releaseBase}/download/v0.3.25/Teachshell-0.3.25-win-x64${suffix}.exe`,
   });
   const release = {
     tag_name: 'v0.3.25',

@@ -1,4 +1,4 @@
-# Techshell AI 助手
+# Teachshell AI 助手
 
 适用于 `desktop/` 当前实现；[文档目录](README.md) · [当前验证](electron/validation.md)。
 
@@ -15,7 +15,7 @@ Windows 继续使用 `safeStorage` 的系统加密并自动恢复；Linux 启动
 验证（在 `desktop/`）：`node --experimental-strip-types --test tests/ai.test.ts tests/mcp.test.ts tests/security.test.ts tests/settings-key-recovery.test.ts`，窗口通过 `npm run test:e2e` 覆盖输入、确认、草稿、退出及显式解锁/移除。密钥迁移测试使用临时配置和合成凭据，不读写用户的真实密钥；HTTP 测试使用回环夹具。
 
 <details>
-<summary>原生 Swift 历史说明（保留作行为对照，不作为 Techshell 操作指引）</summary>
+<summary>原生 Swift 历史说明（保留作行为对照，不作为 Teachshell 操作指引）</summary>
 
 # 内置 AI 助手
 

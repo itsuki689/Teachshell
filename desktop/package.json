@@ -1,11 +1,11 @@
 {
-  "name": "techshell-desktop",
+  "name": "teachshell-desktop",
   "version": "0.3.24",
   "private": true,
   "type": "module",
-  "description": "Techshell 本地课程资料与学习计划管理",
+  "description": "Teachshell 本地课程资料与学习计划管理",
   "author": {
-    "name": "Techshell contributors",
+    "name": "Teachshell contributors",
     "url": "https://github.com/itsuki689/Teachshell/issues"
   },
   "main": "dist-electron/main.cjs",
@@ -50,8 +50,8 @@
     "vue-tsc": "^3.1.4"
   },
   "build": {
-    "appId": "com.techshell.desktop",
-    "productName": "Techshell",
+    "appId": "com.teachshell.desktop",
+    "productName": "Teachshell",
     "directories": {
       "output": "release",
       "buildResources": "build-assets"
@@ -108,8 +108,8 @@
       "category": "Education",
       "icon": "build-assets/icon.png",
       "syncDesktopName": true,
-      "maintainer": "Techshell contributors",
-      "vendor": "Techshell contributors"
+      "maintainer": "Teachshell contributors",
+      "vendor": "Teachshell contributors"
     },
     "nsis": {
       "oneClick": false,
@@ -139,8 +139,8 @@
       "requestExecutionLevel": "user"
     }
   },
-  "desktopName": "com.techshell.desktop.desktop",
+  "desktopName": "com.teachshell.desktop.desktop",
   "homepage": "https://github.com/itsuki689/Teachshell",
   "license": "MPL-2.0",
-  "productName": "Techshell"
+  "productName": "Teachshell"
 }

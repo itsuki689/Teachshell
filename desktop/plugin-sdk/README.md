@@ -1,4 +1,4 @@
-# Techshell Plugin SDK
+# Teachshell Plugin SDK
 
 独立的 TypeScript 插件接口、声明校验与示例，采用 [MIT License](LICENSE)。本目录无需导入主程序源码或安装运行时依赖；可连同许可证复制到插件项目中。当前以源码提供，未发布 npm 包。
 

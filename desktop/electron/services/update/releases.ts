@@ -48,7 +48,7 @@ export function parseRelease(
   if (suffix) {
     const assets = Array.isArray(value.assets) ? value.assets : [];
     // Existing releases keep their original asset names and remain valid update sources.
-    const candidates = ['Techshell', 'Teachshell'].map(
+    const candidates = ['Teachshell', 'Techshell'].map(
       (brand) => `${brand}-${latestVersion}-${suffix}`,
     );
     const matches = assets.filter((a) => a && candidates.includes(a.name));
@@ -109,7 +109,7 @@ export class ReleaseService {
   private async read(): Promise<AppUpdate> {
     this.checked = undefined;
     const response = await (this.options.fetch ?? fetch)(endpoint, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Techshell' },
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Teachshell' },
       signal: AbortSignal.timeout(15_000),
       redirect: 'error',
     });

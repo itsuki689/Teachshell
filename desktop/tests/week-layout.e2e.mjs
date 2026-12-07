@@ -281,7 +281,7 @@ try {
   });
   await page.waitForSelector('.app-body');
   assert.match(page.url(), /^file:/);
-  assert.match(await page.title(), /Techshell/);
+  assert.match(await page.title(), /Teachshell/);
   await page.locator('.sidebar').getByRole('button', { name: '计划', exact: true }).click();
   await page.locator('.timeline-board').waitFor();
   await jumpScheduleDate(page, '2026-11-16');

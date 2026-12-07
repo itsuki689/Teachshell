@@ -37,7 +37,7 @@ async function launch() {
   });
   await page.waitForSelector('.app-body');
   assert.match(page.url(), /index\.html$/);
-  assert.match(await page.title(), /Techshell/);
+  assert.match(await page.title(), /Teachshell/);
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
   await page.getByRole('tab', { name: '关于', exact: true }).click();
   await page.getByRole('button', { name: '检查新版本', exact: true }).waitFor();
@@ -63,11 +63,11 @@ async function mock() {
         draft: false,
         prerelease: false,
         assets: ['win-x64.exe', 'mac-arm64.dmg'].map((suffix) => ({
-          name: `Techshell-${version}-${suffix}`,
+          name: `Teachshell-${version}-${suffix}`,
           size: 120000000,
           state: 'uploaded',
           digest: `sha256:${'a'.repeat(64)}`,
-          browser_download_url: `${base}/download/v${version}/Techshell-${version}-${suffix}`,
+          browser_download_url: `${base}/download/v${version}/Teachshell-${version}-${suffix}`,
         })),
       });
     };
@@ -175,7 +175,7 @@ try {
       'Confirmed action copies data and settings before dispatching the platform installer URL',
       async () => {
         await download().click();
-        await page.getByText(/已打开 Techshell-999\.0\.0/).waitFor();
+        await page.getByText(/已打开 Teachshell-999\.0\.0/).waitFor();
         const urls = await app.evaluate(() => globalThis.downloadURLs);
         assert.equal(urls.length, 1);
         assert.match(urls[0], process.platform === 'win32' ? /win-x64\.exe$/ : /mac-arm64\.dmg$/);

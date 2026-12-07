@@ -52,7 +52,7 @@ export async function rpcResponse(
           ? params.protocolVersion
           : protocolVersions[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'techshell', version: '0.1.0' },
+        serverInfo: { name: 'teachshell', version: '0.1.0' },
         instructions:
           '先查询当前资料库与对象版本；课程资料写入需最新 library_revision。只提供 tools/list 中已实现的工具。不读取资料正文。',
       };
@@ -239,7 +239,7 @@ export class MCPServer {
       const supplied = Buffer.from(req.headers.authorization ?? ''),
         expected = Buffer.from(`Bearer ${options.token}`);
       if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
-        reply(401, undefined, { 'WWW-Authenticate': 'Bearer realm="Techshell"' });
+        reply(401, undefined, { 'WWW-Authenticate': 'Bearer realm="Teachshell"' });
         return;
       }
       if (req.url !== '/mcp') {

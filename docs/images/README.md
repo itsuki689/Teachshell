@@ -1,6 +1,6 @@
 # Product screenshots
 
-Captured on 2026-12-07 from the Techshell 0.3.24 development build on macOS, using the real Electron UI and a disposable fictional library. The sample includes eight courses, nested lecture folders, study tasks, deadlines and campus activities. No account or user library data is included.
+Captured on 2026-12-07 from the Teachshell 0.3.24 development build on macOS, using the real Electron UI and a disposable fictional library. The sample includes eight courses, nested lecture folders, study tasks, deadlines and campus activities. No account or user library data is included.
 
 - `week.png`: weekly timetable and personal plans, light theme.
 - `library.png`: nested course materials, light theme.

@@ -329,7 +329,7 @@ try {
   );
   await check('App identity, meaningful UI, console and framework health', async () => {
     assert.match(page.url(), /index.html$/);
-    assert.match(await page.title(), /Techshell/);
+    assert.match(await page.title(), /Teachshell/);
     assert.ok((await page.locator('.app-body').innerText()).length > 40);
     assert.equal(await page.locator('vite-error-overlay').count(), 0);
     assert.deepEqual(errors, []);

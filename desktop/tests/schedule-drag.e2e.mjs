@@ -109,7 +109,7 @@ try {
     'Actual Electron imports the Swift timetable sample and renders its minute grid',
     async () => {
       assert.match(page.url(), /^file:/);
-      assert.match(await page.title(), /Techshell|课屿/);
+      assert.match(await page.title(), /Teachshell|课屿/);
       await app.evaluate(
         ({ dialog }, file) => {
           dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });

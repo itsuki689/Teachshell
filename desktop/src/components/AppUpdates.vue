@@ -91,7 +91,7 @@ async function reveal() {
         <Download :size="16" />{{ downloading ? '正在准备升级备份…' : '备份并下载安装包' }}
       </button>
       <p class="field-note">
-        Windows：运行安装器替换旧版；macOS：退出后将新版 Techshell
+        Windows：运行安装器替换旧版；macOS：退出后将新版 Teachshell
         拖入“应用程序”并替换。不要删除资料目录。
       </p>
     </div>

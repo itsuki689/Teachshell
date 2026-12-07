@@ -31,7 +31,7 @@ async function capture(name) {
       ),
   );
   assert.match(page.url(), /^file:/);
-  assert.match(await page.title(), /Techshell/);
+  assert.match(await page.title(), /Teachshell/);
   assert.equal(await page.locator('vite-error-overlay').count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: path.join(evidence, `controls-${name}.png`) });

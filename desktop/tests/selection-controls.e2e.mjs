@@ -290,7 +290,7 @@ try {
     },
   );
   assert.match(page.url(), /^file:/);
-  assert.match(await page.title(), /Techshell/);
+  assert.match(await page.title(), /Teachshell/);
   assert.equal(await page.locator('vite-error-overlay').count(), 0);
   assert.deepEqual(errors, []);
   console.log('PASS selection controls; evidence:', evidence);

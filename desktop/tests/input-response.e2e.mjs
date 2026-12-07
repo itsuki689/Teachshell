@@ -84,7 +84,7 @@ try {
   await page.locator('.app-body').waitFor();
   await idle();
   assert.match(page.url(), /^file:.*index\.html$/);
-  assert.equal(await page.title(), 'Techshell · 课屿');
+  assert.equal(await page.title(), 'Teachshell · 课屿');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.evaluate(() => {
     const animate = Element.prototype.animate;

@@ -281,7 +281,7 @@ try {
   await check(
     'No stale editor, blank page, framework overlay or renderer exception remains',
     async () => {
-      assert.match(await page.title(), /Techshell|课屿/);
+      assert.match(await page.title(), /Teachshell|课屿/);
       assert.match(page.url(), /^file:.*\/dist\/index.html$/);
       assert.equal(await page.locator('vite-error-overlay').count(), 0);
       assert.deepEqual(errors, []);
