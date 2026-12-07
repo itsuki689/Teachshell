@@ -12,5 +12,5 @@
   ],
   "nativeAppUnchanged": true,
   "matchesTestedBuild": false,
-  "backup": "/Applications/.Teachshell-backups/2026-10-25T12-41-30-914Z-12d1f84c-bab2-495c-abbd-f84f608518fb/Teachshell.app"
+  "backup": "<application-backup>/Teachshell.app"
 }

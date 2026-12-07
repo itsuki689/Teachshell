@@ -1,6 +1,6 @@
 # 2026-11 原版更新同步
 
-对照源为只读 `/Users/theself/Codx/Teachshelf` 的 `0873ec0`（2026-11-09）。2026-11-13 再次查询远程 main，仍为该提交；相对仓库保留的 `24efb2d` Swift 基线共 51 个提交。Teachshell 不与原版共享 Git 对象、远程或 worktree，不修改原生课屿应用。
+对照源为原版 Teachshelf 的只读参考副本，提交 `0873ec0`（2026-11-09）。2026-11-13 再次查询远程 main，仍为该提交；相对仓库保留的 `24efb2d` Swift 基线共 51 个提交。Teachshell 不与原版共享 Git 对象、远程或 worktree，不修改原生课屿应用。
 
 ## 计划与外观
 

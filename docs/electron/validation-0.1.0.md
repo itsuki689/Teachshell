@@ -6,7 +6,7 @@
 
 本次已交付实际可运行的迁移预览版，以及 macOS、Windows、Linux 安装包。**尚未达到原版全部功能的替代验收标准**：完整教学资料版本同步、部分原生交互和 Windows/Linux 实机运行仍有未完成项，见末节。
 
-原仓库位于 `/Users/theself/Codx/Teachshelf`；独立 Git 工作树位于 `/Users/theself/Codx/Teachshell`，新应用全部位于 `desktop/`。相对审计基线 `24efb2d`，`Sources/`、原 `Tests/` 和 `Package.swift` 无改动；`example/` 未参与迁移。未替换 `/Applications/课屿.app`，未打开或修改用户真实资料库，也未推送远程分支或发布 GitHub Release。
+原版 Teachshelf 作为只读参考；Teachshell 使用独立 Git 仓库，新应用全部位于 `desktop/`。相对审计基线 `24efb2d`，`Sources/`、原 `Tests/` 和 `Package.swift` 无改动；`example/` 未参与迁移。未替换 `/Applications/课屿.app`，未打开或修改用户真实资料库，也未推送远程分支或发布 GitHub Release。
 
 ## 分阶段实际交付
 

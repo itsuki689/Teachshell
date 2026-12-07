@@ -139,11 +139,9 @@ npm run test:packaged
 
 输出在 `desktop/release/`，应用名为「Teachshell」。macOS 生成 DMG/ZIP，Windows 生成 NSIS EXE，Linux 生成 AppImage/DEB。`.github/workflows/desktop.yml` 在各平台原生 runner 安装依赖、测试、构建安装包，再用打包后的应用重复主界面及网站浏览/课表窗口验收并上传产物和截图。每次必须核对本次源提交的工作流结果；历史成功不代表当前提交已通过。见[验证报告](../docs/electron/validation.md)。
 
-每次修改并通过相关编译和测试后，自动本地提交，再运行 `npm run release:mac`，无需重复确认。该命令从当前 Git 提交创建临时快照、构建 Release `.app`、验证签名和内嵌 commit/version；正常退出 `/Applications/Teachshell.app`，保留旧 bundle 于 `/Applications/.Teachshell-backups/`，替换后注册 LaunchServices、打开并核对进程路径及应用摘要。日常更新不生成 DMG/ZIP 等分发安装包，除非用户要求。未保存退出被取消时停止替换，不强制结束进程；安装失败恢复旧 bundle。`release/installed-macos.json` 保存安装回执。`npm run install:mac` 可只安装已构建且签名有效的应用。原 `/Applications/课屿.app` 和用户资料库保留。
-
 日常 `.app` 构建优先复用本机 Electron 运行时，但必须与已提交 lockfile 的精确版本和 ARM64 架构一致；不匹配则使用正常下载流程。分发安装包继续使用正常打包流程。
 
-macOS helper 和应用均为 ARM64，打包前验证架构；从 0.3.10 起不再支持 Intel Mac，Intel 和 Universal 打包目标会被拒绝。本地构建为 ad-hoc 签名；没有开发者证书和公证凭据，正式分发仍需 Apple Developer 签名/公证及 Windows 代码签名。自动流程不推送、不对外发布。设置页显示版本、源提交和当前执行路径，可核对是否运行新版。
+macOS helper 和应用均为 ARM64，打包前验证架构；从 0.3.10 起不再支持 Intel Mac，Intel 和 Universal 打包目标会被拒绝。本地构建为 ad-hoc 签名；没有开发者证书和公证凭据，正式分发仍需 Apple Developer 签名/公证及 Windows 代码签名。设置页显示版本、源提交和当前执行路径，可核对是否运行新版。
 
 ## 当前边界
 

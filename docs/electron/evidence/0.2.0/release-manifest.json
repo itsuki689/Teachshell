@@ -275,7 +275,7 @@
     "stdioSHA256": "be7584910131bcf6aeed596883d6353704534661be3e5674dc3a045ba8a3ec96",
     "mainRawHashMatchesDistribution": false,
     "mainMatchesAfterEsbuildSourceLabelNormalization": true,
-    "normalization": "Remove ../../../../../../../../Users/theself/Codx/Teachshell/desktop/ from esbuild dependency source labels; resulting main.cjs is byte-identical to every distribution package.",
+    "normalization": "Remove ../../../../../../../..<repository>/desktop/ from esbuild dependency source labels; resulting main.cjs is byte-identical to every distribution package.",
     "note": "The installed Release was built in an isolated directory with a node_modules symlink; distribution packages were built from the repository working directory. No app code was changed during packaging."
   }
 }

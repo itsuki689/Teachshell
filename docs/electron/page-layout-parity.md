@@ -52,7 +52,7 @@ Release 安装回执由构建流程写入 `desktop/release/installed-macos.json`
 
 对**实际安装版**完整运行 `npm run test:e2e`：12 组 **111/111** 通过，所有报告无 renderer errors。命令使用 `TEACHSHELF_EXECUTABLE=/Applications/Teachshell.app/Contents/MacOS/Teachshell`，每组独立临时资料库；见 [安装版测试记录](evidence/0.3.2/installed/regression.txt) 和 [安装/运行/签名/保留原生应用证据](evidence/0.3.2/installed-7b57dc6.json)。
 
-原生 `/Applications/课屿.app` 1.16.0 的可执行文件 SHA256、Info.plist SHA256 与应用目录修改时间均与操作前一致。旧 Teachshell 副本保存在 `/Applications/.Teachshell-backups/`，实际路径载于安装回执。后续仅证据提交仍执行 Release 流程；最终安装信息以 `desktop/release/installed-macos.json` 和 `installed-verification.json` 为准，并比较七份运行载荷与已验收版本完全一致。
+原生 `/Applications/课屿.app` 1.16.0 的可执行文件 SHA256、Info.plist SHA256 与应用目录修改时间均与操作前一致。旧 Teachshell 副本保存在 `<application-backup>/`，实际路径载于安装回执。后续仅证据提交仍执行 Release 流程；最终安装信息以 `desktop/release/installed-macos.json` 和 `installed-verification.json` 为准，并比较七份运行载荷与已验收版本完全一致。
 
 本轮五个安装包均为 `7b57dc6` / 0.3.2，位于 `desktop/release/`：
 

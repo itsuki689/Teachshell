@@ -52,7 +52,7 @@
 
 每个模块提交后均构建macOS Release并验证签名，正常退出上版、保存旧bundle、替换、注册LaunchServices并打开。安装过程中修复了JXA零参数 `terminate` 桥接调用，没有强制终止应用。安装失败恢复旧版；用户未保存退出被取消时停止替换；脚本不操作用户资料库。
 
-`codesign --verify --deep --strict` 通过；Info.plist及内嵌版本均为0.2.0，进程路径确认为 `/Applications/Teachshell.app/Contents/MacOS/Teachshell`。见[功能验收版本记录](evidence/0.2.0/release-verification.json)、[该次安装回执](evidence/0.2.0/installed-macos.json)。最后文档/测试提交的重建不会改变功能代码，最新回执位于忽略目录 `desktop/release/installed-macos.json`，不要把历史回执当作当前PID。旧bundle在 `/Applications/.Teachshell-backups/`。
+`codesign --verify --deep --strict` 通过；Info.plist及内嵌版本均为0.2.0，进程路径确认为 `/Applications/Teachshell.app/Contents/MacOS/Teachshell`。见[功能验收版本记录](evidence/0.2.0/release-verification.json)、[该次安装回执](evidence/0.2.0/installed-macos.json)。最后文档/测试提交的重建不会改变功能代码，最新回执位于忽略目录 `desktop/release/installed-macos.json`，不要把历史回执当作当前PID。旧bundle在 `<application-backup>/`。
 
 macOS签名为 **ad-hoc，未公证**；未配置Apple Developer或Windows发行证书，没有把本机签名描述为正式发行签名。
 

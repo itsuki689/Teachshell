@@ -8,7 +8,7 @@ PASS Preview paints ten strips without saving; rapid day/night toggles settle on
 PASS Reduced motion and disabled effects skip the curtain; follow-system responds to OS appearance
 PASS Every settings tab and workspace renders at normal/light and minimum/dark sizes
 PASS Restart retains preferences; switching libraries applies their appearance without an animation
-{"passed":10,"evidence":"/private/tmp/teachshell-appearance-source","root":"/private/var/folders/9z/0z05llm16jbckqm2ff7lqlq40000gn/T/teachshell-appearance-y9rPaA"}
+{"passed":10,"evidence":"/private/tmp/teachshell-appearance-source","root":"<temporary-directory>/teachshell-appearance-y9rPaA"}
 PASS Late website open cannot overwrite a newly selected website type
 PASS Single-assignment expiry disables approval and visibly requests a fresh observation
 PASS Observed account change invalidates the prior single-assignment observation

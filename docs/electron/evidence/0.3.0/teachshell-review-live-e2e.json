@@ -1,7 +1,7 @@
 {
   "browser": "Browser plugin not available; Playwright Electron",
   "executable": "/Applications/Teachshell.app/Contents/MacOS/Teachshell",
-  "root": "/private/var/folders/9z/0z05llm16jbckqm2ff7lqlq40000gn/T/teachshell-live-review-rq8V4u",
+  "root": "<temporary-directory>/teachshell-live-review-rq8V4u",
   "viewport": {
     "width": 1350,
     "height": 940

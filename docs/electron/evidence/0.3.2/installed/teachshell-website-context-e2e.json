@@ -1,5 +1,5 @@
 {
-  "root": "/private/var/folders/9z/0z05llm16jbckqm2ff7lqlq40000gn/T/teachshell-website-context-TJHrtE",
+  "root": "<temporary-directory>/teachshell-website-context-TJHrtE",
   "steps": [
     {
       "name": "Late website open cannot overwrite a newly selected website type",

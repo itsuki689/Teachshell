@@ -46,7 +46,7 @@
 Release 应用 `codesign --verify --deep --strict` 和 Keychain helper `codesign --verify --strict` 均通过，为 **ad-hoc 本地签名，未公证**。安装器正常退出旧版，完成备份、替换、LaunchServices 注册及启动；已核对实际 PID 可执行路径、版本、构建提交、安装包和受测功能文件哈希一致。[安装与原生保护结果](evidence/0.3.4/installed-verification.json)。
 
 升级前 0.3.3 的可恢复副本保留于：
-`/Applications/.Teachshell-backups/2026-10-25T13-21-26-727Z-0622b1b3-64f6-4f4a-9128-1b9d0b3a0c88/Teachshell.app`。
+`<application-backup>/Teachshell.app`。
 原生课屿 1.16.0 的应用目录时间、Info.plist 与可执行文件 SHA-256 均与升级前一致。
 
 五个安装包已实际生成，逐个解包核对版本、提交、主进程/preload/renderer、外置 MCP stdio 及 macOS helper；未运行 Windows/Linux 安装器。[包清单](evidence/0.3.4/release-manifest.json)、[SHA-256](evidence/0.3.4/SHA256SUMS.txt)。文件位于 `desktop/release/`：

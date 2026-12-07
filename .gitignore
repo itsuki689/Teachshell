@@ -5,6 +5,9 @@ build/
 *.xcuserstate
 xcuserdata/
 
+# Private local agent instructions
+AGENTS.md
+
 # Local, read-only Teachshelf reference project (not part of Teachshell)
 /Package.swift
 /Sources/

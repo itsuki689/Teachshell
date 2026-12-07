@@ -1,6 +1,6 @@
 {
   "browser": "Browser plugin not available; Playwright Electron",
-  "executable": "/Users/theself/Codx/Teachshell/desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
+  "executable": "<repository>/desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
   "steps": [
     {
       "name": "Shared semester filtering applies to all materials, favorites and unassigned files",

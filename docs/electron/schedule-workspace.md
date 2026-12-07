@@ -67,7 +67,7 @@ python3 scripts/verify-swift-schedule-interactions.py /tmp/schedule-interactions
 
 ### 边界
 
-课表撤销为本次会话的最近一次课表变更；计划的变更恢复仍通过原有列表/历史功能，此轮未新增日历侧栏统一撤销入口。未迁移 macOS 系统专属日期弹出控件或宣称像素级完全等价。真实学校账号与 Windows/Linux 桌面验收不属于本轮本机测试。Release 安装按 `AGENTS.md` 执行，仅更新 Teachshell，原生课屿和用户资料库不修改；安装回执位于被 Git 忽略的 `desktop/release/installed-macos.json`。
+课表撤销为本次会话的最近一次课表变更；计划的变更恢复仍通过原有列表/历史功能，此轮未新增日历侧栏统一撤销入口。未迁移 macOS 系统专属日期弹出控件或宣称像素级完全等价。真实学校账号与 Windows/Linux 桌面验收不属于本轮本机测试。
 
 ## 2026-11-13：原版快捷添加同步
 

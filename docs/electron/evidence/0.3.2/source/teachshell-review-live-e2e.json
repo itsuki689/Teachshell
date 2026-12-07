@@ -1,7 +1,7 @@
 {
   "browser": "Browser plugin not available; Playwright Electron",
-  "executable": "/Users/theself/Codx/Teachshell/desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
-  "root": "/private/var/folders/9z/0z05llm16jbckqm2ff7lqlq40000gn/T/teachshell-live-review-euLPld",
+  "executable": "<repository>/desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
+  "root": "<temporary-directory>/teachshell-live-review-euLPld",
   "viewport": {
     "width": 1350,
     "height": 940
