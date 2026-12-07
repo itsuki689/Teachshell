@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // A sandbox script, not a Node module. The host owns network access and import confirmation.
 globalThis.teachshellPlugin = {
   async activate(context) {

@@ -52,7 +52,15 @@ async function inspect(directory) {
   const archive = path.join(resources, 'app.asar');
   assert.deepEqual(JSON.parse(extract(archive, 'dist-electron/release-info.json')), release);
   assert.equal(JSON.parse(extract(archive, 'package.json')).version, metadata.version);
+  const licenseSource = JSON.parse(extract(archive, 'dist-electron/licenses/source.json'));
+  assert.equal(licenseSource.commit, commit);
+  assert.equal(licenseSource.application, 'MPL-2.0');
+  assert.equal(licenseSource.pluginSDK, 'MIT');
   const files = asar.listPackage(archive).map((n) => n.replaceAll('\\', '/').replace(/^\//, ''));
+  for (const file of files.filter((name) => name.startsWith('dist-electron/licenses/'))) {
+    if ((await fs.stat(file)).isFile())
+      assert.equal(digest(extract(archive, file)), await hash(file), file);
+  }
   assert.ok(
     !files.some(
       (n) => n.endsWith('/teaching-session-keychain') || n.endsWith('/scroll-contact.node'),

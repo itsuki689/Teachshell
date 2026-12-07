@@ -1,0 +1,18 @@
+# Teachshell Plugin SDK
+
+独立的 TypeScript 插件接口、声明校验与示例，采用 [MIT License](LICENSE)。本目录无需导入主程序源码或安装运行时依赖；可连同许可证复制到插件项目中。当前以源码提供，未发布 npm 包。
+
+Standalone TypeScript contracts, manifest validation and examples under the [MIT License](LICENSE). This directory has no dependency on the host application's source or runtime packages. Copy it with its license into your plugin project; an npm package is not published yet.
+
+| 入口 / Entry | 用途 / Purpose |
+| --- | --- |
+| `external.ts` | 第三方沙箱插件的类型接口 / Types for third-party sandbox scripts |
+| `contracts.ts` | API 版本、权限、声明与 JSON 类型 / Versioned contracts |
+| `index.ts` | 声明校验及随包插件定义 / Manifest validation and bundled-plugin helpers |
+| `examples/` | MIT 许可示例 / MIT-licensed examples |
+
+第三方插件通过 `globalThis.teachshellPlugin` 暴露实现，应用不加载插件的 Node/npm 依赖。SDK 的 MIT 许可不改变主程序的 MPL-2.0，也不决定独立插件作者对其作品选择的许可证。插件宿主、沙箱和管理界面仍属于主程序。
+
+Third-party scripts expose `globalThis.teachshellPlugin`; the host does not load their Node/npm dependencies. The SDK's MIT license does not change the application's MPL-2.0 license or prescribe a license for independently authored plugins. The plugin host, sandbox and management UI remain part of the application.
+
+包格式、签名、权限和安装流程见[插件开发指南](../../docs/electron/plugin-sdk.md)。

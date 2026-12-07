@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { buildScrollContact } from './build-scroll-contact.mjs';
+import { buildLicenses } from './build-licenses.mjs';
 await buildScrollContact();
 await fs.mkdir('dist-electron', { recursive: true });
 // Ship an ARM64 Keychain bridge for supported Apple Silicon Macs.
@@ -53,6 +54,7 @@ const commit =
   process.env.TEACHSHELL_BUILD_COMMIT ??
   execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error('Invalid release source revision');
+await buildLicenses(commit);
 const packageInfo = JSON.parse(await fs.readFile('package.json', 'utf8'));
 await fs.writeFile(
   'dist-electron/release-info.json',

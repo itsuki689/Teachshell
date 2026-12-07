@@ -138,5 +138,6 @@
     }
   },
   "desktopName": "com.teachshelf.desktop.desktop",
-  "homepage": "https://github.com/itsuki689/Teachshell"
+  "homepage": "https://github.com/itsuki689/Teachshell",
+  "license": "MPL-2.0"
 }

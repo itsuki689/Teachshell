@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { definePlugin } from '../index.ts';
 
 /** Example only: not registered by the application and disabled until explicitly authorized. */

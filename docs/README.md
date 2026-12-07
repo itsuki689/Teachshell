@@ -4,6 +4,8 @@
 
 ## 当前使用与开发
 
+- [许可证范围](../LICENSING.md)、[第三方声明](../THIRD_PARTY_NOTICES.md)、[独立 MIT 插件 SDK](../desktop/plugin-sdk/)。
+
 - [项目首页](../README.md)、[开发/测试/构建/安装](../desktop/README.md)、[使用指南](usage.md)。
 - [AI 助手](AI.md)、[MCP 接入](MCP.md)：正文为当前 Electron 指引，折叠部分是原生 Swift 历史说明。
 - [当前验证](electron/validation.md)、[文件监听诊断与回归](electron/filesystem-watch.md)。

@@ -1,0 +1,13 @@
+{
+  "name": "@teachshell/plugin-sdk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Standalone TypeScript contracts and helpers for Teachshell plugins",
+  "exports": {
+    ".": "./index.ts",
+    "./external": "./external.ts",
+    "./contracts": "./contracts.ts"
+  }
+}

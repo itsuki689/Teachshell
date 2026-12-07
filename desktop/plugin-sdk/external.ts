@@ -1,10 +1,11 @@
+// SPDX-License-Identifier: MIT
 /**
  * Type-only SDK for signed third-party scripts. Bundle implementation code into
  * one ordinary script and assign its implementation to globalThis.teachshellPlugin.
  * The application never loads the package as a Node/npm module.
  */
-import type { JsonValue } from '../shared/plugins.ts';
-export type { JsonValue } from '../shared/plugins.ts';
+import type { JsonValue } from './contracts.ts';
+export type { JsonValue } from './contracts.ts';
 
 export interface ExternalPluginContext {
   /** Aborted when the current plugin session is being stopped. */
