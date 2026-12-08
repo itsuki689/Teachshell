@@ -1,0 +1,550 @@
+.timeline-header > button.selected {
+  background: var(--selection);
+  color: var(--accent);
+}
+:is(.timeline-board, .timeline-ghost-board) {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.timeline-header {
+  display: grid;
+  grid-template-columns: 76px repeat(7, minmax(0, 1fr));
+  background: var(--surface);
+  height: 66px;
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+.timeline-header > button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 3px;
+  border-left: 1px solid var(--border);
+  font-size: 12px;
+}
+.timeline-header span,
+.timeline-header small {
+  font-size: 10px;
+  color: var(--muted);
+}
+.timeline-label {
+  padding: 22px 6px;
+  text-align: center;
+}
+.timeline-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.timeline-axis {
+  width: 76px;
+  position: relative;
+  flex: none;
+  background: var(--surface);
+  font-size: 10px;
+  color: var(--muted);
+}
+.axis-time {
+  position: absolute;
+  left: 5px;
+  transform: translateY(-50%);
+}
+.axis-section {
+  position: absolute;
+  right: 5px;
+  width: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+.axis-break {
+  position: absolute;
+  right: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+}
+.timeline-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  position: relative;
+  flex: 1;
+  touch-action: none;
+}
+:is(.timeline-day, .timeline-ghost-day) {
+  position: relative;
+  border-left: 1px solid var(--border);
+  min-width: 0;
+}
+:is(.timeline-day, .timeline-ghost-day).outside,
+.timeline-header .outside {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--surface),
+    var(--surface) 6px,
+    var(--bg) 6px,
+    var(--bg) 12px
+  );
+}
+.timeline-rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--border);
+  pointer-events: none;
+}
+:is(.timeline-event, .timeline-ghost-event) {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 3px;
+  min-height: 0;
+  padding: 4px 5px;
+  border: 0;
+  border-left: 3px solid var(--event-color);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--event-color) 17%, var(--bg));
+  overflow: hidden;
+  white-space: normal;
+  text-align: left;
+  font-size: 11px;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+:is(.timeline-event, .timeline-ghost-event) strong {
+  font-size: 11px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+:is(.timeline-event, .timeline-ghost-event) small,
+:is(.timeline-event, .timeline-ghost-event) span {
+  font-size: 9px;
+  line-height: 1.2;
+}
+.timeline-resize {
+  position: absolute;
+  height: 6px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: ns-resize;
+  z-index: 3;
+  touch-action: none;
+}
+.timeline-resize span {
+  width: 18px;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+.timeline-resize:hover:not(:disabled),
+.timeline-resize:focus-visible {
+  background: var(--accent-soft);
+}
+:is(.timeline-event, .timeline-ghost-event).locked {
+  cursor: default;
+}
+:is(.timeline-event, .timeline-ghost-event).selected {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+:is(.timeline-event, .timeline-ghost-event).dragging {
+  opacity: 0.2;
+}
+.timeline-drop {
+  position: absolute;
+  pointer-events: none;
+  border: 2px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--bg));
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px;
+  font-size: 11px;
+  z-index: 5;
+  overflow: hidden;
+}
+.timeline-drop.conflict {
+  border-color: #a76a1f;
+  background: color-mix(in srgb, #ce9b43 20%, var(--bg));
+}
+.timeline-drop span {
+  font-size: 10px;
+}
+.is-dragging {
+  cursor: grabbing;
+}
+.timetable-scroll {
+  overflow: auto;
+  flex: 1;
+  padding: 18px 22px;
+}
+.timetable-scroll.timeline-canvas {
+  overflow: clip;
+}
+:is(.timeline-day, .timeline-ghost-day) {
+  touch-action: none;
+}
+.creation-preview {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  z-index: 5;
+  border: 1px dashed var(--accent);
+  background: var(--selection);
+  border-radius: 4px;
+  font-size: 10px;
+  padding: 4px;
+  overflow: hidden;
+}
+.week-time-cursor {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  z-index: 4;
+}
+.timeline-grid {
+  overflow: clip;
+}
+.week-viewport {
+  overflow: clip;
+  position: relative;
+  height: 100%;
+}
+.week-strip {
+  position: relative;
+  transform: translate3d(0, 0, 0);
+  height: 100%;
+  will-change: transform;
+}
+.week-strip > :is(.timeline-board, .timeline-ghost-board) {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.week-strip > .week-neighbor {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+}
+:is(.timeline-event, .timeline-ghost-event) {
+  container-type: inline-size;
+  padding: 5px;
+  gap: 2px;
+}
+:is(.timeline-event, .timeline-ghost-event) strong {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--event-title-lines);
+  max-height: calc(var(--event-title-lines) * 16px);
+  max-width: 100%;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+:is(.timeline-event, .timeline-ghost-event) .card-detail {
+  font-size: 11px;
+  line-height: 14px;
+  max-width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  flex-shrink: 1;
+}
+:is(.timeline-event, .timeline-ghost-event) :is(.card-time, .card-location) {
+  display: block;
+  font-size: inherit;
+  line-height: inherit;
+  overflow: hidden;
+}
+:is(.timeline-event, .timeline-ghost-event) .card-time {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+:is(.timeline-event, .timeline-ghost-event) .card-location {
+  overflow-wrap: anywhere;
+}
+:is(.timeline-event, .timeline-ghost-event).compact-card {
+  padding-block: 0;
+}
+:is(.timeline-event, .timeline-ghost-event).compact-card strong {
+  display: block;
+  font-size: 10px;
+  line-height: 12px;
+  max-height: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+@container (max-width: 46px) {
+  :is(.timeline-event, .timeline-ghost-event) strong {
+    font-size: 11px;
+  }
+}
+@container (max-width: 60px) {
+  :is(.timeline-event, .timeline-ghost-event) .card-detail {
+    display: none;
+  }
+}
+.capturing-week :deep(.timeline-resize),
+.capturing-week :deep(.timeline-drop),
+.capturing-week :deep(.creation-preview) {
+  visibility: hidden;
+}
+.capturing-week :deep(.timeline-event.selected) {
+  outline: none;
+  box-shadow: none;
+}
+.capturing-week :deep(.timeline-header button.selected) {
+  background: transparent;
+  box-shadow: none;
+}
+.schedule-workspace .timetable-scroll.timeline-canvas {
+  padding: 8px 10px;
+  container-type: inline-size;
+}
+.schedule-workspace .timeline-header {
+  grid-template-columns: var(--schedule-label-width) repeat(7, minmax(0, 1fr));
+  height: 44px;
+  background: var(--bg);
+  border: 0;
+}
+.timeline-header > button {
+  padding: 5px 2px;
+  gap: 4px;
+  border: 0;
+  font-size: 13px;
+}
+.timeline-header > button > span {
+  font-size: 11px;
+}
+.weekday-date {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.weekday-marker {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #30b9cd;
+}
+.weekday-marker.deadline {
+  background: #f34b54;
+}
+.timeline-header > button.selected {
+  background: color-mix(in srgb, var(--text) 10%, var(--bg));
+  color: var(--text);
+}
+.timeline-label {
+  display: grid;
+  grid-template-columns: var(--schedule-time-width) 1fr;
+  align-items: stretch;
+  padding: 0;
+}
+.timeline-label span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+.timeline-label span:first-child {
+  border-right: 1px solid var(--schedule-grid-line);
+}
+.timeline-axis {
+  width: var(--schedule-label-width);
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+.timeline-axis::after {
+  content: '';
+  position: absolute;
+  left: var(--schedule-time-width);
+  top: 0;
+  bottom: 0;
+  border-right: 1px solid var(--schedule-grid-line);
+  pointer-events: none;
+}
+.axis-time {
+  left: 0;
+  width: var(--schedule-time-width);
+  text-align: center;
+  background: var(--bg);
+  font-size: 11px;
+  z-index: 1;
+}
+.axis-section,
+.axis-break {
+  right: 0;
+  width: calc(var(--schedule-label-width) - var(--schedule-time-width));
+  border-top: 1px solid var(--schedule-grid-line);
+  background: color-mix(in srgb, var(--text) 2%, var(--bg));
+  font-size: 12px;
+}
+.axis-break {
+  font-size: 11px;
+}
+:is(.timeline-day, .timeline-ghost-day),
+.timeline-rule {
+  border-color: var(--schedule-grid-line);
+}
+:is(.timeline-day, .timeline-ghost-day).selected {
+  background: color-mix(in srgb, var(--text) 7%, var(--bg));
+}
+.timeline-rest-band {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--text) 2%, transparent);
+}
+:is(.timeline-event, .timeline-ghost-event) {
+  border-radius: 0;
+  background: color-mix(in srgb, var(--event-color) 14%, var(--bg));
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--event-color) 28%, transparent);
+}
+:is(.timeline-event, .timeline-ghost-event)[data-kind='plan'] {
+  border-radius: 6px;
+}
+.capturing-week :is(.timeline-day, .timeline-ghost-day).selected {
+  background: transparent;
+}
+@container (max-width: 620px) {
+  .week-viewport {
+    --schedule-label-width: 100px;
+    --schedule-time-width: 48px;
+  }
+}
+.weekday-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  position: relative;
+}
+.weekday-heading button,
+.weekday-heading button:hover:not(:disabled),
+.weekday-heading button:active:not(:disabled) {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  gap: 4px;
+  transform: none;
+}
+.weekday-heading:not(.selected):not(.today):has(> button:not(:disabled)):hover,
+.weekday-heading:not(.selected):not(.today):has(button:focus-visible) {
+  background: color-mix(in srgb, var(--text) 7%, var(--bg));
+}
+.weekday-heading > button {
+  font-size: 13px;
+  width: 100%;
+}
+.weekday-heading .weekday-date {
+  gap: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.weekday-heading.selected {
+  background: color-mix(in srgb, var(--text) 12%, var(--bg));
+}
+.weekday-heading.today {
+  background: var(--accent-control);
+  color: white;
+}
+.weekday-heading.today .weekday-date {
+  color: #ffffffe6;
+}
+.today-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: white;
+}
+.weekday-marker-button {
+  width: 12px;
+  height: 14px;
+}
+.weekday-marker-button i {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #30b9cd;
+  box-shadow: inset 0 0 0 0.5px #ffffffb3;
+}
+.weekday-marker-button.deadline i {
+  background: #f34b54;
+}
+:is(.timeline-event, .timeline-ghost-event, .timeline-drag-preview).completed strong {
+  text-decoration: line-through;
+}
+.timeline-drag-preview {
+  position: absolute;
+  pointer-events: none;
+  z-index: 10;
+  transform: translateY(-3px) scale(1.025);
+  transform-origin: center;
+  box-shadow: 0 5px 12px #0003;
+  border-left: 3px solid var(--event-color);
+  border-radius: 5px;
+  padding: 5px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--event-color) 15%, var(--bg));
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.timeline-drag-preview strong {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+.timeline-drag-preview small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.timeline-drop {
+  transition:
+    top 0.12s ease-out,
+    left 0.12s ease-out,
+    height 0.12s ease-out;
+}
+.capturing-week .weekday-heading.selected:not(.today) {
+  background: transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  .timeline-drop {
+    transition: none;
+  }
+  .timeline-drag-preview {
+    transform: none;
+    box-shadow: none;
+  }
+}

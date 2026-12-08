@@ -37,6 +37,12 @@ export interface ScheduleEvent {
   meeting?: TimetableOccurrence;
   term?: TimetableTerm;
 }
+export function scheduleClock(minutes: number) {
+  return (
+    String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0')
+  );
+}
+
 export function validScheduleDay(day: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
   const date = new Date(day + 'T00:00:00Z');
@@ -142,10 +148,8 @@ export function scheduleEvents(
       ? value
       : (state.courses.find((c) => c.id === courseID)?.colorHex ?? state.accentColor);
   const instant = day + 'T00:00:00+08:00';
-  const clock = (minutes: number) =>
-    String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
   const time = (date: number) =>
-    clock(Math.round((dateMs(date) - dateMs(shanghaiDay(instant))) / 60000));
+    scheduleClock(Math.round((dateMs(date) - dateMs(shanghaiDay(instant))) / 60000));
   const result: ScheduleEvent[] = planEvents(instant, state.tasks)
     .filter(
       (e) =>
@@ -208,7 +212,7 @@ export function scheduleEvents(
           meeting,
           term,
           time: range
-            ? clock(range.start) + ' – ' + clock(range.end)
+            ? scheduleClock(range.start) + ' – ' + scheduleClock(range.end)
             : `第 ${meeting.meeting.startSection}–${meeting.meeting.startSection + meeting.meeting.sectionCount - 1} 节`,
         });
       }

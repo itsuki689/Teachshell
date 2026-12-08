@@ -1,0 +1,224 @@
+.selected-day-plans {
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 8px;
+}
+.selected-day-plans button {
+  text-align: left;
+  white-space: normal;
+}
+.timetable-history {
+  margin: 0 14px 14px;
+  font-size: 12px;
+}
+.timetable-history summary {
+  cursor: pointer;
+  padding-block: 8px;
+}
+.timetable-history h3 {
+  font-size: 12px;
+  margin: 12px 0 8px;
+}
+.cancel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.undo-timetable {
+  margin: 0 12px 10px;
+  width: calc(100% - 24px);
+  font-size: 11px;
+}
+.schedule-workspace .schedule-options {
+  background: var(--bg);
+}
+.schedule-options-heading {
+  flex: none;
+  padding-bottom: 10px;
+  background: var(--bg);
+}
+.schedule-workspace .schedule-options .workspace-header {
+  min-height: 52px;
+  padding: 12px 16px 8px;
+  gap: 8px;
+}
+.schedule-workspace .schedule-options .workspace-header .toolbar-controls {
+  position: static;
+  margin-left: auto;
+  gap: 0;
+}
+.schedule-workspace .schedule-options .workspace-header .toolbar-controls > button {
+  width: 25px;
+  min-width: 25px;
+  height: 28px;
+  border-radius: 6px;
+}
+.schedule-options .workspace-header button:hover {
+  background: var(--selection);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.schedule-workspace .schedule-view-switch {
+  width: max-content;
+  margin: 3px auto 6px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 7%, var(--bg));
+  padding: 0;
+}
+.schedule-workspace .schedule-view-switch button {
+  min-width: 38px;
+  min-height: 27px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.schedule-workspace .schedule-view-switch button.active {
+  background: var(--accent-control) !important;
+  color: white;
+  box-shadow: none;
+}
+.schedule-options-scroll {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.schedule-workspace .schedule-options .schedule-filters {
+  padding: 6px 16px 12px;
+  gap: 9px;
+}
+.schedule-filters :is(select, input:not([type='checkbox'])) {
+  background-color: var(--bg);
+  min-height: 29px;
+  font-size: 12px;
+}
+.schedule-filters input:not([type='checkbox']) {
+  min-height: 27px;
+  padding: 5px 9px;
+  background: var(--surface);
+  border-color: transparent;
+}
+.schedule-kind-toggles {
+  padding-top: 2px;
+}
+.schedule-adjustments {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.schedule-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.schedule-switch input {
+  appearance: none;
+  width: 36px;
+  height: 20px;
+  min-height: 20px;
+  padding: 2px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 13%, var(--bg));
+  cursor: pointer;
+  flex: none;
+}
+.schedule-switch input::before {
+  content: '';
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #0002;
+}
+.schedule-switch input:checked {
+  background: var(--accent);
+}
+.schedule-switch input:checked::before {
+  transform: translateX(16px);
+}
+.schedule-switch input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.schedule-workspace .schedule-options .undo-timetable {
+  display: flex;
+  width: calc(100% - 32px);
+  margin: 0 16px 8px;
+  padding: 4px 0;
+  justify-content: flex-start;
+  min-height: 26px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+}
+.schedule-workspace .schedule-options .selected-day-plans {
+  margin: 8px 16px 0;
+  padding: 16px 0;
+  gap: 14px;
+}
+.selected-day-plans > strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+.selected-day-plans > h3 {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.selected-day-plans :deep(.schedule-event-row) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.selected-day-plans :deep(.schedule-event-content) {
+  padding: 3px 0;
+  gap: 10px;
+  align-items: flex-start;
+}
+.selected-day-plans :deep(.event-color:empty) {
+  width: 10px;
+  height: 10px;
+  min-height: 10px;
+  margin-top: 4px;
+  border-radius: 50%;
+}
+.selected-day-plans :deep(.event-description) {
+  gap: 4px;
+}
+.selected-day-plans :deep(.event-description strong),
+.selected-day-plans .loose-plan strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+.selected-day-plans .loose-plan {
+  border: 0;
+  padding: 3px 0;
+  border-radius: 0;
+  background: transparent;
+}
+.selected-day-plans .loose-plan small {
+  font-size: 10px;
+}
+@media (max-width: 1150px) {
+  .schedule-options .workspace-header h1 {
+    font-size: 17px;
+  }
+}

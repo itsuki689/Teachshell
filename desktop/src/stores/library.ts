@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref, type Ref } from 'vue';
 import { emptyLibrary } from '../../shared/model.ts';
-import type { Snapshot, Settings } from '../../shared/api';
+import type { Snapshot, Settings, WorkspaceGuard } from '../../shared/api';
 interface WorkspaceLocation {
   route: string;
   folderID?: string;
@@ -65,6 +65,16 @@ export const useLibrary = defineStore('library', () => {
     route.value = value.route;
     folderID.value = value.folderID;
     selected.value = [];
+  }
+  function workspaceGuard(): WorkspaceGuard | undefined {
+    return snapshot.value
+      ? { root: snapshot.value.root, revision: snapshot.value.revision }
+      : undefined;
+  }
+  function isCurrentGuard(guard: WorkspaceGuard | undefined) {
+    return (
+      !!guard && guard.root === snapshot.value?.root && guard.revision === snapshot.value?.revision
+    );
   }
   function registerLeaveGuard(guard: () => Promise<boolean>) {
     leaveGuard = guard;
@@ -223,6 +233,8 @@ export const useLibrary = defineStore('library', () => {
     selected,
     state,
     workspaceID,
+    workspaceGuard,
+    isCurrentGuard,
     courseID,
     course,
     title,
