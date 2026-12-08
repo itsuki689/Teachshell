@@ -7,7 +7,7 @@ import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { Repository } from '../electron/services/storage/repository.ts';
+import { setTimeout as delay } from 'node:timers/promises';
 
 assert.equal(process.platform, 'win32', 'Run the portable launcher test on Windows');
 const { version } = JSON.parse(await fs.readFile('package.json', 'utf8'));
@@ -41,10 +41,7 @@ async function launch(name) {
     [`--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1'],
     { env, cwd: scratch, stdio: 'ignore' },
   );
-  exited = new Promise((resolve, reject) => {
-    child.once('error', reject);
-    child.once('exit', (code) => resolve(code));
-  });
+  exited = once(child, 'close').then(([code]) => code);
   let last;
   const deadline = Date.now() + 90000;
   while (Date.now() < deadline) {
@@ -54,7 +51,7 @@ async function launch(name) {
       break;
     } catch (error) {
       last = error;
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await delay(250);
     }
   }
   assert.ok(browser, String(last));
@@ -84,31 +81,60 @@ async function readSettings() {
     await fs.readFile(path.join(directory, 'TeachshellData/desktop-settings.json'), 'utf8'),
   );
 }
+async function renameAfterExit(from, to) {
+  // Windows can briefly retain a sharing lock after the portable wrapper closes.
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    try {
+      return await fs.rename(from, to);
+    } catch (error) {
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || Date.now() >= deadline) throw error;
+      await delay(250);
+    }
+  }
+}
 try {
   await launch(filename);
-  await page.evaluate(async () => {
-    await window.teachshelf.createCourse({ name: '移动后保留的课程' });
+  const courseID = await page.evaluate(async () => {
+    const snapshot = await window.teachshelf.createCourse({ name: '移动后保留的课程' });
     await window.teachshelf.saveSettings({ theme: 'dark', model: 'portable-retained' });
     localStorage.setItem('portable-test-marker', 'retained');
+    return snapshot.state.courses[0].id;
   });
+  const source = path.join(scratch, '讲义.txt');
+  await fs.writeFile(source, '便携文件内容');
+  const input = await page.evaluateHandle(() => {
+    const element = document.createElement('input');
+    element.type = 'file';
+    element.hidden = true;
+    return document.body.appendChild(element);
+  });
+  await input.setInputFiles(source);
+  const imported = await input.evaluate((element, id) => {
+    const files = Array.from(element.files);
+    element.remove();
+    return window.teachshelf.importDropped(files, { courseID: id, copy: true });
+  }, courseID);
+  assert.deepEqual(imported, { imported: 1, skipped: 0, errors: [] });
+  const before = await page.evaluate(() => window.teachshelf.snapshot());
+  const material = before.state.materials.find(
+    (item) => item.courseID === courseID && item.originalName === path.basename(source),
+  );
+  assert.ok(material?.isManaged, 'The running app must import the portable document before exit');
   const status = await page.evaluate(() => window.teachshelf.dataUpgradeStatus());
   assert.equal(status.libraryPath, path.join(directory, 'TeachshellData/Library'));
   assert.equal((await readSettings()).libraryPath, './TeachshellData/Library');
   await close();
-  const data = path.join(directory, 'TeachshellData');
-  const repo = await Repository.open(path.join(data, 'Library'));
-  const source = path.join(scratch, '讲义.txt');
-  await fs.writeFile(source, '便携文件内容');
-  await repo.importFiles([source], { courseID: repo.state.courses[0].id, copy: true });
-  const material = repo.state.materials[0];
-  await repo.close();
   const token = (await readSettings()).mcpToken;
   steps.push('real launcher creates sibling data, settings, library and session storage');
   const moved = path.join(scratch, '移动后 另一个目录');
-  await fs.rename(directory, moved);
+  await renameAfterExit(directory, moved);
   directory = moved;
   // A downloaded newer EXE can have a different filename; data folder identity is fixed.
-  await fs.rename(path.join(directory, filename), path.join(directory, 'Teachshell-portable.exe'));
+  await renameAfterExit(
+    path.join(directory, filename),
+    path.join(directory, 'Teachshell-portable.exe'),
+  );
   await launch('Teachshell-portable.exe');
   const snapshot = await page.evaluate(() => window.teachshelf.snapshot());
   assert.equal(snapshot.root, path.join(directory, 'TeachshellData/Library'));
