@@ -47,7 +47,11 @@ async function launch(name) {
   while (Date.now() < deadline) {
     assert.equal(child.exitCode, null, 'Portable wrapper exited before opening the app');
     try {
-      browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 1500 });
+      // The wrapper runs on this host. Keep file inputs backed by native paths for importDropped.
+      browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, {
+        isLocal: true,
+        timeout: 1500,
+      });
       break;
     } catch (error) {
       last = error;
