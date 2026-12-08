@@ -1041,7 +1041,7 @@ try {
           responses.map((response) => response.id),
           [1, 2, 3],
         );
-        assert.equal(responses[0].result?.serverInfo?.name, 'teachshelf');
+        assert.equal(responses[0].result?.serverInfo?.name, 'teachshell');
         assert.equal(responses[0].result?.protocolVersion, '2025-11-25');
         assert.equal(responses[1].result?.tools?.length, 25);
         assert.equal(new Set(responses[1].result.tools.map((tool) => tool.name)).size, 25);

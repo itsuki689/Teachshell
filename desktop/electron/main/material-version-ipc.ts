@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
+import type { IPCContext } from './ipc/context.ts';
 import type { Repository } from '../services/storage/repository.ts';
 
 /** Local version history remains usable after website import removal. */
 export function installMaterialVersionIPC(ctx: {
-  handle: (name: string, args: z.ZodType, fn: (...args: any[]) => unknown) => void;
+  handle: IPCContext['handle'];
   repository: () => Repository;
 }) {
   const { handle } = ctx;
