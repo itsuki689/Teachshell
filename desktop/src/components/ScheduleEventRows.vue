@@ -76,57 +76,67 @@ const emit = defineEmits<{
         <small v-if="event.completed">已完成</small>
       </span>
     </button>
-    <div v-if="event.plan" class="schedule-event-actions">
-      <button
-        v-if="!compact"
-        class="icon-button"
-        :aria-label="'取消计划 ' + event.title"
-        title="取消计划"
-        :disabled="busy"
-        @click="emit('status', event, 'cancel')"
-      >
-        <XCircle :size="15" />
-      </button>
-    </div>
+    <button
+      v-if="event.plan && !compact"
+      class="icon-button event-cancel"
+      :aria-label="'取消计划 ' + event.title"
+      title="取消计划"
+      :disabled="busy"
+      @click="emit('status', event, 'cancel')"
+    >
+      <XCircle :size="15" />
+    </button>
   </div>
 </template>
 <style scoped>
 .schedule-event-row {
-  display: flex;
-  align-items: center;
+  --row-inset: 14px;
+  --completion-size: 24px;
+  --cancel-size: 41px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   padding: 0;
   gap: 0;
   min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--bg);
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--event-color) 12%, var(--bg));
+}
+.schedule-event-row.course {
+  border-radius: 0;
+}
+.schedule-event-row > button {
+  grid-area: 1 / 1;
 }
 .schedule-event-content {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: flex-start;
+  align-self: stretch;
   min-width: 0;
-  flex: 1;
   border: 0;
-  padding: 12px;
+  border-radius: inherit;
+  padding: var(--row-inset);
   gap: 10px;
   text-align: left;
   white-space: normal;
   background: transparent;
 }
-.event-color {
-  width: 4px;
-  min-height: 34px;
-  border-radius: 3px;
-  flex-shrink: 0;
-  color: var(--event-color);
-  background: var(--event-color);
+.event-completion ~ .schedule-event-content {
+  padding-inline-start: calc(var(--row-inset) + var(--completion-size) + 8px);
 }
-.event-color:has(svg) {
-  width: 16px;
-  background: transparent;
-  display: flex;
-  align-items: center;
+.plan-row > .schedule-event-content {
+  padding-inline-end: calc(var(--row-inset) + var(--cancel-size));
+}
+.schedule-event-content:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--event-color) 12%, transparent);
+}
+.schedule-event-content:active:not(:disabled) {
+  background: color-mix(in srgb, var(--event-color) 22%, transparent);
+  transform: none;
+}
+.schedule-event-content:focus-visible {
+  outline-offset: -2px;
 }
 .event-description {
   display: grid;
@@ -135,7 +145,8 @@ const emit = defineEmits<{
   gap: 5px;
 }
 .event-description strong {
-  font-size: 13px;
+  font-size: 15px;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 .event-description small {
@@ -147,47 +158,27 @@ const emit = defineEmits<{
   text-decoration: line-through;
   color: var(--muted);
 }
-.schedule-event-actions {
-  display: flex;
-  align-items: center;
-  padding: 6px;
-}
-.compact .schedule-event-content {
-  padding: 9px;
-  gap: 7px;
-}
-.compact .event-description strong {
-  font-size: 12px;
-}
-</style>
-
-<style scoped>
-.schedule-event-row {
-  align-items: flex-start;
-  border: 0;
-  border-radius: 10px;
-  padding: 14px;
-  background: color-mix(in srgb, var(--event-color) 12%, var(--bg));
-}
-.schedule-event-row.course {
-  border-radius: 0;
-}
-.schedule-event-content,
-.compact .schedule-event-content {
-  padding: 0;
-  align-items: flex-start;
+.event-completion,
+.event-cancel {
+  align-self: start;
+  z-index: 1;
+  margin-block-start: var(--row-inset);
 }
 .event-completion {
-  flex: none;
-  width: 24px;
-  min-width: 24px;
+  justify-self: start;
+  margin-inline-start: var(--row-inset);
+  width: var(--completion-size);
+  min-width: var(--completion-size);
   height: 26px;
   min-height: 26px;
   padding: 1px 3px;
-  margin-right: 8px;
-  border: 0;
-  background: transparent;
   color: var(--muted);
+}
+.event-cancel {
+  justify-self: end;
+  margin-inline-end: var(--row-inset);
+  width: var(--cancel-size);
+  height: var(--cancel-size);
 }
 .completed {
   opacity: 0.65;
@@ -198,10 +189,14 @@ const emit = defineEmits<{
 .event-color {
   width: 20px;
   min-height: 20px;
-  background: transparent;
+  flex-shrink: 0;
+  color: var(--event-color);
   display: flex;
   justify-content: center;
   align-items: center;
+}
+.event-color:has(svg) {
+  width: 16px;
 }
 .event-color:empty::before {
   content: '';
@@ -209,10 +204,6 @@ const emit = defineEmits<{
   height: 6px;
   border-radius: 50%;
   background: var(--event-color);
-}
-.event-description strong {
-  font-size: 15px;
-  font-weight: 500;
 }
 .event-location {
   display: flex;
@@ -230,9 +221,13 @@ const emit = defineEmits<{
   overflow: hidden;
 }
 .compact {
-  padding: 0;
+  --row-inset: 0px;
+  --completion-size: 16px;
   background: transparent;
   border-radius: 0;
+}
+.compact .schedule-event-content {
+  padding-block: 3px;
 }
 .compact .event-description strong {
   font-size: 12px;
@@ -241,9 +236,6 @@ const emit = defineEmits<{
   font-size: 10px;
 }
 .compact .event-completion {
-  width: 16px;
-  min-width: 16px;
-  margin-right: 8px;
   padding: 0;
   height: 20px;
   min-height: 20px;

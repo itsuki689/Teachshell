@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { swiftSeconds } from '../shared/plans.ts';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const executable = process.env.TEACHSHELF_EXECUTABLE;
 if (executable && !path.isAbsolute(executable))
@@ -62,6 +63,13 @@ async function beginDrag(source, target) {
   await page.mouse.move(rect.x + Math.min(30, rect.width / 2), rect.y + grab);
   await page.mouse.down();
   await page.mouse.move(target.x, target.y + grab + 1, { steps: 12 });
+  return grab;
+}
+async function dragToWeekEdge(card, direction, minute) {
+  const grid = await page.locator('.timeline-board .timeline-grid').boundingBox();
+  const monday = await page.locator('.timeline-day').first().getAttribute('data-day');
+  const { y } = await point(monday, minute);
+  return beginDrag(card, { x: direction < 0 ? grid.x + 3 : grid.x + grid.width - 3, y });
 }
 async function move(source, day, minute) {
   const target = await point(day, minute);
@@ -397,10 +405,7 @@ try {
       const first = (await snapshot()).state.timetableTerms[0].reschedules.find(
         (r) => r.meetingID === meetingID,
       );
-      assert.equal(
-        first.originalDate,
-        (Date.parse('2026-09-07T00:00:00+08:00') - 978307200000) / 1000,
-      );
+      assert.equal(first.originalDate, swiftSeconds('2026-09-07T00:00:00+08:00'));
       const a = await point('2026-09-07', 610),
         b = await point('2026-09-07', 670);
       await resize('高等数学 A', 'end', b.y - a.y + 1);
@@ -451,7 +456,6 @@ try {
   await check(
     'Recurring plan dragging changes only one execution time while preserving deadline and the following occurrence',
     async () => {
-      const seconds = (s) => (Date.parse(s) - 978307200000) / 1000;
       await page.evaluate(
         ({ start, end, deadline }) =>
           window.teachshelf.savePlan({
@@ -466,9 +470,9 @@ try {
             repeatRule: { frequency: 'weekly', interval: 1 },
           }),
         {
-          start: seconds('2026-09-07T12:10:00+08:00'),
-          end: seconds('2026-09-07T13:05:00+08:00'),
-          deadline: seconds('2026-09-08T22:00:00+08:00'),
+          start: swiftSeconds('2026-09-07T12:10:00+08:00'),
+          end: swiftSeconds('2026-09-07T13:05:00+08:00'),
+          deadline: swiftSeconds('2026-09-08T22:00:00+08:00'),
         },
       );
       await page.getByLabel('编辑固定课程与计划', { exact: true }).uncheck();
@@ -511,6 +515,121 @@ try {
       await plan.waitFor();
       assert.equal(await plan.getAttribute('data-start'), '730');
       assert.equal(await plan.getAttribute('data-end'), '785');
+    },
+  );
+  await check(
+    'An edge turn keeps a recurring occurrence captured and saves only its drop in the next week',
+    async () => {
+      const card = page.locator('.timeline-event').filter({ hasText: '重复拖动计划' });
+      const id = await card.getAttribute('data-event-id');
+      const before = await snapshot();
+      const original = before.state.tasks.find((task) => task.title === '重复拖动计划');
+      const grab = await dragToWeekEdge(card, 1, 610);
+      await page.locator('.timeline-day[data-day="2026-09-21"]').waitFor();
+      const destination = await point('2026-09-22', 610);
+      await page.mouse.move(destination.x, destination.y + grab + 1);
+      await page.locator('.timeline-drop[data-day="2026-09-22"]').waitFor();
+      assert.equal(await page.locator('.week-drop-label').innerText(), '09/22 · 10:10–11:05');
+      assert.equal(await page.getByLabel('课表周次', { exact: true }).inputValue(), '3');
+      assert.equal((await snapshot()).revision, before.revision);
+      await page.waitForFunction(() => {
+        const drop = document.querySelector('.timeline-drop').getBoundingClientRect();
+        const day = document
+          .querySelector('.timeline-day[data-day="2026-09-22"]')
+          .getBoundingClientRect();
+        return Math.abs(drop.left - day.left) < 1 && Math.abs(drop.right - day.right) < 1;
+      });
+      await page.screenshot({ path: path.join(evidence, 'schedule-cross-week-drop.png') });
+      await page.mouse.up();
+      const date = swiftSeconds('2026-09-22T10:10:00+08:00');
+      const saved = await until((state) =>
+        state.tasks
+          .find((task) => task.id === original.id)
+          .exceptions?.some((e) => e.startsAt === date),
+      );
+      const task = saved.state.tasks.find((item) => item.id === original.id);
+      const moved = task.exceptions.find((exception) => exception.startsAt === date);
+      assert.equal(moved.originalDate, swiftSeconds('2026-09-14T12:10:00+08:00'));
+      assert.equal(moved.endsAt - moved.startsAt, 55 * 60);
+      assert.deepEqual(
+        task.exceptions.filter((e) => e !== moved),
+        original.exceptions,
+      );
+      assert.equal(task.deadline, original.deadline);
+      assert.equal(task.startsAt, original.startsAt);
+      await waitCard(id, 'start', 610);
+      assert.equal(
+        await page
+          .locator(`.timeline-day[data-day="2026-09-22"] .timeline-event[data-event-id="${id}"]`)
+          .count(),
+        1,
+      );
+      assert.equal(
+        await page
+          .locator('.timeline-day[data-day="2026-09-21"] .timeline-event[data-kind="plan"]')
+          .getAttribute('data-start'),
+        '730',
+      );
+    },
+  );
+  await check(
+    'Fixed plan locks, cancellation, multi-week backward drops and stale snapshots survive paging',
+    async () => {
+      const title = '跨周固定计划';
+      await page.evaluate(
+        (title) =>
+          window.teachshelf.savePlan({
+            title,
+            origin: 'fixed',
+            hasExecutionTime: true,
+            isAllDay: false,
+            showOnCalendar: true,
+            startsAt: '2026-09-22T14:00:00+08:00',
+            endsAt: '2026-09-22T14:45:00+08:00',
+          }),
+        title,
+      );
+      const card = page.locator('.timeline-event').filter({ hasText: title });
+      await card.waitFor();
+      const before = await snapshot();
+      await dragToWeekEdge(card, -1, 610);
+      assert.equal(await page.locator('.week-drag-edge').count(), 0);
+      await page.mouse.up();
+      assert.equal((await snapshot()).revision, before.revision);
+      await page.getByLabel('编辑固定课程与计划', { exact: true }).check();
+
+      await dragToWeekEdge(card, -1, 610);
+      await page.locator('.timeline-day[data-day="2026-09-14"]').waitFor();
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+      await card.waitFor();
+      assert.equal(await page.getByLabel('课表周次', { exact: true }).inputValue(), '3');
+      assert.equal((await snapshot()).revision, before.revision);
+
+      await dragToWeekEdge(card, -1, 610);
+      await page.locator('.timeline-drop[data-day="2026-09-07"]').waitFor();
+      await page.mouse.up();
+      const start = swiftSeconds('2026-09-07T10:10:00+08:00');
+      const saved = await until((state) =>
+        state.tasks.some((t) => t.title === title && t.startsAt === start),
+      );
+      assert.equal(saved.state.tasks.find((t) => t.title === title).endsAt, start + 45 * 60);
+      await page
+        .locator('.timeline-day[data-day="2026-09-07"] .timeline-event')
+        .filter({ hasText: title })
+        .waitFor();
+
+      await dragToWeekEdge(card, 1, 610);
+      await page.locator('.timeline-day[data-day="2026-09-14"]').waitFor();
+      await page.evaluate(
+        (id) => window.teachshelf.updateCourse(id, { teacher: '跨周并发保护' }),
+        saved.state.courses[0].id,
+      );
+      await page.locator('.timeline-drag-preview').waitFor({ state: 'hidden' });
+      await page.mouse.up();
+      await card.waitFor();
+      assert.deepEqual((await snapshot()).state.tasks, saved.state.tasks);
+      assert.equal(await page.getByLabel('课表周次', { exact: true }).inputValue(), '1');
     },
   );
   await check(

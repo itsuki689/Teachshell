@@ -51,6 +51,8 @@ for (const input of [
     title: '普通活动',
     startsAt: '2026-10-26T09:00:00+08:00',
     endsAt: '2026-10-26T10:00:00+08:00',
+    location: '自习室',
+    content: '整理讲义并复习本周笔记。',
     showInMonth: false,
   },
   {
@@ -207,6 +209,60 @@ try {
     },
   );
   await check(
+    'Agenda card padding opens the plan or course and status controls keep their own hit areas',
+    async () => {
+      for (const [label, dialog] of [
+        ['编辑计划 普通活动', '编辑计划'],
+        ['查看课程 统一日历课程', '课程详情'],
+      ]) {
+        const open = b(label);
+        const row = page.locator('.schedule-day-view .schedule-event-row').filter({ has: open });
+        await row.scrollIntoViewIfNeeded();
+        const coverage = await row.evaluate((el) => {
+          const primary = el.querySelector('.schedule-event-content');
+          const box = el.getBoundingClientRect();
+          const hit = (x, y) => document.elementFromPoint(x, y)?.closest('button');
+          return {
+            padding: [box.left + 6, box.right - 6].every((x) =>
+              [box.top + 6, box.bottom - 6].every((y) => hit(x, y) === primary),
+            ),
+            actions: [...el.querySelectorAll('.icon-button')].every((button) => {
+              const r = button.getBoundingClientRect();
+              return hit(r.left + r.width / 2, r.top + r.height / 2) === button;
+            }),
+          };
+        });
+        assert.deepEqual(coverage, { padding: true, actions: true }, label);
+        const box = await row.boundingBox();
+        const position = { x: box.width / 2, y: box.height - 5 };
+        await row.hover({ position });
+        assert.ok(await open.evaluate((el) => el.matches(':hover')));
+        if (dialog === '编辑计划')
+          await page.screenshot({ path: path.join(evidence, 'schedule-day-card-hover.png') });
+        await row.click({ position });
+        const opened = page.getByRole('dialog', { name: dialog, exact: true });
+        await opened.waitFor();
+        await page.keyboard.press('Escape');
+        await opened.waitFor({ state: 'hidden' });
+      }
+      await b('取消计划 普通活动').click();
+      const cancel = page.getByRole('dialog', { name: '取消计划', exact: true });
+      await cancel.waitFor();
+      assert.equal(await page.getByRole('dialog', { name: '编辑计划', exact: true }).count(), 0);
+      await page.keyboard.press('Escape');
+      await cancel.waitFor({ state: 'hidden' });
+      await b('完成计划 普通活动').click();
+      await b('恢复待完成 普通活动').click();
+      await b('完成计划 普通活动').waitFor();
+      await b('编辑计划 普通活动').focus();
+      await page.keyboard.press('Space');
+      const editor = page.getByRole('dialog', { name: '编辑计划', exact: true });
+      await editor.waitFor();
+      await page.keyboard.press('Escape');
+      await editor.waitFor({ state: 'hidden' });
+    },
+  );
+  await check(
     'Shared source and course filters remain effective after changing calendar modes',
     async () => {
       await page.getByLabel('固定', { exact: true }).uncheck();
@@ -313,12 +369,15 @@ try {
       await app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()[0].setBounds({ width: 1020, height: 680 }),
       );
+      await jumpScheduleDate(page, '2026-10-26');
       for (const [name, button] of [
         ['month-dark-minimum', '计划月历视图'],
         ['day-dark-minimum', '计划日程视图'],
         ['week-dark-minimum', '查看课表'],
       ]) {
         await mode(button);
+        if (button === '计划日程视图')
+          await b('编辑计划 普通活动').hover({ position: { x: 8, y: 8 } });
         await capture(name);
       }
       await mode('计划月历视图');

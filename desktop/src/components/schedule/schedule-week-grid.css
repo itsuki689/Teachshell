@@ -185,6 +185,45 @@
   border-color: #a76a1f;
   background: color-mix(in srgb, #ce9b43 20%, var(--bg));
 }
+.week-drop-label {
+  position: absolute;
+  left: 0;
+  z-index: 11;
+  pointer-events: none;
+  width: max-content;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.week-drop-label.align-end {
+  left: auto;
+  right: 0;
+}
+.week-drag-edge {
+  --edge-tint: color-mix(in srgb, var(--accent) 14%, transparent);
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  color: var(--accent);
+  background: linear-gradient(to left, var(--edge-tint), transparent);
+}
+.week-drag-edge.previous {
+  left: 0;
+  right: auto;
+  background: linear-gradient(to right, var(--edge-tint), transparent);
+}
+.week-drag-edge.active {
+  --edge-tint: color-mix(in srgb, var(--accent) 42%, transparent);
+}
 .timeline-drop span {
   font-size: 10px;
 }

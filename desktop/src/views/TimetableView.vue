@@ -27,7 +27,7 @@ const ui = useWorkspaceUI();
 const store = useLibrary();
 const api = window.teachshelf;
 const calendar = useScheduleCalendar();
-const { scheduleMode, selected, selectedDay, filters, monthEvents } = calendar;
+const { scheduleMode, selected, selectedDay, displayDay, filters, monthEvents } = calendar;
 const cursor = useScheduleCursor(),
   { today } = cursor;
 const projection = useWeekTimeline(calendar);
@@ -141,7 +141,7 @@ async function applyStatus() {
     @wheel="navigation.scheduleWheel"
     class="workspace timetable-workspace schedule-workspace"
     :data-view="scheduleMode"
-    :data-day="ui.day"
+    :data-day="displayDay"
     :data-selected-day="selectedDay ?? ''"
   >
     <Modal

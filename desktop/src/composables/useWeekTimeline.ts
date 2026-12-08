@@ -37,6 +37,7 @@ export interface TimelineEvent {
 export function useWeekTimeline({
   term,
   week,
+  displayDay,
   scheduleMode,
   undatedWeek,
   filters,
@@ -95,7 +96,7 @@ export function useWeekTimeline({
     });
   // Selecting another day in this week only updates the inspector and highlight.
   // It must not project and lay out all three mounted weeks again.
-  const weekAnchor = computed(() => scheduleWeekDays(ui.day)[0]);
+  const weekAnchor = computed(() => scheduleWeekDays(displayDay.value)[0]);
   const days = computed(() => makeDays(weekAnchor.value));
   const sections = computed(() =>
     Math.min(

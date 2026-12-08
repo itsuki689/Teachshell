@@ -4,6 +4,8 @@ import type { WeekTimeline, TimelineEvent } from '../../composables/useWeekTimel
 import type { WeekPointer } from '../../composables/useWeekPointer';
 import type { ScheduleNavigation } from '../../composables/useScheduleNavigation';
 import type { useScheduleCursor } from '../../composables/useScheduleCursor';
+import { weekDragEdgeWidth } from '../../composables/useWeekDragPaging';
+import { ChevronLeft, ChevronRight } from 'lucide-vue-next';
 import { scheduleClock as clock } from '../../../shared/schedule';
 import { useLibrary } from '../../stores/library';
 import ScheduleTimeCursor from '../ScheduleTimeCursor.vue';
@@ -19,14 +21,16 @@ const emit = defineEmits<{
   create: [day: string];
   edit: [event: TimelineEvent];
 }>();
-const { term, selectedDay, undatedWeek, selectDay } = props.calendar;
+const { term, selectedDay, previewWeekDay, undatedWeek, selectDay } = props.calendar;
 const { weekPages, grid, timelineBody, restBands, timeline } = props.projection;
 const {
   drag,
+  pagingEdge,
   creation,
   chosen,
   fixedEditing,
   clearDrag,
+  lostCapture,
   clearCanvasSelection,
   chooseEvent,
   eventStyle,
@@ -42,7 +46,12 @@ const store = useLibrary();
 </script>
 
 <template>
-  <div class="timetable-scroll timeline-canvas" :ref="projection.scroll" @scroll="clearDrag">
+  <div
+    class="timetable-scroll timeline-canvas"
+    :ref="projection.scroll"
+    @scroll="clearDrag"
+    @lostpointercapture="lostCapture"
+  >
     <div
       class="week-viewport"
       :class="{ 'capturing-week': capturingWeek }"
@@ -192,7 +201,6 @@ const store = useLibrary();
                     : day.key + ' 时间网格，拖动空白处新建安排'
                 "
                 @pointerdown="startCreation($event, day.key)"
-                @lostpointercapture="clearDrag"
                 @keydown.enter.self.prevent="!undatedWeek && emit('create', day.key)"
               >
                 <div
@@ -269,13 +277,14 @@ const store = useLibrary();
                         ? ' · 跨天安排，请双击编辑完整时间'
                         : item.fixed && !fixedEditing
                           ? ' · 开启编辑固定课程与计划后可拖动'
-                          : ' · 拖动调整本次时间')
+                          : item.plan
+                            ? ' · 拖动调整本次时间，停在左右边缘可翻周'
+                            : ' · 拖动调整本次时间')
                     "
                     @pointerdown="startDrag($event, item)"
                     @click="chooseEvent(item)"
                     @keydown="timeKey($event, item)"
                     @dblclick="emit('edit', item)"
-                    @lostpointercapture="clearDrag"
                   >
                     <strong v-if="item.height >= 12">{{ item.title }}</strong
                     ><small v-if="item.height >= 48" class="card-detail"
@@ -309,7 +318,6 @@ const store = useLibrary();
                         (edge === 'start' ? '调整开始' : '调整结束') + '；方向键或 +/- 微调 1 分钟'
                       "
                       @pointerdown.stop="startDrag($event, item, edge)"
-                      @lostpointercapture="clearDrag"
                       @keydown="timeKey($event, item, edge)"
                     >
                       <span />
@@ -331,7 +339,7 @@ const store = useLibrary();
                 }"
               >
                 <strong>{{ drag.event.title }}</strong
-                ><small>{{
+                ><small v-if="!previewWeekDay">{{
                   drag.event.location ||
                   `${clock(drag.event.range.start)}–${clock(drag.event.range.end)}`
                 }}</small>
@@ -339,6 +347,7 @@ const store = useLibrary();
               <div
                 v-if="page.offset === 0 && drag?.active && drag.target"
                 class="timeline-drop"
+                :data-day="page.days[drag.target.dayIndex].key"
                 :class="{ conflict: targetConflicts.length }"
                 :style="{
                   left: (drag.target.dayIndex * 100) / 7 + '%',
@@ -348,12 +357,37 @@ const store = useLibrary();
                 }"
                 aria-label="拖动目标"
               >
-                <strong
+                <strong v-if="!previewWeekDay"
                   >{{ clock(drag.target.range.start) }}–{{ clock(drag.target.range.end) }}</strong
                 ><span v-if="targetConflicts.length"
                   >与 {{ targetConflicts.length }} 项重叠，保留并列</span
                 >
               </div>
+              <span
+                v-if="page.offset === 0 && previewWeekDay && drag?.target"
+                class="week-drop-label"
+                :class="{ 'align-end': drag.target.dayIndex > 3 }"
+                :style="{
+                  gridColumn: `${drag.target.dayIndex + 1} / span 1`,
+                  top: Math.max(2, timeline.y(drag.target.range.start) - 24) + 'px',
+                }"
+                >{{ page.days[drag.target.dayIndex].key.slice(5).replace('-', '/') }} ·
+                {{ clock(drag.target.range.start) }}–{{ clock(drag.target.range.end) }}</span
+              >
+              <template
+                v-if="page.offset === 0 && drag?.active && drag.edge === 'move' && drag.event.plan"
+              >
+                <div
+                  v-for="step in [-1, 1] as const"
+                  :key="step"
+                  class="week-drag-edge"
+                  :class="{ previous: step === -1, active: pagingEdge === step }"
+                  :style="{ width: weekDragEdgeWidth + 'px' }"
+                  aria-hidden="true"
+                >
+                  <ChevronLeft v-if="step === -1" :size="16" /><ChevronRight v-else :size="16" />
+                </div>
+              </template>
             </div>
           </div>
         </div>

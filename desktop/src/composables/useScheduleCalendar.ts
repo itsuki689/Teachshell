@@ -24,6 +24,10 @@ export function useScheduleCalendar() {
   const { timetableTermID: selected, scheduleMode, scheduleFilters: filters } = storeToRefs(ui);
   const selectedEventID = ref(''),
     selectedDay = ref<string>();
+  const previewWeekDay = ref<string>();
+  const displayDay = computed(() =>
+    scheduleMode.value === 'week' ? (previewWeekDay.value ?? ui.day) : ui.day,
+  );
   // ui.day is the navigation anchor; only a deliberate date/card action highlights a day.
   function clearSelection() {
     selectedDay.value = undefined;
@@ -37,7 +41,7 @@ export function useScheduleCalendar() {
   const terms = computed(() => store.state.timetableTerms as unknown as TimetableTerm[]),
     term = computed(() => terms.value.find((t) => t.id === selected.value));
   const academicWeek = computed(() =>
-    term.value ? timetableWeek(term.value, ui.day + 'T00:00:00+08:00') : undefined,
+    term.value ? timetableWeek(term.value, displayDay.value + 'T00:00:00+08:00') : undefined,
   );
   const undatedWeek = computed(
     () => scheduleMode.value === 'week' && !!term.value && term.value.weekOneMonday == null,
@@ -49,7 +53,9 @@ export function useScheduleCalendar() {
   const eventsOn = (day: string, month = false) => eventReader.value(day, month);
   const selectedEvents = computed(() => eventsOn(ui.day, scheduleMode.value === 'month'));
   const hasDaySelection = computed(
-    () => scheduleMode.value !== 'week' || (!!selectedDay.value && !undatedWeek.value),
+    () =>
+      scheduleMode.value !== 'week' ||
+      (!!selectedDay.value && !undatedWeek.value && !previewWeekDay.value),
   );
   const monthEvents = computed(() =>
     Object.fromEntries(scheduleMonthDays(ui.day).map((day) => [day, eventsOn(day, true)])),
@@ -59,7 +65,7 @@ export function useScheduleCalendar() {
     get: () => {
       const t = term.value;
       if (!t) return 1;
-      const candidate = timetableWeek(t, ui.day + 'T00:00:00+08:00') ?? ui.weekFor(t.id) ?? 1;
+      const candidate = academicWeek.value ?? ui.weekFor(t.id) ?? 1;
       return Math.min(t.weekCount, Math.max(1, candidate));
     },
     set: (value: number) => {
@@ -95,7 +101,7 @@ export function useScheduleCalendar() {
       filters.value.courseID = '';
   });
   const freeMeetings = computed(() =>
-    scheduleFreeMeetings(ui.day, rawState.value, selection.value, week.value),
+    scheduleFreeMeetings(displayDay.value, rawState.value, selection.value, week.value),
   );
   const selectedLabel = computed(() =>
     new Date(ui.day + 'T00:00:00+08:00').toLocaleDateString('zh-CN', {
@@ -110,7 +116,7 @@ export function useScheduleCalendar() {
       ? `${ui.day.slice(0, 4)} 年 ${Number(ui.day.slice(5, 7))} 月`
       : scheduleMode.value === 'agenda'
         ? selectedLabel.value
-        : scheduleWeekDays(ui.day)
+        : scheduleWeekDays(displayDay.value)
             .filter((_, index) => index === 0 || index === 6)
             .map((day) => `${Number(day.slice(5, 7))}月${Number(day.slice(8))}日`)
             .join('–'),
@@ -132,6 +138,8 @@ export function useScheduleCalendar() {
     eventsOn,
     selectedDay,
     selectedEventID,
+    previewWeekDay,
+    displayDay,
     hasDaySelection,
     selectedEvents,
     monthEvents,

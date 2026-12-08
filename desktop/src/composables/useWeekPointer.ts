@@ -1,5 +1,6 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { shanghaiDay, shanghaiDayKey } from '../../shared/timetable';
+import { shiftScheduleDay } from '../../shared/schedule';
 import {
   timelineDrop,
   resizedRange,
@@ -10,6 +11,7 @@ import { scheduleTitleLines } from '../../shared/schedule-presentation';
 import { quickPlanRange } from '../../shared/schedule-quick-add';
 import type { WorkspaceGuard } from '../../shared/api';
 import { useWeekTimeEditing } from './useWeekTimeEditing';
+import { useWeekDragPaging } from './useWeekDragPaging';
 import { useLibrary } from '../stores/library';
 import { useWorkspaceUI } from '../stores/workspace-ui';
 import type { ScheduleCalendar } from './useScheduleCalendar';
@@ -42,6 +44,8 @@ export function useWeekPointer(
   const {
     selectedEventID,
     selectedDay,
+    previewWeekDay,
+    displayDay,
     clearSelection,
     undatedWeek,
     term,
@@ -55,6 +59,21 @@ export function useWeekPointer(
   const drag = ref<DragState>();
   let capture: HTMLElement | undefined,
     suppressClickUntil = 0;
+  const paging = useWeekDragPaging((direction) => {
+    const state = drag.value;
+    if (!state?.target || store.busy || !store.isCurrentGuard(state.guard)) return false;
+    const next = shiftScheduleDay(displayDay.value, 'week', direction);
+    if (next === displayDay.value) return false;
+    previewWeekDay.value = next === ui.day ? undefined : next;
+    state.target = dragTarget(
+      {
+        clientX: state.originX + state.translation.x,
+        clientY: state.originY + state.translation.y,
+      },
+      state,
+    );
+    return !!state.target;
+  });
   const { applyEventTime, canNudge, nudgeChosen, timeKey } = useWeekTimeEditing(
     calendar,
     projection,
@@ -116,6 +135,8 @@ export function useWeekPointer(
     if (event.button === 0) suppressClickUntil = 0;
     if (
       event.button !== 0 ||
+      drag.value ||
+      creation.value ||
       item.virtualMeetingID ||
       item.clipped ||
       store.busy ||
@@ -149,10 +170,13 @@ export function useWeekPointer(
     };
     event.preventDefault();
   }
-  function dragTarget(event: PointerEvent, state: DragState) {
-    const canvas = grid.value,
-      viewport = scroll.value;
-    if (!canvas || !viewport) return;
+  function dragTarget(
+    event: Pick<PointerEvent, 'clientX' | 'clientY'>,
+    state: DragState,
+    rect = grid.value?.getBoundingClientRect(),
+  ) {
+    const viewport = scroll.value;
+    if (!rect || !viewport) return;
     if (state.edge !== 'move') {
       const initial = timeline.value.y(state.event.range[state.edge]);
       const position = Math.max(
@@ -169,8 +193,7 @@ export function useWeekPointer(
         ? { date: shanghaiDay(state.event.date), dayIndex, range }
         : undefined;
     }
-    const rect = canvas.getBoundingClientRect(),
-      visible = viewport.getBoundingClientRect();
+    const visible = viewport.getBoundingClientRect();
     if (
       event.clientX < visible.left ||
       event.clientX >= visible.right ||
@@ -241,7 +264,8 @@ export function useWeekPointer(
       event.button !== 0 ||
       store.busy ||
       !filters.value.showsActivities ||
-      drag.value
+      drag.value ||
+      creation.value
     )
       return;
     const expected = store.workspaceGuard(),
@@ -290,17 +314,35 @@ export function useWeekPointer(
         (state.edge === 'move' ? 6 : 2)
     )
       return;
+    if (!state.active && state.edge === 'move' && state.event.plan && grid.value) {
+      // The source card unmounts on a week turn. The central grid survives it.
+      capture = grid.value;
+      capture.setPointerCapture(state.pointerID);
+    }
     state.active = true;
     state.translation = { x: event.clientX - state.originX, y: event.clientY - state.originY };
     selectedEventID.value = state.event.id;
-    state.target = dragTarget(event, state);
+    const rect = grid.value?.getBoundingClientRect();
+    state.target = dragTarget(event, state, rect);
+    paging.track(
+      event.clientX,
+      state.edge === 'move' && state.event.plan && state.target ? rect : undefined,
+    );
     event.preventDefault();
   }
   function clearDrag() {
     resetDragState(true);
   }
-  function resetDragState(animate: boolean) {
+  function cancelPointer(event: PointerEvent) {
+    if ((drag.value ?? creation.value)?.pointerID === event.pointerId) clearDrag();
+  }
+  function lostCapture(event: PointerEvent) {
+    if (event.target === capture) cancelPointer(event);
+  }
+  function resetDragState(animate: boolean, keepWeek = false) {
     const settle = animate && drag.value?.active ? capturePointerPosition() : undefined;
+    paging.stop();
+    if (!keepWeek) previewWeekDay.value = undefined;
     const pending = creation.value;
     creation.value = undefined;
     if (pending && capture?.hasPointerCapture(pending.pointerID))
@@ -365,20 +407,24 @@ export function useWeekPointer(
     if (!state || event.pointerId !== state.pointerID) return;
     const target = state.active ? dragTarget(event, state) : undefined;
     const settle = state.active ? capturePointerPosition() : undefined;
-    resetDragState(false);
+    resetDragState(false, !!target);
     if (!target) {
       if (settle) await settle(280);
       return;
     }
-    await applyEventTime(
-      state.event,
-      target.date,
-      target.range,
-      state.guard,
-      state.termID,
-      state.edge === 'move' ? 340 : 280,
-      settle,
-    );
+    try {
+      await applyEventTime(
+        state.event,
+        target.date,
+        target.range,
+        state.guard,
+        state.termID,
+        state.edge === 'move' ? 340 : 280,
+        settle,
+      );
+    } finally {
+      previewWeekDay.value = undefined;
+    }
   }
   function resizeStyle(
     item: TimelineEvent & { top: number; height: number; lane: number; laneCount: number },
@@ -451,17 +497,18 @@ export function useWeekPointer(
   onMounted(() => {
     window.addEventListener('pointermove', movePointer);
     window.addEventListener('pointerup', endPointer);
-    window.addEventListener('pointercancel', clearDrag);
+    window.addEventListener('pointercancel', cancelPointer);
   });
   onUnmounted(() => {
     clearDrag();
     window.removeEventListener('pointermove', movePointer);
     window.removeEventListener('pointerup', endPointer);
-    window.removeEventListener('pointercancel', clearDrag);
+    window.removeEventListener('pointercancel', cancelPointer);
   });
   return {
     fixedEditing,
     drag,
+    pagingEdge: paging.edge,
     creation,
     chosen,
     targetConflicts,
@@ -469,6 +516,7 @@ export function useWeekPointer(
     toggleQuickPlans,
     undoTimetable,
     clearDrag,
+    lostCapture,
     clearCanvasSelection,
     startCreation,
     startDrag,
