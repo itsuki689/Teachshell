@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 /** SDK v1 for reviewed, bundled plugins. This API is not an arbitrary JavaScript sandbox. */
 import { pluginAPIVersion, pluginPermissions } from './contracts.ts';
-import type { JsonValue, PluginManifest, PluginPolicy } from './contracts.ts';
+import type { JsonValue, PluginManifest, PluginPermission, PluginPolicy } from './contracts.ts';
 export * from './contracts.ts';
 
 export interface PluginContext {
+  readonly permissions?: readonly PluginPermission[];
   readonly signal: AbortSignal;
   readonly storage: {
     get(key: string): Promise<JsonValue | undefined>;

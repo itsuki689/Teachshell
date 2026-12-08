@@ -11,6 +11,8 @@ Standalone TypeScript contracts, manifest validation and examples under the [MIT
 | `index.ts` | 声明校验及随包插件定义 / Manifest validation and bundled-plugin helpers |
 | `examples/` | MIT 许可示例 / MIT-licensed examples |
 
+学校示例只需网站和课表权限即可导入。另授予 `storage` 后才记录激活次数。实现解析器时可用 `ExternalTimetableData` 和 `ExternalTimetableCourse` 检查学期、课程、周次及节次字段。
+
 第三方插件通过 `globalThis.teachshellPlugin` 暴露实现，应用不加载插件的 Node/npm 依赖。SDK 的 MIT 许可不改变主程序的 MPL-2.0，也不决定独立插件作者对其作品选择的许可证。插件宿主、沙箱和管理界面仍属于主程序。
 
 Third-party scripts expose `globalThis.teachshellPlugin`; the host does not load their Node/npm dependencies. The SDK's MIT license does not change the application's MPL-2.0 license or prescribe a license for independently authored plugins. The plugin host, sandbox and management UI remain part of the application.

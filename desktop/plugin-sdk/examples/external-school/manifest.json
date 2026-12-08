@@ -2,7 +2,7 @@
   "id": "example-school",
   "name": "示例学校课表",
   "description": "用于演示签名插件包、私有设置和网页 DOM 快照解析的课表插件。",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "apiVersion": 1,
   "permissions": ["website.open", "timetable.read", "timetable.import", "storage"],
   "allowedHosts": ["portal.example.edu"]

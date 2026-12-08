@@ -4,10 +4,12 @@
  * one ordinary script and assign its implementation to globalThis.teachshellPlugin.
  * The application never loads the package as a Node/npm module.
  */
-import type { JsonValue } from './contracts.ts';
+import type { JsonValue, PluginPermission } from './contracts.ts';
 export type { JsonValue } from './contracts.ts';
 
 export interface ExternalPluginContext {
+  /** Grants for this activation. Earlier v1 hosts omit this list. */
+  readonly permissions?: readonly PluginPermission[];
   /** Aborted when the current plugin session is being stopped. */
   readonly signal: AbortSignal;
   /** Requires the storage grant; values belong only to this plugin and library. */
@@ -26,8 +28,28 @@ export interface ExternalTimetablePage {
   readonly url: string;
 }
 
-/** Must follow the host's existing timetable JSON format; the host validates it. */
-export type ExternalTimetableData = { [key: string]: JsonValue };
+export interface ExternalTimetableCourse {
+  name: string;
+  weeks: number[];
+  /** 1–7 for Monday–Sunday, or 0 for a course without a fixed day. */
+  week_time?: number | null;
+  /** First teaching period, or 0 for a course without a fixed time. */
+  start_time: number;
+  /** Offset from the first period. A two-period class uses 1. */
+  time_count: number;
+  class_number?: string | null;
+  teacher?: string | null;
+  classroom?: string | null;
+  info?: string | null;
+  test_time?: string | null;
+  test_location?: string | null;
+}
+
+export interface ExternalTimetableData {
+  name: string;
+  courses: ExternalTimetableCourse[];
+  warnings?: string[];
+}
 
 export interface ExternalPlugin {
   activate?(context: ExternalPluginContext): void | Promise<void>;

@@ -36,6 +36,7 @@ const tests = [
   'website-access.e2e.mjs',
   'plugins.e2e.mjs',
   'external-plugins.e2e.mjs',
+  'plugin-examples.e2e.mjs',
   'workspace-sync.e2e.mjs',
   'e2e-component-sync.mjs',
   'settings-lifecycle.e2e.mjs',

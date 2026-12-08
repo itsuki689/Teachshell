@@ -22,7 +22,7 @@ let rateStarted = Date.now();
 let rateCalls = 0;
 let implementation:
   | {
-      activate: () => unknown;
+      activate: (permissions: readonly string[]) => unknown;
       parse: (input: { html: string; url: string }) => unknown;
       deactivate: () => unknown;
     }
@@ -101,7 +101,7 @@ contextBridge.exposeInMainWorld(
         throw new Error('插件实现注册无效');
       registered = true;
       implementation = {
-        activate: activate as () => unknown,
+        activate: activate as (permissions: readonly string[]) => unknown,
         parse: parse as (input: { html: string; url: string }) => unknown,
         deactivate: deactivate as () => unknown,
       };
@@ -129,7 +129,7 @@ const bootstrap = `(() => {
       }
     });
     bridge.register(
-      () => plugin.activate?.(context),
+      (permissions) => plugin.activate?.(Object.freeze({ ...context, permissions: Object.freeze([...permissions]) })),
       (input) => {
         if (controller.signal.aborted) throw new Error('插件会话已停止');
         if (typeof plugin.parseTimetable !== 'function') throw new Error('插件没有提供课表解析器');
@@ -162,6 +162,7 @@ ipcRenderer.on(control, async (_event, received: unknown) => {
     type?: unknown;
     id?: unknown;
     code?: unknown;
+    permissions?: string[];
     input?: unknown;
   };
   if (message.token !== token) return;
@@ -187,7 +188,7 @@ ipcRenderer.on(control, async (_event, received: unknown) => {
       script(message.code + '\n//# sourceURL=teachshell-external-plugin.js');
       script(bootstrap);
       if (!implementation || stopping) throw new Error('插件实现没有完成注册');
-      await implementation.activate();
+      await implementation.activate(message.permissions ?? []);
     } else if (message.type === 'parse') {
       if (!implementation || stopping) throw new Error('插件未激活');
       const input = message.input as { html?: unknown; url?: unknown };

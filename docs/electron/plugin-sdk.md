@@ -58,7 +58,8 @@
 ```js
 globalThis.teachshellPlugin = {
   async activate(context) {
-    // 仅在 storage 已授权时可用；私有设置可跨更新保留。
+    // 用户可单独启用计数。早期 v1 宿主会跳过这个可选功能。
+    if (!context.permissions?.includes("storage")) return;
     const count = await context.storage.get("activationCount");
     await context.storage.set(
       "activationCount",

@@ -380,6 +380,7 @@ export class PluginHost {
     entry.error = undefined;
     this.notify();
     const context: PluginContext = Object.freeze({
+      permissions: Object.freeze([...entry.policy.permissions]),
       signal: session.controller.signal,
       storage: Object.freeze({
         get: (key: string) => this.storage(entry, session.lease, 'get', key),

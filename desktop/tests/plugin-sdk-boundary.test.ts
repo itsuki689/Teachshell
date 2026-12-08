@@ -31,6 +31,18 @@ test('MIT SDK works when copied without host sources or node_modules', async (t)
     ],
     { cwd: sdk, stdio: 'pipe' },
   );
+  await fs.writeFile(
+    path.join(sdk, 'timetable.types.ts'),
+    `
+    import type { ExternalTimetableCourse, ExternalTimetableData } from './external.ts';
+    const course: ExternalTimetableCourse = { name: '课程', weeks: [1], week_time: 1, start_time: 2, time_count: 0 };
+    const term: ExternalTimetableData = { name: '秋季', courses: [course], warnings: [] };
+    // @ts-expect-error teaching periods are numbers
+    course.start_time = '2';
+    // @ts-expect-error a timetable must supply course rows
+    const incomplete: ExternalTimetableData = { name: term.name };
+  `,
+  );
   execFileSync(
     process.execPath,
     [
@@ -47,6 +59,7 @@ test('MIT SDK works when copied without host sources or node_modules', async (t)
       '--allowImportingTsExtensions',
       'index.ts',
       'external.ts',
+      'timetable.types.ts',
       'examples/remember-last-import.ts',
     ],
     { cwd: sdk, stdio: 'pipe' },

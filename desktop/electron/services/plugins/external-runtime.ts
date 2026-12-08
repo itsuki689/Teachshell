@@ -279,7 +279,10 @@ export class ExternalPluginRuntime {
             )
         )
           throw new Error('插件没有获得独立渲染进程');
-        await this.command(state, 'start', { code: this.options.code });
+        await this.command(state, 'start', {
+          code: this.options.code,
+          permissions: context.permissions ?? [],
+        });
         this.assertCurrent(state);
         state.activated = true;
         state.lastPong = Date.now();
