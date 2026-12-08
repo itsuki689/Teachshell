@@ -88,6 +88,45 @@ test('signed packages use canonical JSON, immutable verified metadata and key fi
   }
 });
 
+test('selection actions are signed, bounded and tied to their declared permissions', () => {
+  const action = { id: 'list', title: '清单', target: 'materials' } as const;
+  const manifest = {
+    ...original.manifest,
+    permissions: ['materials.selection.read'],
+    actions: [action],
+  } as const;
+  const pkg = make({ manifest });
+  assert.equal(Object.hasOwn(make().manifest, 'actions'), false);
+  assert.deepEqual(verifyPluginPackage(encode(pkg)).manifest.actions, [action]);
+  assert.ok(Object.isFrozen(pkg.manifest.actions) && Object.isFrozen(pkg.manifest.actions![0]));
+  const changed = JSON.parse(encode(pkg));
+  changed.manifest.actions[0].title = '另一个名称';
+  assert.throws(() => verifyPluginPackage(JSON.stringify(changed)), /签名/);
+  for (const actions of [
+    [action, action],
+    [{ ...action, id: '' }],
+    [{ ...action, title: ' ' }],
+    [{ ...action, title: 'x'.repeat(81) }],
+    [{ ...action, title: 'a\nb' }],
+    [{ ...action, target: 'plans' }],
+    [{ ...action, target: 'unknown' }],
+    [{ ...action, callback: 'ignored' }],
+    Array.from({ length: 13 }, (_, i) => ({ ...action, id: 'a' + i })),
+  ])
+    assert.throws(() => make({ manifest: { ...manifest, actions } as typeof manifest }));
+  assert.throws(() => make({ manifest: { ...manifest, permissions: [] } }), /权限/);
+  assert.throws(() => make({ manifest: { ...manifest, actions: [] } }), /权限/);
+  const mixed = make({
+    manifest: {
+      ...manifest,
+      permissions: [...manifest.permissions, 'website.open', 'timetable.read', 'timetable.import'],
+      allowedHosts: ['school.example.edu'],
+    },
+    adapter: { kind: 'timetable', entryURL: 'https://school.example.edu/', notice: '学校' },
+  });
+  assert.deepEqual(mixed.manifest.actions, [action]);
+});
+
 test('strict package validation rejects duplicate fields, incompatible APIs, unsafe versions and extra fields', () => {
   const encoded = encode(make());
   assert.throws(

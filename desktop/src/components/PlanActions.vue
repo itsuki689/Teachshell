@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from 'vue';
-import { Pencil, Trash2 } from 'lucide-vue-next';
-const props = defineProps<{ x: number; y: number; count: number }>();
-const emit = defineEmits<{ edit: []; remove: []; close: [] }>();
+import { Pencil, Trash2, Puzzle } from 'lucide-vue-next';
+import { pluginActionLimits } from '../../plugin-sdk/contracts';
+const props = defineProps<{ x: number; y: number; count: number; hasPluginActions: boolean }>();
+const emit = defineEmits<{ edit: []; remove: []; plugins: []; close: [] }>();
 const menu = ref<HTMLElement>();
 let previous: HTMLElement | null = null;
 function outside(event: PointerEvent) {
@@ -68,6 +69,15 @@ onUnmounted(() => {
     </button>
     <button role="menuitem" :disabled="!count" class="danger-text" @click="emit('remove')">
       <Trash2 :size="15" />删除所选计划
+    </button>
+    <button
+      v-if="hasPluginActions"
+      role="menuitem"
+      :disabled="count > pluginActionLimits.selection"
+      :title="count > pluginActionLimits.selection ? '每次最多选择 100 项计划' : undefined"
+      @click="emit('plugins')"
+    >
+      <Puzzle :size="15" />插件操作…
     </button>
   </div>
 </template>

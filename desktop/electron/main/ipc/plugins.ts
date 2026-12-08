@@ -17,8 +17,10 @@ import type { InstalledPluginPackage } from '../../services/plugins/packages.ts'
 import { ExternalPluginRuntime } from '../../services/plugins/external-runtime.ts';
 import { WebsiteAdapterRegistry } from '../../services/website/adapters/registry.ts';
 import type { PluginView } from '../../../shared/plugins.ts';
+import { pluginPermissions } from '../../../shared/plugins.ts';
 import type { WebsiteResult } from '../../../shared/api.ts';
 import { none, type IPCContext, type WorkspaceAccess } from './context.ts';
+import { registerPluginActionIPC } from './plugin-actions.ts';
 
 export function createPluginWorkspace({
   getRepository,
@@ -49,6 +51,7 @@ export function createPluginWorkspace({
   let websiteAdapters = builtinWebsiteAdapters;
   let packageStore: PluginPackageStore | undefined;
   let externalPackages = new Map<string, InstalledPluginPackage>();
+  let actionRuntimes = new Map<string, ExternalPluginRuntime>();
   let quarantinedPackages = new Map<string, string>();
   let packageAction = false;
   let packageCommit: Promise<void> | undefined;
@@ -215,6 +218,7 @@ export function createPluginWorkspace({
       repo.warnings.push('插件授权未能安全加载，插件已暂停：' + String(error));
     }
     plugins = host;
+    actionRuntimes = runtimes;
     instance = new WebsiteBrowser(
       path.join(__dirname, 'website-scripts'),
       digest(storePortablePath(repo.root, portableRoot)).slice(0, 16),
@@ -311,7 +315,13 @@ export function createPluginWorkspace({
       proposal.result.url,
     );
   }
-  function registerIPC({ handle, mainWindow }: IPCContext) {
+  function registerIPC(context: IPCContext) {
+    const { handle, mainWindow } = context;
+    registerPluginActionIPC(context, () => ({
+      host: plugins,
+      packages: externalPackages,
+      runtimes: actionRuntimes,
+    }));
     const handleWebsite: typeof handle = (name, schema, fn) =>
       handle(name, schema, (...args) => runWebsiteAction(() => fn(...args)));
     handle('websiteLoginStatus', none, () => website.loginStatus());
@@ -437,9 +447,7 @@ export function createPluginWorkspace({
     const pluginPolicy = z
       .object({
         enabled: z.boolean(),
-        permissions: z
-          .array(z.enum(['website.open', 'timetable.read', 'timetable.import', 'storage']))
-          .max(4),
+        permissions: z.array(z.enum(pluginPermissions)).max(pluginPermissions.length),
         hosts: z.array(z.string().min(1).max(253)).max(64),
       })
       .strict();

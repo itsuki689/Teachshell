@@ -51,11 +51,41 @@ export interface ExternalTimetableData {
   warnings?: string[];
 }
 
+/** Only the items the user selected for this action, in selection order. */
+export type ExternalActionInput =
+  | {
+      readonly actionID: string;
+      readonly target: 'materials';
+      readonly items: readonly {
+        readonly title: string;
+        readonly originalName: string;
+        readonly category: string;
+        readonly size: number;
+      }[];
+    }
+  | {
+      readonly actionID: string;
+      readonly target: 'plans';
+      readonly items: readonly {
+        readonly title: string;
+        readonly kind: string;
+        readonly courseName: string | null;
+        readonly status: 'active' | 'completed' | 'cancelled' | 'archived';
+      }[];
+    };
+
 export interface ExternalPlugin {
   activate?(context: ExternalPluginContext): void | Promise<void>;
   deactivate?(): void | Promise<void>;
+  /** The host displays the returned plain text. Requires an action declared in the signed manifest. */
+  runAction?(input: ExternalActionInput): string | Promise<string>;
   /** Returns a preview only. Import requires the user's separate confirmation. */
   parseTimetable?(
     page: ExternalTimetablePage,
   ): ExternalTimetableData | Promise<ExternalTimetableData>;
+}
+
+declare global {
+  /** A signed plugin script assigns its implementation before activation. */
+  var teachshellPlugin: ExternalPlugin | undefined;
 }

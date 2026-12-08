@@ -5,21 +5,15 @@ import { definePlugin } from '../index.ts';
 export const rememberLastImport = definePlugin({
   manifest: {
     id: 'example-import-history',
-    name: '示例：导入历史设置',
-    description: '演示独立 JSON 存储、激活信号和资源清理，不读取课程或用户凭据。',
+    name: '示例：最近激活时间',
+    description: '授予存储权限后，将最近一次激活时间保存到插件私有设置。',
     version: '1.0.0',
     apiVersion: 1,
     permissions: ['storage'],
     allowedHosts: [],
   },
   async activate(context) {
-    const previous = await context.storage.get('lastActivatedAt');
-    if (context.signal.aborted) return;
+    if (context.signal.aborted || !context.permissions?.includes('storage')) return;
     await context.storage.set('lastActivatedAt', new Date().toISOString());
-    // A UI/provider listener could be registered here. Cleanup must not write after revocation.
-    const state = { previous };
-    context.onDispose(() => {
-      state.previous = undefined;
-    });
   },
 });

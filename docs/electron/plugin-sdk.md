@@ -2,7 +2,7 @@
 
 独立 SDK 位于 [`desktop/plugin-sdk/`](../../desktop/plugin-sdk/)，接口、声明校验与示例均采用 [MIT](../../desktop/plugin-sdk/LICENSE)，可独立复制使用；插件宿主与界面采用 MPL-2.0，第三方内容保留原许可。完整边界见[许可范围](../../LICENSING.md)。
 
-第三阶段增加本地签名包安装、更新、回滚与卸载。南京大学教学平台和本科课表继续作为内置插件运行，保留原网站入口、登录记忆、解析和导入行为。第三方插件使用独立 Chromium 沙箱运行，支持私有设置及受授权的学校课表适配；不提供插件市场、远程下载、任意文件系统或直接资料库写入。
+应用支持安装、更新、回滚与卸载本地签名包。南京大学教学平台和本科课表作为内置插件运行。第三方插件运行在独立 Chromium 沙箱中，可按授权适配学校课表、保存私有设置，以及处理用户选中的资料或计划。
 
 ## 在应用中安装和使用
 
@@ -51,7 +51,20 @@
 
 `manifest` 使用 SDK v1 声明。第三方版本必须是稳定的 `X.Y.Z`，不接受预发行或构建后缀。普通更新必须高于该 ID 已安装过的最高版本；卸载后可重新安装同公钥的最高版本或更新版本，不能借卸载降级。专用回滚仅能恢复直属上一已安装版本，成功后不再提供向前切换；之后的普通更新仍须高于历史最高版本。
 
-不提供 `adapter` 的包只能声明可选的 `storage` 权限，且 `allowedHosts` 必须为空。提供 `adapter` 时，其类型只能是 `timetable`，必须声明 `website.open`、`timetable.read`、`timetable.import`；`entryURL` 必须是声明域名内的规范 HTTPS URL，无用户名、密码或额外端口。域名逐个精确声明，不允许通配符。
+没有 `adapter` 的包使用空的 `allowedHosts`，可申请私有存储和已声明操作对应的选择读取权限。课表包可同时声明选择操作。`adapter.kind` 为 `timetable` 时需要 `website.open`、`timetable.read` 和 `timetable.import`。`entryURL` 使用声明域名内的规范 HTTPS URL，省略用户名、密码和额外端口。逐个声明精确域名。
+
+## 为所选资料和计划添加操作
+
+在 `manifest.actions` 中为每个操作指定包内唯一的 `id`、显示名称 `title` 和 `target`。每包最多 12 个操作。用户启用插件并授予相应权限后，可从资料列表或计划列表的右键菜单打开「插件操作…」，再选择要运行的操作。插件设置卡列出了操作名称与入口。
+
+| 目标 | 所需权限 | `runAction` 收到的条目字段 |
+| --- | --- | --- |
+| `materials` | `materials.selection.read` | `title`、文件名 `originalName`、分类 `category`、字节数 `size` |
+| `plans` | `plans.selection.read` | `title`、类型 `kind`、课程名 `courseName`（可为 `null`）、整项计划的 `status`（`active`、`completed`、`cancelled`、`archived`） |
+
+插件实现 `runAction({ actionID, target, items })`，返回字符串或 `Promise<string>`。宿主只传递当前操作所选的 1 至 100 项，按传入顺序排列，JSON 上限为 256 KiB。非空结果的 UTF-8 上限为 16 KiB，由应用显示为可选中复制的纯文本。执行前后均核对授权、插件包和资料库版本。切换资料库、更新包或改变所选数据后，需要重新打开操作。
+
+独立 SDK 1.1 保留 `apiVersion: 1` 和原有包的签名格式。带 `actions` 的包需要支持选择操作的宿主，早期宿主会拒绝未知声明。完整实现见[清单示例](../../desktop/plugin-sdk/examples/selection-summary/)。
 
 `code` 是自包含的普通 JavaScript 脚本。请将依赖预先打包到该字符串，不使用运行时 `import`、Node 模块、网络加载或主应用内部代码。对外实现挂在 `globalThis.teachshellPlugin`：
 
@@ -135,10 +148,20 @@ node --experimental-strip-types scripts/package-plugin.mjs pack \
   --adapter plugin-sdk/examples/external-school/adapter.json \
   --publisher '示例发布者' \
   --private-key "$PLUGIN_KEY_DIR/example-private.pem" \
-  --output example-school-1.0.0.teachshell-plugin
+  --output example-school-1.0.2.teachshell-plugin
 ```
 
 脚本拒绝覆盖已有密钥或输出文件，并打印插件 ID、版本和可公开核对的指纹。发布更新时修改 manifest 版本、使用原私钥和新的输出文件名。纯设置插件省略 `--adapter`，并在 manifest 中只保留 `storage` 与空域名列表。签名只覆盖交付的包；修改代码、声明、版本或发布者字段后都须重新签名。
+
+打包清单示例时，在 `desktop/` 下使用前一步生成的作者私钥运行以下命令。安装生成的文件后，可分别授权和试用两个菜单。
+
+```sh
+node --experimental-strip-types scripts/package-plugin.mjs pack \
+  --manifest plugin-sdk/examples/selection-summary/manifest.json \
+  --code plugin-sdk/examples/selection-summary/plugin.js \
+  --private-key "$PLUGIN_KEY_DIR/example-private.pem" --publisher '示例发布者' \
+  --output selection-summary.teachshell-plugin
+```
 
 ## 第三方运行边界
 
@@ -162,6 +185,8 @@ SDK 入口为 `desktop/plugin-sdk/index.ts`，共享协议为 `desktop/shared/pl
 | `timetable.read`   | 读取隔离窗口内的课表，解析前后检查会话与页面来源                    |
 | `timetable.import` | 用户确认预览后，进入资料库事务前及事务提交检查点重新核对授权        |
 | `storage`          | 仅通过当前激活上下文读写该插件的独立 JSON 设置                      |
+| `materials.selection.read` | 在用户运行资料操作时提供所选资料的基本信息 |
+| `plans.selection.read` | 在用户运行计划操作时提供所选计划的基本信息 |
 
 域名授权限制学校网站的导航目标，不是学校页面全部子资源的网络防火墙；第三方插件运行器本身则不允许网络。学校网页继续使用既有隔离会话，没有 Node、preload、文件或 MCP 访问。SDK 不暴露原始 Repository、任意文件系统、Cookie、密钥或任意 IPC。网站能力由受检验的适配器经宿主调用，不向插件提供任意执行脚本或直接导入数据的通用接口。离线「导入课表 JSON」继续属于核心功能，不依赖插件授权。
 
@@ -186,6 +211,8 @@ SDK 入口为 `desktop/plugin-sdk/index.ts`，共享协议为 `desktop/shared/pl
 已完成的第二阶段执行结果和边界见[第二阶段验证记录](plugin-sdk-validation.md)；该记录不代表第三方包已经通过同一批验收。
 
 在 `desktop/` 执行 `npm test`、`npm run build`。`tests/plugins.test.ts` 覆盖声明/授权、首次默认值、升级不扩权、旧凭证、超时与清理、私有存储及写盘失败。`tests/plugins.e2e.mjs` 使用真实主窗口、preload 和 IPC，覆盖管理页面、撤权、旧预览、迟到解析、重启、切库与资料保留；可用 `TEACHSHELF_EXECUTABLE` 指向安装版执行。`tests/website-plugin-access.e2e.mjs` 在独立 Electron 宿主验证导航、读取及登录清理边界。
+
+`tests/plugin-examples.e2e.mjs` 用临时密钥打包 SDK 附带的示例，验证学校插件在两种存储授权下的行为，以及从资料和计划右键菜单执行清单操作。该套件同时覆盖两类权限独立授予、执行中撤权或修改资料、文本大小上限和旧选择失效。
 
 `tests/external-runtime.e2e.mjs` 使用真实独立进程验证 Node/网络隔离、消息来源、顶层与子框架打印限制、超时终止、超大输出、请求洪泛和撤权后拒写。
 

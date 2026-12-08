@@ -27,6 +27,13 @@ test('MIT SDK works when copied without host sources or node_modules', async (t)
     import { rememberLastImport } from './examples/remember-last-import.ts';
     assert.equal(validatePluginManifest(rememberLastImport.manifest).apiVersion, pluginAPIVersion);
     assert.throws(() => validatePluginManifest({...rememberLastImport.manifest, permissions: ['filesystem']}));
+    const writes = [];
+    const context = { signal: new AbortController().signal, storage: { set: (key, value) => writes.push([key, value]) } };
+    await rememberLastImport.activate({ ...context, permissions: [] });
+    assert.equal(writes.length, 0);
+    await rememberLastImport.activate({ ...context, permissions: ['storage'] });
+    assert.equal(writes[0][0], 'lastActivatedAt');
+    assert.equal(new Date(writes[0][1]).toISOString(), writes[0][1]);
   `,
     ],
     { cwd: sdk, stdio: 'pipe' },
@@ -41,6 +48,18 @@ test('MIT SDK works when copied without host sources or node_modules', async (t)
     course.start_time = '2';
     // @ts-expect-error a timetable must supply course rows
     const incomplete: ExternalTimetableData = { name: term.name };
+    import type { ExternalPlugin } from './external.ts';
+    const plugin: ExternalPlugin = { runAction(input) {
+      if (input.target === 'materials') {
+        // @ts-expect-error file paths are outside the selection API
+        input.items[0].storedPath;
+        return input.items.map((file) => file.originalName).join(', ');
+      }
+      return input.items.map((plan) => plan.status).join(', ');
+    } };
+    globalThis.teachshellPlugin = plugin;
+    // @ts-expect-error actions return plain text
+    const invalid: ExternalPlugin = { runAction: () => ({ html: '<b>example</b>' }) };
   `,
   );
   execFileSync(
@@ -49,6 +68,8 @@ test('MIT SDK works when copied without host sources or node_modules', async (t)
       path.resolve('node_modules/typescript/bin/tsc'),
       '--noEmit',
       '--strict',
+      '--allowJs',
+      '--checkJs',
       '--skipLibCheck',
       '--target',
       'ES2022',
@@ -61,7 +82,9 @@ test('MIT SDK works when copied without host sources or node_modules', async (t)
       'external.ts',
       'timetable.types.ts',
       'examples/remember-last-import.ts',
+      'examples/selection-summary/plugin.js',
+      'examples/external-school/plugin.js',
     ],
-    { cwd: sdk, stdio: 'pipe' },
+    { cwd: sdk, stdio: 'inherit' },
   );
 });

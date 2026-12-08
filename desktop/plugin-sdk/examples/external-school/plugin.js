@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // A sandbox script, not a Node module. The host owns network access and import confirmation.
+/** @type {import('../../external.ts').ExternalPlugin} */
 globalThis.teachshellPlugin = {
   async activate(context) {
     if (!context.permissions?.includes('storage')) return;

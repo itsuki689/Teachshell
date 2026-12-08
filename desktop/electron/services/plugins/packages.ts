@@ -167,10 +167,14 @@ function payload(value: unknown, reservedIDs: readonly string[]): PluginPackageP
       notice: value.adapter.notice,
     });
   } else if (
-    manifest.permissions.some((permission) => permission !== 'storage') ||
+    manifest.permissions.some((permission) =>
+      ['website.open', 'timetable.read', 'timetable.import'].includes(permission),
+    ) ||
     manifest.allowedHosts.length
   ) {
-    throw new Error('未声明课表适配器的插件只能申请私有存储权限');
+    throw new Error(
+      '未声明课表适配器的插件只能申请私有存储或已声明操作的选择读取权限，域名必须为空',
+    );
   }
   return Object.freeze({
     formatVersion: 1,

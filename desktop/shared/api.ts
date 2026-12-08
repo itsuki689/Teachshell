@@ -1,7 +1,8 @@
 import type { QuickPlanInput } from './schedule-quick-add';
 import type { NativeScrollSample } from './scroll-contact';
 import type { WebsiteAdapterInfo } from './website';
-import type { PluginPolicy, PluginView } from './plugins';
+import type { PluginActionTarget, PluginPolicy, PluginView } from './plugins';
+import type { PluginActionChoice, PluginActionRequest } from './plugin-actions';
 import type { AppearancePatch } from './appearance';
 import type {
   ReminderRule,
@@ -329,6 +330,8 @@ export interface DesktopAPI {
   confirmTool(requestID: string, approved: boolean): Promise<void>;
   clearChat(): Promise<void>;
   listPlugins(): Promise<PluginView[]>;
+  listPluginActions(target: PluginActionTarget): Promise<PluginActionChoice[]>;
+  runPluginAction(request: PluginActionRequest): Promise<string>;
   installPlugin(): Promise<PluginView[] | null>;
   uninstallPlugin(id: string): Promise<PluginView[] | null>;
   rollbackPlugin(id: string): Promise<PluginView[] | null>;

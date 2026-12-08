@@ -5,6 +5,8 @@ import { createServer } from 'node:net';
 import type { Server } from 'node:net';
 import type { PluginContext } from '../../../plugin-sdk/index.ts';
 import type { JsonValue } from '../../../shared/plugins.ts';
+import type { ExternalActionInput } from '../../../plugin-sdk/external.ts';
+import { actionResultText } from '../../../shared/plugin-actions.ts';
 
 export interface ExternalPluginRuntimeOptions {
   id: string;
@@ -449,7 +451,7 @@ export class ExternalPluginRuntime {
   }
   private command(
     state: RuntimeSession,
-    type: 'start' | 'parse' | 'deactivate',
+    type: 'start' | 'parse' | 'action' | 'deactivate',
     payload: Record<string, unknown> = {},
     timeout = this.options.timeoutMs ?? 5000,
   ): Promise<unknown> {
@@ -471,6 +473,14 @@ export class ExternalPluginRuntime {
       state.pending.set(id, { resolve, reject, timer });
       state.win.webContents.send(state.control, { token: state.token, id, type, ...payload });
     });
+  }
+  async runAction(input: ExternalActionInput): Promise<string> {
+    const state = this.current;
+    if (!state?.activated) throw new Error('插件尚未激活');
+    if (state.pending.size) throw new Error('插件正在处理另一项操作，请稍候');
+    const result = await this.command(state, 'action', { input });
+    this.assertCurrent(state);
+    return actionResultText(result);
   }
   async parseTimetable(input: ExternalTimetableInput): Promise<unknown> {
     const state = this.current;

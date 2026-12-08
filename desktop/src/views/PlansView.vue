@@ -36,6 +36,7 @@ import { useWorkspaceUI } from '../stores/workspace-ui';
 import TaskEditor from '../components/TaskEditor.vue';
 import Modal from '../components/Modal.vue';
 import PlanActions from '../components/PlanActions.vue';
+import PluginSelectionActions from '../components/PluginSelectionActions.vue';
 import { matchesPlanStatus, planVariants } from '../composables/plan-filter';
 import type { PlanFilter } from '../composables/plan-filter';
 const store = useLibrary(),
@@ -666,18 +667,25 @@ defineExpose({
       </button>
       <button @click="clearSelection">取消选择</button>
     </div>
-    <PlanActions
-      v-if="context"
-      :x="context.x"
-      :y="context.y"
-      :count="selectedIDs.length"
-      @close="context = null"
-      @remove="deleteSelected"
-      @edit="
-        context = null;
-        selectedRow && edit(selectedRow);
-      "
-    />
+    <PluginSelectionActions target="plans" :ids="selectedIDs" v-slot="{ available, open }">
+      <PlanActions
+        v-if="context"
+        :x="context.x"
+        :y="context.y"
+        :count="selectedIDs.length"
+        :has-plugin-actions="available"
+        @plugins="
+          context = null;
+          open();
+        "
+        @close="context = null"
+        @remove="deleteSelected"
+        @edit="
+          context = null;
+          selectedRow && edit(selectedRow);
+        "
+      />
+    </PluginSelectionActions>
     <footer v-if="embedded" class="embedded-footer">
       <button @click="emit('close')">完成</button>
     </footer>

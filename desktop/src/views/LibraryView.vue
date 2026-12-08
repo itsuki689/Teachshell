@@ -27,6 +27,7 @@ import FolderEditor from '../components/FolderEditor.vue';
 import MaterialInspector from '../components/MaterialInspector.vue';
 import PreviewDialog from '../components/PreviewDialog.vue';
 import MaterialActions from '../components/MaterialActions.vue';
+import PluginSelectionActions from '../components/PluginSelectionActions.vue';
 
 const emit = defineEmits<{ import: []; editCourse: [course?: Course]; website: [] }>();
 const api = window.teachshelf,
@@ -236,13 +237,20 @@ async function dissolveFolder(folder: MaterialFolder) {
       @dissolve="dissolveFolder"
       @reveal="store.read(() => api.revealFolder($event.id), '已显示文件夹位置')"
     />
-    <MaterialActions
-      v-if="contextMenu"
-      v-bind="contextMenu"
-      :count="store.selected.length"
-      @close="contextMenu = undefined"
-      @action="materialAction"
-    />
+    <PluginSelectionActions target="materials" :ids="store.selected" v-slot="{ available, open }">
+      <MaterialActions
+        v-if="contextMenu"
+        v-bind="contextMenu"
+        :count="store.selected.length"
+        :has-plugin-actions="available"
+        @plugins="
+          contextMenu = undefined;
+          open();
+        "
+        @close="contextMenu = undefined"
+        @action="materialAction"
+      />
+    </PluginSelectionActions>
     <div class="library-body">
       <div ref="canvas" class="material-canvas">
         <div v-if="!browserRows.length" class="empty-state">

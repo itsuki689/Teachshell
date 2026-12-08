@@ -181,8 +181,19 @@ async function toggleHost(id: string, host: string, event: Event) {
           签名指纹 <code>{{ plugin.publisher.fingerprint }}</code>
         </p>
         <p class="field-note">
-          第三方插件在隔离环境运行，不能直接访问本机文件或网络。授权读取课表后，仅获得当前学校页面的内容。
+          第三方插件在隔离环境运行。<template
+            v-if="plugin.manifest.permissions.includes('timetable.read')"
+            >授权读取课表后，可获取当前学校页面的快照。</template
+          >
+          <template v-if="plugin.manifest.actions?.length"
+            >运行菜单操作时，仅共享所选条目的基本信息。</template
+          >
         </p>
+        <ul v-if="plugin.manifest.actions?.length" aria-label="可授权的插件操作">
+          <li v-for="action in plugin.manifest.actions" :key="action.id">
+            {{ action.target === 'materials' ? '资料' : '计划' }}右键菜单 · {{ action.title }}
+          </li>
+        </ul>
       </div>
       <fieldset class="plugin-permissions" :disabled="locked(plugin) || plugin.quarantined">
         <legend>允许的操作</legend>

@@ -1,5 +1,7 @@
 /** Trusted, bundled bridge. Third-party source runs only in the sandbox's main world. */
 import { contextBridge, ipcRenderer } from 'electron';
+import type { ExternalActionInput } from '../../../plugin-sdk/external.ts';
+import { actionResultText } from '../../../shared/plugin-actions.ts';
 
 const argument = (name: string) =>
   process.argv.find((value) => value.startsWith(name))?.slice(name.length);
@@ -24,6 +26,7 @@ let implementation:
   | {
       activate: (permissions: readonly string[]) => unknown;
       parse: (input: { html: string; url: string }) => unknown;
+      action: (input: ExternalActionInput) => unknown;
       deactivate: () => unknown;
     }
   | undefined;
@@ -89,13 +92,14 @@ contextBridge.exposeInMainWorld(
       set: (key: unknown, value: unknown) => storage('set', key, value).then(() => {}),
       delete: (key: unknown) => storage('delete', key).then(() => {}),
     }),
-    register: (activate: unknown, parse: unknown, deactivate: unknown) => {
+    register: (activate: unknown, parse: unknown, action: unknown, deactivate: unknown) => {
       if (
         !started ||
         stopping ||
         registered ||
         typeof activate !== 'function' ||
         typeof parse !== 'function' ||
+        typeof action !== 'function' ||
         typeof deactivate !== 'function'
       )
         throw new Error('插件实现注册无效');
@@ -103,6 +107,7 @@ contextBridge.exposeInMainWorld(
       implementation = {
         activate: activate as (permissions: readonly string[]) => unknown,
         parse: parse as (input: { html: string; url: string }) => unknown,
+        action: action as (input: ExternalActionInput) => unknown,
         deactivate: deactivate as () => unknown,
       };
     },
@@ -116,7 +121,7 @@ const bootstrap = `(() => {
   try {
     const plugin = globalThis.teachshellPlugin;
     if (!plugin || typeof plugin !== 'object') throw new Error('必须导出 globalThis.teachshellPlugin');
-    for (const method of ['activate', 'deactivate', 'parseTimetable'])
+    for (const method of ['activate', 'deactivate', 'parseTimetable', 'runAction'])
       if (plugin[method] !== undefined && typeof plugin[method] !== 'function') throw new Error('插件方法无效：' + method);
     const controller = new AbortController();
     const disposers = [];
@@ -134,6 +139,11 @@ const bootstrap = `(() => {
         if (controller.signal.aborted) throw new Error('插件会话已停止');
         if (typeof plugin.parseTimetable !== 'function') throw new Error('插件没有提供课表解析器');
         return plugin.parseTimetable(Object.freeze(input));
+      },
+      (input) => {
+        if (controller.signal.aborted) throw new Error('插件会话已停止');
+        if (typeof plugin.runAction !== 'function') throw new Error('插件没有提供操作处理函数');
+        return plugin.runAction(input);
       },
       async () => {
         controller.abort();
@@ -204,6 +214,9 @@ ipcRenderer.on(control, async (_event, received: unknown) => {
       if (!result || typeof result !== 'object' || Array.isArray(result))
         throw new Error('课表解析器必须返回 JSON 对象');
       result = JSON.parse(boundedJSON(result, maxData));
+    } else if (message.type === 'action') {
+      if (!implementation || stopping) throw new Error('插件未激活');
+      result = actionResultText(await implementation.action(message.input as ExternalActionInput));
     } else if (message.type === 'deactivate') {
       stopping = true;
       await implementation?.deactivate();

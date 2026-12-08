@@ -1,7 +1,19 @@
 // SPDX-License-Identifier: MIT
 /** SDK v1 for reviewed, bundled plugins. This API is not an arbitrary JavaScript sandbox. */
-import { pluginAPIVersion, pluginPermissions } from './contracts.ts';
-import type { JsonValue, PluginManifest, PluginPermission, PluginPolicy } from './contracts.ts';
+import {
+  pluginActionLimits,
+  pluginActionTargets,
+  pluginAPIVersion,
+  pluginPermissions,
+  selectionPermissions,
+} from './contracts.ts';
+import type {
+  JsonValue,
+  PluginActionDefinition,
+  PluginManifest,
+  PluginPermission,
+  PluginPolicy,
+} from './contracts.ts';
 export * from './contracts.ts';
 
 export interface PluginContext {
@@ -38,6 +50,35 @@ function strings(value: unknown, limit = 64): value is string[] {
     new Set(value).size === value.length
   );
 }
+function validateActions(value: unknown, permissions: string[]) {
+  if (!Array.isArray(value) || value.length > pluginActionLimits.declarations)
+    throw new Error('插件操作数量无效');
+  const ids = new Set<string>();
+  return Object.freeze(
+    value.map((item): PluginActionDefinition => {
+      if (!object(item)) throw new Error('插件操作声明无效');
+      exactKeys(item, ['id', 'title', 'target']);
+      const { id, title, target } = item;
+      if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(id) || ids.has(id))
+        throw new Error('插件操作 ID 无效或重复');
+      if (
+        typeof title !== 'string' ||
+        !title.trim() ||
+        title !== title.trim() ||
+        title.length > 80 ||
+        /[\u0000-\u001f\u007f]/.test(title)
+      )
+        throw new Error('插件操作名称无效');
+      if (
+        (target !== 'materials' && target !== 'plans') ||
+        !permissions.includes(selectionPermissions[target])
+      )
+        throw new Error('插件操作必须声明对应的选择读取权限');
+      ids.add(id);
+      return Object.freeze({ id, title, target });
+    }),
+  );
+}
 export function validatePluginManifest(value: unknown): PluginManifest {
   if (!object(value)) throw new Error('插件声明无效');
   exactKeys(value, [
@@ -48,6 +89,7 @@ export function validatePluginManifest(value: unknown): PluginManifest {
     'apiVersion',
     'permissions',
     'allowedHosts',
+    'actions',
   ]);
   if (typeof value.id !== 'string' || !/^[a-z][a-z0-9-]{1,79}$/.test(value.id))
     throw new Error('插件 ID 无效');
@@ -81,6 +123,15 @@ export function validatePluginManifest(value: unknown): PluginManifest {
     )
   )
     throw new Error('插件必须声明精确 HTTPS 域名');
+  const actions =
+    value.actions === undefined ? undefined : validateActions(value.actions, value.permissions);
+  for (const target of pluginActionTargets) {
+    if (
+      value.permissions.includes(selectionPermissions[target]) &&
+      !actions?.some((action) => action.target === target)
+    )
+      throw new Error('选择读取权限必须对应已声明的插件操作');
+  }
   return Object.freeze({
     id: value.id,
     name: value.name,
@@ -89,6 +140,7 @@ export function validatePluginManifest(value: unknown): PluginManifest {
     apiVersion: pluginAPIVersion,
     permissions: Object.freeze([...value.permissions]) as PluginManifest['permissions'],
     allowedHosts: Object.freeze([...value.allowedHosts]),
+    ...(actions === undefined ? {} : { actions }),
   });
 }
 export function validatePluginPolicy(value: unknown, manifest: PluginManifest): PluginPolicy {

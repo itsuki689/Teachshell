@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from 'vue';
-import { Copy, Download, ExternalLink, FolderOpen, MoveRight, Trash2, Eye } from 'lucide-vue-next';
+import {
+  Copy,
+  Download,
+  ExternalLink,
+  FolderOpen,
+  MoveRight,
+  Trash2,
+  Eye,
+  Puzzle,
+} from 'lucide-vue-next';
+import { pluginActionLimits } from '../../plugin-sdk/contracts';
 export type MaterialAction =
   'quickLook' | 'copy' | 'zip' | 'open' | 'reveal' | 'preview' | 'move' | 'remove';
-const props = defineProps<{ x: number; y: number; count: number }>();
-const emit = defineEmits<{ action: [value: MaterialAction]; close: [] }>();
+const props = defineProps<{ x: number; y: number; count: number; hasPluginActions: boolean }>();
+const emit = defineEmits<{ action: [value: MaterialAction]; plugins: []; close: [] }>();
 const mac = /Mac/.test(navigator.platform);
 const menu = ref<HTMLElement>();
 let previous: HTMLElement | null = null;
@@ -85,6 +95,15 @@ onUnmounted(() => {
     >
       <component :is="action.icon" :size="15" /><span>{{ action.label }}</span
       ><small v-if="action.value === 'copy'">{{ mac ? '⌘C' : 'Ctrl+C' }}</small>
+    </button>
+    <button
+      v-if="hasPluginActions"
+      role="menuitem"
+      :disabled="count > pluginActionLimits.selection"
+      :title="count > pluginActionLimits.selection ? '每次最多选择 100 份资料' : undefined"
+      @click="emit('plugins')"
+    >
+      <Puzzle :size="15" />插件操作…
     </button>
   </div>
 </template>

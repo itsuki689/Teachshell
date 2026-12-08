@@ -1,0 +1,13 @@
+{
+  "id": "example-selection-summary",
+  "name": "所选条目清单",
+  "description": "把所选资料整理为文件清单，或按计划状态生成可复制的学习清单。",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "permissions": ["materials.selection.read", "plans.selection.read"],
+  "allowedHosts": [],
+  "actions": [
+    { "id": "file-list", "title": "生成资料清单", "target": "materials" },
+    { "id": "study-list", "title": "生成计划清单", "target": "plans" }
+  ]
+}
