@@ -2,7 +2,7 @@
 const api = window.teachshelf;
 import { computed, nextTick, onMounted, onUnmounted, ref, toRaw, watch } from 'vue';
 import { planExecutionLabel, planIsOverdue } from '../../shared/schedule-presentation';
-const props = defineProps<{ embedded?: boolean }>();
+const props = defineProps<{ embedded?: boolean; panel?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 const clockNow = ref(Date.now());
 let clockTimer: ReturnType<typeof setInterval>;
@@ -169,9 +169,10 @@ async function listKey(event: KeyboardEvent) {
           Math.max(0, Math.min(rows.value.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))
         ];
     if (next) {
+      const list = event.currentTarget as HTMLElement;
       select(next, event);
       await nextTick();
-      document.querySelector<HTMLElement>(`[data-plan-id="${next.key}"]`)?.focus();
+      list.querySelector<HTMLElement>(`[data-plan-id="${next.key}"]`)?.focus();
     }
   }
 }
@@ -372,18 +373,18 @@ defineExpose({
     <header class="workspace-header">
       <div class="heading-block">
         <div class="heading-line">
-          <h1>
+          <h1 v-if="!panel">
             {{ store.route === 'pending' ? '待完成计划' : '计划列表' }}
           </h1>
           <span class="subtle-count">{{ rows.length }} 项</span>
         </div>
-        <p>安排学习与作业，按北京时间管理执行与截止时间。</p>
+        <p v-if="!panel">安排学习与作业，按北京时间管理执行与截止时间。</p>
       </div>
       <div class="toolbar-controls">
         <button v-if="store.snapshot?.canUndoPlan" :disabled="!!store.busy" @click="undoPlan">
           <Undo2 :size="16" />撤销计划修改
         </button>
-        <div v-if="!embedded" class="segmented">
+        <div v-if="!embedded && !panel" class="segmented">
           <button class="active" aria-label="计划列表视图" aria-pressed="true">
             <List :size="16" />列表</button
           ><button
@@ -402,7 +403,7 @@ defineExpose({
             <CalendarDays :size="16" />月历
           </button>
         </div>
-        <button v-if="!embedded" @click="ui.openSchedule('week')">
+        <button v-if="!embedded && !panel" @click="ui.openSchedule('week')">
           <CalendarDays :size="16" />查看课表</button
         ><button class="primary" @click="editing = {}"><Plus :size="16" />新建计划</button>
       </div>
@@ -589,6 +590,7 @@ defineExpose({
         </div>
       </div>
       <aside
+        v-if="!panel || selectedRow"
         class="plan-detail"
         aria-label="计划详情"
         :style="

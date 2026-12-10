@@ -322,7 +322,7 @@ export function useScheduleNavigation(
       if (direction > 0 && surface.scrollTop > 1) return;
       event.preventDefault();
       gestureConsumed = true;
-      void ui.openSchedule(modes[next]);
+      ui.setScheduleMode(modes[next]);
     }
     if (nativeReleaseFrame !== undefined) finishNativeScroll();
   }
@@ -343,6 +343,12 @@ export function useScheduleNavigation(
     cancelGesture,
   );
   function cancelKey(event: KeyboardEvent) {
+    if (
+      event.target instanceof Element &&
+      event.target.closest('.plugin-workbench') &&
+      !event.target.closest('.schedule-workspace')
+    )
+      return;
     if (
       event.key === 'Escape' &&
       scheduleMode.value === 'week' &&

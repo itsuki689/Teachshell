@@ -359,6 +359,7 @@ function menu() {
     {
       label: '视图',
       submenu: [
+        { label: '恢复默认工作台', click: action('restore-default-workbench') },
         { label: '全局搜索', accelerator: 'CmdOrCtrl+K', click: action('search') },
         { label: '后退', accelerator: 'CmdOrCtrl+[', click: action('back') },
         { label: '前进', accelerator: 'CmdOrCtrl+]', click: action('forward') },

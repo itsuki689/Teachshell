@@ -5,7 +5,7 @@ import type { WorkspaceGuard } from '../../../shared/api';
 import { useLibrary } from '../../stores/library';
 import { useWorkspaceUI } from '../../stores/workspace-ui';
 import { ref, toRaw } from 'vue';
-import { List, Clock, Globe, Download, Settings2, Undo2 } from 'lucide-vue-next';
+import { List, Clock, Globe, Download, Settings2, SlidersHorizontal, Undo2 } from 'lucide-vue-next';
 import {
   shanghaiDayKey,
   type TimetableTerm,
@@ -21,11 +21,14 @@ import TermSettingsDialog from './TermSettingsDialog.vue';
 import MoveMeetingDialog from './MoveMeetingDialog.vue';
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{
+  panel?: boolean;
+  compact?: boolean;
   calendar: ScheduleCalendar;
   pointer: WeekPointer;
   sections: number;
   missingTimes: boolean;
 }>();
+const optionsOpen = ref(false);
 const emit = defineEmits<{
   website: [];
   list: [];
@@ -110,13 +113,26 @@ async function restoreMove(id: string) {
 </script>
 
 <template>
-  <aside v-bind="$attrs" class="schedule-options" aria-label="计划选项与当天安排">
+  <aside
+    v-bind="$attrs"
+    class="schedule-options"
+    :aria-label="panel ? '课表选项与当天安排' : '计划选项与当天安排'"
+  >
     <div class="schedule-options-heading">
       <header class="workspace-header">
-        <div class="heading-block">
+        <div v-if="!panel" class="heading-block">
           <h1>计划</h1>
         </div>
         <div class="toolbar-controls">
+          <button
+            v-if="compact"
+            title="课表选项与当天安排"
+            aria-label="课表选项与当天安排"
+            :aria-expanded="optionsOpen"
+            @click="optionsOpen = !optionsOpen"
+          >
+            <SlidersHorizontal :size="16" />
+          </button>
           <button
             class="icon-button"
             title="当前时间游标"
@@ -147,7 +163,7 @@ async function restoreMove(id: string) {
           :class="{ active: scheduleMode === 'month' }"
           :aria-pressed="scheduleMode === 'month'"
           aria-label="计划月历视图"
-          @click="ui.openSchedule('month')"
+          @click="ui.setScheduleMode('month')"
         >
           月
         </button>
@@ -155,7 +171,7 @@ async function restoreMove(id: string) {
           :class="{ active: scheduleMode === 'week' }"
           :aria-pressed="scheduleMode === 'week'"
           aria-label="查看课表"
-          @click="ui.openSchedule('week')"
+          @click="ui.setScheduleMode('week')"
         >
           周
         </button>
@@ -163,13 +179,13 @@ async function restoreMove(id: string) {
           :class="{ active: scheduleMode === 'agenda' }"
           :aria-pressed="scheduleMode === 'agenda'"
           aria-label="计划日程视图"
-          @click="ui.openSchedule('agenda')"
+          @click="ui.setScheduleMode('agenda')"
         >
           日
         </button>
       </div>
     </div>
-    <div class="schedule-options-scroll">
+    <div v-show="!compact || optionsOpen" class="schedule-options-scroll">
       <div class="filter-bar schedule-filters">
         <select v-choice v-model="selected" aria-label="课表学期" :disabled="!terms.length">
           <option v-if="scheduleMode !== 'week' || !terms.length" value="">全部学期</option>

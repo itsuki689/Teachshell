@@ -22,6 +22,7 @@ import PlanMonthCalendar from '../components/PlanMonthCalendar.vue';
 import TaskEditor from '../components/TaskEditor.vue';
 import Modal from '../components/Modal.vue';
 import PlansView from './PlansView.vue';
+defineProps<{ panel?: boolean; compact?: boolean }>();
 const emit = defineEmits<{ website: [] }>();
 const ui = useWorkspaceUI();
 const store = useLibrary();
@@ -102,7 +103,7 @@ async function openBand(day: string, section: 'allDay' | 'deadlines') {
 }
 async function openDay(day: string) {
   ui.day = day;
-  await ui.openSchedule('agenda');
+  ui.setScheduleMode('agenda');
 }
 const statusOperation = ref<{ event: PlanOccurrence; action: 'complete' | 'reopen' | 'cancel' }>();
 const statusScope = ref<'all' | 'thisOccurrence' | 'thisAndFuture'>('all');
@@ -156,6 +157,8 @@ async function applyStatus() {
     <ScheduleQuickAdd v-if="quickPlan" v-bind="quickPlan" @close="quickPlan = undefined" />
 
     <ScheduleOptions
+      :panel="panel"
+      :compact="compact"
       :inert="planListOpen"
       :calendar="calendar"
       :pointer="pointer"
@@ -239,7 +242,7 @@ async function applyStatus() {
         (id) => {
           selected = id;
           meetingDetails = undefined;
-          ui.openSchedule('week');
+          ui.setScheduleMode('week');
         }
       "
     />

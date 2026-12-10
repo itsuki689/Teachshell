@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const api = window.teachshelf;
 import './styles/scroll-elasticity.css';
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   AlertCircle,
   ChevronLeft,
@@ -13,6 +13,10 @@ import {
 } from 'lucide-vue-next';
 import type { Course, StudyTask } from '../shared/model';
 import { useLibrary } from './stores/library';
+import PluginPageOutlet from './components/plugins/PluginPageOutlet.vue';
+import PluginWorkbenchView from './components/plugins/PluginWorkbenchView.vue';
+import PluginNavigation from './components/plugins/PluginNavigation.vue';
+import { usePluginWorkbench, workbenchRoute } from './stores/plugin-workbench';
 import Sidebar from './components/Sidebar.vue';
 import CourseEditor from './components/CourseEditor.vue';
 import ImportDialog from './components/ImportDialog.vue';
@@ -34,7 +38,17 @@ import ChatView from './views/ChatView.vue';
 import SettingsView from './views/SettingsView.vue';
 import RemindersView from './views/RemindersView.vue';
 const hasAPI = !!api;
-const sidebarVisible = ref(true);
+const workbench = usePluginWorkbench();
+const topNavigation = computed(() => workbench.layout?.manifest.layout?.navigation === 'top');
+const leftSidebar = ref(true),
+  topSidebar = ref(false);
+const sidebarVisible = computed({
+  get: () => (topNavigation.value ? topSidebar.value : leftSidebar.value),
+  set: (value: boolean) => {
+    if (topNavigation.value) topSidebar.value = value;
+    else leftSidebar.value = value;
+  },
+});
 const sidebarWidth = ref<number>();
 try {
   const saved = Number(localStorage.getItem('teachshell.sidebar-width'));
@@ -95,6 +109,15 @@ const store = useLibrary(),
   searchControl = ref<InstanceType<typeof WorkspaceSearch>>(),
   loaded = ref(false);
 const releases: (() => void)[] = [];
+watch(
+  () => store.route,
+  () => {
+    topSidebar.value = false;
+  },
+);
+watch(topNavigation, () => {
+  topSidebar.value = false;
+});
 watch(
   () => store.workspaceID,
   (_value, previous) => {
@@ -200,6 +223,9 @@ function menu(action: string) {
   // Native menu accelerators can reach the renderer while a modal is open.
   if (store.busy || document.querySelector('[role=dialog]')) return;
   switch (action) {
+    case 'restore-default-workbench':
+      workbench.clear();
+      break;
     case 'search':
       searchControl.value?.focus();
       break;
@@ -290,7 +316,7 @@ onMounted(async () => {
     loaded.value = true;
     return;
   }
-  releases.push(api.onChanged(store.accept), api.onMenu(menu));
+  releases.push(api.onChanged(store.accept), api.onMenu(menu), workbench.start());
   window.addEventListener('keydown', key);
   await store.refresh();
   const settings = await store.read(
@@ -350,10 +376,11 @@ onUnmounted(() => {
         <AppearanceHost /><WorkspaceToolbar :activate="toolbarAction" />
       </div>
     </div>
+    <PluginNavigation v-if="topNavigation" top />
     <div v-if="store.snapshot" :key="store.workspaceID" class="app-body">
       <Transition name="sidebar-slide"
         ><div v-show="sidebarVisible" id="workspace-sidebar" class="sidebar-shell">
-          <Sidebar @edit-course="editCourse" />
+          <Sidebar :top-navigation="topNavigation" @edit-course="editCourse" />
           <div
             class="sidebar-resizer"
             role="separator"
@@ -371,8 +398,18 @@ onUnmounted(() => {
           /></div
       ></Transition>
       <main class="main-pane">
+        <PluginWorkbenchView
+          v-if="store.route === workbenchRoute && workbench.layout"
+          :key="workbench.layout.manifest.id + '/' + workbench.layout.manifest.version"
+          @website="openWebsite('timetable')"
+        />
+        <PluginPageOutlet
+          v-else-if="workbench.activePage"
+          :key="workbench.activePage.pageID + '/' + workbench.activePage.sessionVersion"
+          :page="workbench.activePage"
+        />
         <LibraryView
-          v-if="
+          v-else-if="
             ![
               'plans',
               'pending',

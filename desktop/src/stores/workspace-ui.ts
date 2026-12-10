@@ -90,10 +90,13 @@ export const useWorkspaceUI = defineStore('workspace-ui', () => {
   const scheduleFilters = computed(() => workspace.value.scheduleFilters);
   async function openSchedule(mode: ScheduleMode = preferences.value.scheduleMode) {
     if (!(await library.navigate('timetable'))) return false;
+    setScheduleMode(mode);
+    return true;
+  }
+  function setScheduleMode(mode: ScheduleMode) {
     preferences.value.scheduleMode = mode;
     // Keep the previous display preference readable for older app versions.
     if (mode !== 'week') preferences.value.planMode = mode;
-    return true;
   }
   function weekFor(termID: string) {
     return workspace.value.timetableWeeks[termID];
@@ -103,6 +106,7 @@ export const useWorkspaceUI = defineStore('workspace-ui', () => {
   }
   return {
     openSchedule,
+    setScheduleMode,
     scheduleMode,
     scheduleFilters,
     identity,

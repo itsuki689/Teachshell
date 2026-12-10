@@ -1,0 +1,38 @@
+:root[data-plugin-theme] {
+  --bg: var(--plugin-background);
+  --surface: var(--plugin-surface);
+  --sidebar: var(--plugin-surface);
+  --text: var(--plugin-text);
+  --muted: color-mix(in srgb, var(--text) 72%, var(--bg));
+  --subtle: color-mix(in srgb, var(--text) 58%, var(--bg));
+  --border: color-mix(in srgb, var(--text) 22%, var(--bg));
+  --surface-hover: color-mix(in srgb, var(--surface) 82%, var(--text));
+}
+:root[data-plugin-radius]
+  :is(
+    .settings-card,
+    .modal,
+    .button,
+    button:not(.icon-button, .complete-button),
+    input:not([type='checkbox'], [type='radio']),
+    textarea
+  ) {
+  border-radius: var(--plugin-radius);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-plugin-motion]
+    :is(
+      .titlebar-sidebar,
+      .sidebar-slide-enter-active,
+      .sidebar-slide-leave-active,
+      .modal-enter-active,
+      .modal-leave-active,
+      .modal-enter-active .modal,
+      .modal-leave-active .modal,
+      .schedule-mode-enter-active,
+      .schedule-mode-leave-active
+    ) {
+    transition-duration: var(--plugin-motion-duration);
+    transition-timing-function: var(--plugin-motion-easing);
+  }
+}

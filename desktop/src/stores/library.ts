@@ -28,9 +28,11 @@ export const useLibrary = defineStore('library', () => {
     route.value.startsWith('course:') ? route.value.slice(7) : undefined,
   );
   const course = computed(() => state.value.courses.find((c) => c.id === courseID.value));
+  const pluginLocations = ref(new Map<string, string>());
   const title = computed(
     () =>
       course.value?.name ??
+      pluginLocations.value.get(route.value) ??
       {
         all: '全部资料',
         favorites: '我的收藏',
@@ -52,6 +54,8 @@ export const useLibrary = defineStore('library', () => {
   const sameLocation = (a: WorkspaceLocation, b: WorkspaceLocation) =>
     a.route === b.route && a.folderID === b.folderID;
   function validLocation(value: WorkspaceLocation) {
+    if (value.route === 'plugin-workbench' || value.route.startsWith('plugin:'))
+      return pluginLocations.value.has(value.route);
     const id = value.route.startsWith('course:') ? value.route.slice(7) : undefined;
     if (id && !state.value.courses.some((c) => c.id === id)) return false;
     if (value.folderID)
@@ -65,6 +69,16 @@ export const useLibrary = defineStore('library', () => {
     route.value = value.route;
     folderID.value = value.folderID;
     selected.value = [];
+  }
+  function setPluginLocations(locations: { route: string; title: string }[]) {
+    pluginLocations.value = new Map(locations.map((item) => [item.route, item.title]));
+    backHistory.value = backHistory.value.filter(validLocation);
+    forwardHistory.value = forwardHistory.value.filter(validLocation);
+    if (
+      (route.value === 'plugin-workbench' || route.value.startsWith('plugin:')) &&
+      !pluginLocations.value.has(route.value)
+    )
+      applyLocation(backHistory.value.pop() ?? { route: 'all' });
   }
   function workspaceGuard(): WorkspaceGuard | undefined {
     return snapshot.value
@@ -233,6 +247,7 @@ export const useLibrary = defineStore('library', () => {
     selected,
     state,
     workspaceID,
+    setPluginLocations,
     workspaceGuard,
     isCurrentGuard,
     courseID,

@@ -4,8 +4,10 @@ import { Check } from 'lucide-vue-next';
 import DayNightArtwork from './DayNightArtwork.vue';
 import { AppearanceCurtain, contrastColor, cssColor, rainbow } from '../../shared/appearance';
 import { useAppearance } from '../stores/appearance';
+import { usePluginWorkbench } from '../stores/plugin-workbench';
 import { useLibrary } from '../stores/library';
-const appearance = useAppearance(),
+const workbench = usePluginWorkbench(),
+  appearance = useAppearance(),
   library = useLibrary();
 const scheme = matchMedia('(prefers-color-scheme: dark)'),
   reduced = matchMedia('(prefers-reduced-motion: reduce)'),
@@ -128,11 +130,31 @@ watch(
 );
 watchEffect(() => {
   const root = document.documentElement,
-    source = appearance.previewColor ?? library.state.accentColor;
+    provider = workbench.theme,
+    motionProvider = workbench.motion,
+    theme = provider?.manifest.theme,
+    motion = motionProvider?.manifest.motion,
+    palette = dark.value ? theme?.dark : theme?.light,
+    source = palette?.accent ?? appearance.previewColor ?? library.state.accentColor;
+  if (provider && palette) root.dataset.pluginTheme = provider.manifest.id;
+  else delete root.dataset.pluginTheme;
+  if (motionProvider && motion) root.dataset.pluginMotion = motionProvider.manifest.id;
+  else delete root.dataset.pluginMotion;
+  root.style.setProperty('--plugin-background', palette?.background ?? '');
+  root.style.setProperty('--plugin-surface', palette?.surface ?? '');
+  root.style.setProperty('--plugin-text', palette?.text ?? '');
+  root.toggleAttribute('data-plugin-radius', theme?.radius !== undefined);
+  root.style.setProperty('--plugin-radius', theme?.radius === undefined ? '' : theme.radius + 'px');
+  root.style.setProperty('--plugin-motion-duration', motion ? motion.duration + 'ms' : '');
+  root.style.setProperty('--plugin-motion-easing', motion?.easing ?? '');
   root.dataset.theme = applied.value;
   root.dataset.courseBorders = String(library.state.showCourseBorders !== false);
   const ink = cssColor(
-    contrastColor(source, dark.value ? '#242628' : '#FFFFFF', moreContrast.value ? 7 : 4.5),
+    contrastColor(
+      source,
+      palette?.background ?? (dark.value ? '#242628' : '#FFFFFF'),
+      moreContrast.value ? 7 : 4.5,
+    ),
   );
   root.style.setProperty('--accent', ink);
   root.style.setProperty('--accent-source', source);

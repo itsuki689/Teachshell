@@ -4,11 +4,13 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { Archive, Bell } from 'lucide-vue-next';
 import { orderedCourses } from '../../shared/course-order';
 import CourseSelectionEffect from './CourseSelectionEffect.vue';
+import PluginNavigation from './plugins/PluginNavigation.vue';
 import AppSymbol from './AppSymbol.vue';
 import type { Course } from '../../shared/model';
 import { useLibrary } from '../stores/library';
 import { useWorkspaceUI } from '../stores/workspace-ui';
 import { storeToRefs } from 'pinia';
+defineProps<{ topNavigation?: boolean }>();
 const store = useLibrary();
 const emit = defineEmits<{ editCourse: [course?: Course] }>();
 const ui = useWorkspaceUI();
@@ -228,6 +230,7 @@ async function drop(e: DragEvent, courseID?: string) {
         <AppSymbol name="sparkles" :size="17" />AI 助手
       </button>
     </nav>
+    <PluginNavigation v-if="!topNavigation" />
     <div class="sidebar-section">
       <select v-choice v-model="archive" aria-label="课程状态">
         <option value="active">当前课程</option>

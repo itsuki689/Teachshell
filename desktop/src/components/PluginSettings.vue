@@ -3,9 +3,12 @@ import { onMounted, onUnmounted, ref } from 'vue';
 import { Download, Puzzle, RefreshCw, RotateCcw, Trash2 } from 'lucide-vue-next';
 import type { PluginPermission, PluginPolicy, PluginView } from '../../shared/plugins';
 import { pluginPermissionLabels as permissionTitles } from '../../shared/plugins';
+import PluginWorkbenchChoices from './plugins/PluginWorkbenchChoices.vue';
+import { usePluginWorkbench } from '../stores/plugin-workbench';
 import { useLibrary } from '../stores/library';
 
-const api = window.teachshelf,
+const workbench = usePluginWorkbench(),
+  api = window.teachshelf,
   store = useLibrary();
 const plugins = ref<PluginView[]>([]),
   loading = ref(true),
@@ -132,6 +135,9 @@ async function toggleHost(id: string, host: string, event: Event) {
       </button>
       <span class="field-note">选择本地 .teachshell-plugin 文件；新插件默认停用且未授权。</span>
     </div>
+    <button v-if="Object.keys(workbench.choices).length" @click="workbench.clear()">
+      恢复默认工作台
+    </button>
     <p v-if="loading" class="muted" role="status">正在读取插件…</p>
     <div v-else-if="!plugins.length" class="settings-card">
       <p class="muted">暂时没有可用插件。</p>
@@ -151,7 +157,7 @@ async function toggleHost(id: string, host: string, event: Event) {
           <strong>{{ plugin.manifest.name }}</strong>
           <p>{{ plugin.manifest.description }}</p>
           <p class="plugin-version">
-            版本 {{ plugin.manifest.version }} ·
+            版本 {{ plugin.manifest.version }} · API v{{ plugin.manifest.apiVersion }} ·
             {{ plugin.source === 'external' ? '第三方插件' : '内置插件' }}
           </p>
         </div>
@@ -195,6 +201,7 @@ async function toggleHost(id: string, host: string, event: Event) {
           </li>
         </ul>
       </div>
+      <PluginWorkbenchChoices :plugin="plugin" :locked="locked(plugin)" />
       <fieldset class="plugin-permissions" :disabled="locked(plugin) || plugin.quarantined">
         <legend>允许的操作</legend>
         <label v-for="permission in plugin.manifest.permissions" :key="permission">

@@ -211,3 +211,27 @@ test('library chooser respects unsaved changes and retains navigation when cance
   assert.equal(calls, 1);
   assert.equal(store.route, 'settings');
 });
+
+test('plugin navigation restores the original folder and forgets revoked pages', async (t) => {
+  const { a, store } = await setup(t);
+  const { state } = await a.createCourse({ name: '代数' });
+  const courseID = state.courses[0].id;
+  store.accept(await a.createFolder({ name: '作业', courseID }));
+  const folderID = store.state.materialFolders[0].id;
+  const courseRoute = 'course:' + courseID,
+    page = 'plugin:cards/review';
+  await store.navigate(courseRoute, folderID);
+  store.setPluginLocations([{ route: page, title: '复习' }]);
+  await store.navigate(page);
+  assert.equal(store.title, '复习');
+  await store.goBack();
+  assert.equal(store.route, courseRoute);
+  assert.equal(store.folderID, folderID);
+  await store.goForward();
+  assert.equal(store.route, page);
+  store.setPluginLocations([]);
+  assert.equal(store.route, courseRoute);
+  assert.equal(store.folderID, folderID);
+  assert.equal(store.canGoForward, false);
+  assert.equal(await store.navigate(page), false);
+});
