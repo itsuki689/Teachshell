@@ -74,9 +74,29 @@ export type ExternalActionInput =
       }[];
     };
 
+export interface ExternalPlanDraft {
+  readonly title: string;
+  readonly content?: string;
+  /** ISO 8601 datetime with a timezone offset. Omit for an unscheduled plan. */
+  readonly startsAt?: string;
+}
+export interface ExternalPageContext {
+  readonly pageID: string;
+  readonly root: HTMLElement;
+  readonly permissions: readonly PluginPermission[];
+  readonly signal: AbortSignal;
+  readonly storage: ExternalPluginContext['storage'];
+  readonly plans: {
+    /** Requires plans.create, a user gesture, and native confirmation. False means cancelled. */
+    create(draft: ExternalPlanDraft): Promise<boolean>;
+  };
+}
+
 export interface ExternalPlugin {
   activate?(context: ExternalPluginContext): void | Promise<void>;
   deactivate?(): void | Promise<void>;
+  /** Open a fresh sandbox document for a declared page. Store persistent data via storage. */
+  renderPage?(context: ExternalPageContext): void | Promise<void>;
   /** The host displays the returned plain text. Requires an action declared in the signed manifest. */
   runAction?(input: ExternalActionInput): string | Promise<string>;
   /** Returns a preview only. Import requires the user's separate confirmation. */

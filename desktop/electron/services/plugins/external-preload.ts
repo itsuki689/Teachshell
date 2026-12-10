@@ -2,6 +2,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { ExternalActionInput } from '../../../plugin-sdk/external.ts';
 import { actionResultText } from '../../../shared/plugin-actions.ts';
+import type { PluginPageAppearance } from '../../../shared/plugin-pages.ts';
 
 const argument = (name: string) =>
   process.argv.find((value) => value.startsWith(name))?.slice(name.length);
@@ -12,6 +13,8 @@ if (!/^[a-f0-9]{64}$/.test(token) || !/^[a-f0-9]{64}$/.test(nonce))
 const control = 'teachshell:plugin-control:' + token;
 const events = 'teachshell:plugin-events:' + token;
 const storageChannel = 'teachshell:plugin-storage:' + token;
+const pageChannel = 'teachshell:plugin-page-plan:' + token;
+const isPage = process.argv.includes('--teachshell-plugin-page');
 const maxData = 2 * 1024 * 1024;
 const maxStorage = 64 * 1024;
 const encoder = new TextEncoder();
@@ -27,6 +30,7 @@ let implementation:
       activate: (permissions: readonly string[]) => unknown;
       parse: (input: { html: string; url: string }) => unknown;
       action: (input: ExternalActionInput) => unknown;
+      render: (id: string, permissions: readonly string[]) => unknown;
       deactivate: () => unknown;
     }
   | undefined;
@@ -84,6 +88,45 @@ async function storage(method: 'get' | 'set' | 'delete', key: unknown, value?: u
     pendingStorage--;
   }
 }
+let lastGesture = -Infinity;
+if (isPage) {
+  const gesture = (event: Event) => {
+    if (event.isTrusted && !(event instanceof KeyboardEvent && event.repeat))
+      lastGesture = performance.now();
+  };
+  window.addEventListener('click', gesture, true);
+  window.addEventListener('keydown', gesture, true);
+}
+async function createPlan(draft: unknown) {
+  if (
+    !isPage ||
+    !started ||
+    stopping ||
+    performance.now() - lastGesture > 1200 ||
+    !navigator.userActivation.isActive
+  )
+    throw new Error('请在插件页面中点击或按键创建计划');
+  lastGesture = -Infinity;
+  const payload = boundedJSON(draft, 16 * 1024);
+  const response = await ipcRenderer.invoke(pageChannel, token, payload).catch(() => {
+    throw new Error('插件页面已关闭');
+  });
+  if (stopping) throw new Error('插件页面已关闭');
+  if (!response?.ok || typeof response.created !== 'boolean')
+    throw new Error(
+      typeof response?.error === 'string' ? response.error.slice(0, 512) : '创建计划失败',
+    );
+  return response.created;
+}
+function applyAppearance(value: PluginPageAppearance) {
+  const root = document.documentElement;
+  root.style.setProperty('--teachshell-background', value.background);
+  root.style.setProperty('--teachshell-surface', value.surface);
+  root.style.setProperty('--teachshell-text', value.text);
+  root.style.setProperty('--teachshell-accent', value.accent);
+  root.style.colorScheme = value.colorScheme;
+  root.dataset.reducedMotion = String(value.reducedMotion);
+}
 contextBridge.exposeInMainWorld(
   '__teachshellPluginRuntime',
   Object.freeze({
@@ -92,7 +135,14 @@ contextBridge.exposeInMainWorld(
       set: (key: unknown, value: unknown) => storage('set', key, value).then(() => {}),
       delete: (key: unknown) => storage('delete', key).then(() => {}),
     }),
-    register: (activate: unknown, parse: unknown, action: unknown, deactivate: unknown) => {
+    ...(isPage ? { plans: Object.freeze({ create: createPlan }) } : {}),
+    register: (
+      activate: unknown,
+      parse: unknown,
+      action: unknown,
+      render: unknown,
+      deactivate: unknown,
+    ) => {
       if (
         !started ||
         stopping ||
@@ -100,6 +150,7 @@ contextBridge.exposeInMainWorld(
         typeof activate !== 'function' ||
         typeof parse !== 'function' ||
         typeof action !== 'function' ||
+        typeof render !== 'function' ||
         typeof deactivate !== 'function'
       )
         throw new Error('插件实现注册无效');
@@ -108,6 +159,7 @@ contextBridge.exposeInMainWorld(
         activate: activate as (permissions: readonly string[]) => unknown,
         parse: parse as (input: { html: string; url: string }) => unknown,
         action: action as (input: ExternalActionInput) => unknown,
+        render: render as (id: string, permissions: readonly string[]) => unknown,
         deactivate: deactivate as () => unknown,
       };
     },
@@ -145,10 +197,15 @@ const bootstrap = `(() => {
         if (typeof plugin.runAction !== 'function') throw new Error('插件没有提供操作处理函数');
         return plugin.runAction(input);
       },
+      (pageID, permissions) => {
+        if (typeof plugin.renderPage !== 'function') throw new Error('插件缺少页面绘制接口');
+        return plugin.renderPage(Object.freeze({ pageID, permissions: Object.freeze([...permissions]),
+          root: document.body, signal: controller.signal, storage: bridge.storage, plans: bridge.plans }));
+      },
       async () => {
         controller.abort();
         let failure;
-        try { await plugin.deactivate?.(); } catch (error) { failure = error; }
+        try { if (!bridge.plans) await plugin.deactivate?.(); } catch (error) { failure = error; }
         for (const dispose of disposers.reverse()) {
           try { await dispose(); } catch (error) { failure ??= error; }
         }
@@ -173,9 +230,15 @@ ipcRenderer.on(control, async (_event, received: unknown) => {
     id?: unknown;
     code?: unknown;
     permissions?: string[];
+    pageID?: string;
+    appearance?: PluginPageAppearance;
     input?: unknown;
   };
   if (message.token !== token) return;
+  if (message.type === 'appearance') {
+    if (isPage && started && !stopping && message.appearance) applyAppearance(message.appearance);
+    return;
+  }
   if (message.type === 'ping') {
     if (!stopping) send({ type: 'pong' });
     return;
@@ -191,6 +254,7 @@ ipcRenderer.on(control, async (_event, received: unknown) => {
       )
         throw new Error('插件启动请求无效');
       started = true;
+      if (isPage && message.appearance) applyAppearance(message.appearance);
       script(`(() => {
         for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'WebTransport'])
           Object.defineProperty(globalThis, name, { value: undefined, writable: false, configurable: false });
@@ -198,7 +262,10 @@ ipcRenderer.on(control, async (_event, received: unknown) => {
       script(message.code + '\n//# sourceURL=teachshell-external-plugin.js');
       script(bootstrap);
       if (!implementation || stopping) throw new Error('插件实现没有完成注册');
-      await implementation.activate(message.permissions ?? []);
+      if (isPage) {
+        if (typeof message.pageID !== 'string') throw new Error('插件页面标识无效');
+        await implementation.render(message.pageID, message.permissions ?? []);
+      } else await implementation.activate(message.permissions ?? []);
     } else if (message.type === 'parse') {
       if (!implementation || stopping) throw new Error('插件未激活');
       const input = message.input as { html?: unknown; url?: unknown };

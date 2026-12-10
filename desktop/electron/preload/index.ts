@@ -122,6 +122,12 @@ const api: DesktopAPI = {
   confirmTool: (id, approved) => invoke('confirmTool', id, approved),
   clearChat: () => invoke('clearChat'),
   listPlugins: () => invoke('listPlugins'),
+  listPluginPages: () => invoke('listPluginPages'),
+  openPluginPage: (request) => invoke('openPluginPage', request),
+  updatePluginPage: (instanceID, bounds, appearance) =>
+    invoke('updatePluginPage', instanceID, bounds, appearance),
+  focusPluginPage: (instanceID) => invoke('focusPluginPage', instanceID),
+  closePluginPage: (instanceID) => invoke('closePluginPage', instanceID),
   listPluginActions: (target) => invoke('listPluginActions', target),
   runPluginAction: (request) => invoke('runPluginAction', request),
   installPlugin: () => invoke('installPlugin'),

@@ -11,7 +11,7 @@ import {
 } from '../../services/website/adapters/index.ts';
 import { PluginHost } from '../../services/plugins/host.ts';
 import type { PluginLease } from '../../services/plugins/host.ts';
-import { builtinPlugins } from '../../services/plugins/builtins.ts';
+import { builtinPlugins, reservedPluginIDs } from '../../services/plugins/builtins.ts';
 import { PluginPackageStore } from '../../services/plugins/packages.ts';
 import type { InstalledPluginPackage } from '../../services/plugins/packages.ts';
 import { ExternalPluginRuntime } from '../../services/plugins/external-runtime.ts';
@@ -21,6 +21,7 @@ import { pluginPermissions } from '../../../shared/plugins.ts';
 import type { WebsiteResult } from '../../../shared/api.ts';
 import { none, type IPCContext, type WorkspaceAccess } from './context.ts';
 import { registerPluginActionIPC } from './plugin-actions.ts';
+import { registerPluginPageIPC } from './plugin-pages.ts';
 
 export function createPluginWorkspace({
   getRepository,
@@ -48,6 +49,7 @@ export function createPluginWorkspace({
   }
   let website: WebsiteBrowser;
   let plugins: PluginHost | undefined;
+  let closePluginPage: ((id: string) => Promise<void>) | undefined;
   let websiteAdapters = builtinWebsiteAdapters;
   let packageStore: PluginPackageStore | undefined;
   let externalPackages = new Map<string, InstalledPluginPackage>();
@@ -144,7 +146,7 @@ export function createPluginWorkspace({
     try {
       packageStore = await PluginPackageStore.open({
         directory: path.join(directory, 'packages'),
-        reservedIDs: [...builtinPlugins.map((p) => p.manifest.id), 'teaching', 'timetable'],
+        reservedIDs: reservedPluginIDs,
       });
       const installed = await packageStore.list();
       quarantinedPackages = new Map((installed.rejected ?? []).map((p) => [p.id, p.error]));
@@ -205,6 +207,7 @@ export function createPluginWorkspace({
         ],
         onInvalidate: async (id) => {
           websiteSessionRevision++;
+          if (plugins === host) await closePluginPage?.(id);
           for (const [key, proposal] of proposals)
             if (proposal.host === host && proposal.result.adapterID === id) proposals.delete(key);
           if (registry.all().some((adapter) => adapter.id === id))
@@ -317,11 +320,13 @@ export function createPluginWorkspace({
   }
   function registerIPC(context: IPCContext) {
     const { handle, mainWindow } = context;
-    registerPluginActionIPC(context, () => ({
+    const currentPlugins = () => ({
       host: plugins,
       packages: externalPackages,
       runtimes: actionRuntimes,
-    }));
+    });
+    registerPluginActionIPC(context, currentPlugins);
+    closePluginPage = registerPluginPageIPC(context, currentPlugins);
     const handleWebsite: typeof handle = (name, schema, fn) =>
       handle(name, schema, (...args) => runWebsiteAction(() => fn(...args)));
     handle('websiteLoginStatus', none, () => website.loginStatus());

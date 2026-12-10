@@ -3,6 +3,12 @@ import type { NativeScrollSample } from './scroll-contact';
 import type { WebsiteAdapterInfo } from './website';
 import type { PluginActionTarget, PluginPolicy, PluginView } from './plugins';
 import type { PluginActionChoice, PluginActionRequest } from './plugin-actions';
+import type {
+  PluginPageAppearance,
+  PluginPageBounds,
+  PluginPageChoice,
+  PluginPageRequest,
+} from './plugin-pages';
 import type { AppearancePatch } from './appearance';
 import type {
   ReminderRule,
@@ -330,6 +336,15 @@ export interface DesktopAPI {
   confirmTool(requestID: string, approved: boolean): Promise<void>;
   clearChat(): Promise<void>;
   listPlugins(): Promise<PluginView[]>;
+  listPluginPages(): Promise<PluginPageChoice[]>;
+  openPluginPage(request: PluginPageRequest): Promise<void>;
+  updatePluginPage(
+    instanceID: string,
+    bounds: PluginPageBounds | null,
+    appearance?: PluginPageAppearance,
+  ): Promise<void>;
+  focusPluginPage(instanceID: string): Promise<void>;
+  closePluginPage(instanceID: string): Promise<void>;
   listPluginActions(target: PluginActionTarget): Promise<PluginActionChoice[]>;
   runPluginAction(request: PluginActionRequest): Promise<string>;
   installPlugin(): Promise<PluginView[] | null>;
