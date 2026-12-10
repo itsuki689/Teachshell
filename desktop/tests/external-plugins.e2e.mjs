@@ -64,6 +64,7 @@ const code = (version, timetable) => `
     ${
       timetable
         ? `,
+    renderPage({ root }) { root.textContent = '校园课表'; },
     async parseTimetable({ html, url }) {
       if (url !== ${JSON.stringify(entryURL)}) throw new Error('Unexpected school page');
       const document = new DOMParser().parseFromString(html, 'text/html');
@@ -83,10 +84,18 @@ async function packageFile(version, timetable, keyPair = keys) {
       name,
       description: '用于验收本地签名包、独立设置和受权课表读取的示例插件。',
       version,
-      apiVersion: 1,
+      apiVersion: timetable ? 2 : 1,
       permissions: timetable
-        ? ['storage', 'website.open', 'timetable.read', 'timetable.import']
+        ? [
+            'storage',
+            'website.open',
+            'timetable.read',
+            'timetable.import',
+            'ui.pages',
+            'plans.create',
+          ]
         : ['storage'],
+      ...(timetable ? { pages: [{ id: 'campus', title: '校园课表' }] } : {}),
       allowedHosts: timetable ? ['portal.example.edu'] : [],
     },
     publisher: {
@@ -127,6 +136,14 @@ const snapshot = () => page.evaluate(() => window.teachshelf.snapshot());
 const plugins = () => page.evaluate(() => window.teachshelf.listPlugins());
 const plugin = async () => (await plugins()).find((item) => item.manifest.id === id);
 const adapters = () => page.evaluate(() => window.teachshelf.listWebsiteAdapters());
+const pageIDs = () =>
+  page.evaluate(
+    async (id) =>
+      (await window.teachshelf.listPluginPages())
+        .filter((item) => item.pluginID === id)
+        .map((item) => item.pageID),
+    id,
+  );
 const storage = async () => JSON.parse(await fs.readFile(storagePath, 'utf8'));
 const idle = () => page.waitForFunction(() => !document.querySelector('.statusbar .spinning'));
 async function until(read, predicate, description) {
@@ -253,6 +270,7 @@ try {
     async () => {
       await install(firstPackage, '1.0.0');
       const installed = await plugin();
+      assert.equal(installed.manifest.apiVersion, 1);
       assert.equal(installed.source, 'external');
       assert.deepEqual(installed.publisher, { name: publisherName, fingerprint });
       assert.equal(installed.enabled, false);
@@ -300,10 +318,12 @@ try {
     },
   );
   await check(
-    'Signed updates register a school adapter without granting its new capabilities',
+    'A same-key v1 to v2 upgrade retains storage and requires separate page and plan grants',
     async () => {
       await install(secondPackage, '2.0.0');
       const updated = await plugin();
+      assert.equal(updated.manifest.apiVersion, 2);
+      assert.equal(updated.publisher.fingerprint, fingerprint);
       assert.equal(updated.enabled, true);
       assert.deepEqual(updated.permissions, ['storage']);
       assert.deepEqual(updated.hosts, []);
@@ -312,8 +332,15 @@ try {
       const registered = (await adapters()).find((item) => item.id === id);
       assert.equal(registered.entryURL, entryURL);
       assert.equal(registered.canOpen, false);
+      assert.deepEqual(await pageIDs(), []);
       const text = await confirmation();
-      for (const permission of ['website.open', 'timetable.read', 'timetable.import'])
+      for (const permission of [
+        'website.open',
+        'timetable.read',
+        'timetable.import',
+        'ui.pages',
+        'plans.create',
+      ])
         assert.ok(text.includes(permission) || text.includes(pluginPermissionLabels[permission]));
       assert.equal((await storage()).lastVersion, '1.0.0');
       await app.close();
@@ -326,6 +353,15 @@ try {
         true,
       );
       await openSettings();
+      await grant('ui.pages');
+      assert.deepEqual(await pageIDs(), ['campus']);
+      assert.deepEqual((await plugin()).permissions.sort(), ['storage', 'ui.pages']);
+      await grant('plans.create');
+      assert.deepEqual((await plugin()).permissions.sort(), [
+        'plans.create',
+        'storage',
+        'ui.pages',
+      ]);
     },
   );
   await check(
@@ -432,6 +468,8 @@ try {
       await until(plugin, (item) => item?.manifest.version === '1.0.0', 'previous signed version');
       await idle();
       assert.ok((await confirmation()).includes('1.0.0'));
+      assert.equal((await plugin()).manifest.apiVersion, 1);
+      assert.deepEqual(await pageIDs(), []);
       assert.equal(
         (await adapters()).some((item) => item.id === id),
         false,
