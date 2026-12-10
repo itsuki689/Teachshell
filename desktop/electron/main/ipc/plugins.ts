@@ -214,7 +214,8 @@ export function createPluginWorkspace({
             await instance?.deactivateAdapter(id);
         },
         onChanged: () => {
-          if (host && plugins === host) post('plugins-changed', null);
+          // Workspace and package changes publish their final catalog after IPC reopens.
+          if (host && plugins === host && !isUnavailable()) post('plugins-changed', null);
         },
       });
     } catch (error) {

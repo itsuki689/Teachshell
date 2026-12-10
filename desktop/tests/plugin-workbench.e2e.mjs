@@ -121,6 +121,72 @@ async function settings() {
   await main.getByRole('tab', { name: '插件', exact: true }).click();
   await main.locator('article[data-plugin-id="' + layoutID + '"]').waitFor();
 }
+async function layoutLifecycle(file) {
+  await install(file);
+  await settings();
+  const provider = () => main.locator('article[data-plugin-id="' + layoutID + '"]');
+  const selectLayout = () =>
+    provider().getByRole('button', { name: '使用工作台布局', exact: true }).click();
+  const workbench = () => main.locator('[data-plugin-layout="' + layoutID + '"]');
+  await provider().getByRole('button', { name: '启用学习工作台' }).click();
+  await provider().getByRole('checkbox', { name: '提供可选主题' }).check();
+  await provider().getByRole('checkbox', { name: '提供可选工作台布局' }).check();
+  await provider().getByRole('button', { name: '使用主题', exact: true }).click();
+  await selectLayout();
+  await workbench().waitFor();
+  await app.close();
+  await start();
+  assert.equal(await main.evaluate(async () => (await window.teachshelf.snapshot()).root), library);
+  await main.getByRole('navigation', { name: '顶部导航' }).waitFor();
+  await workbench().locator('[data-workbench-panel="timetable"]').waitFor();
+  await workbench().locator('[data-workbench-panel="plans"]').waitFor();
+  await workbench().getByText('此页面尚不可用。', { exact: false }).waitFor();
+  await main.waitForFunction((id) => document.documentElement.dataset.pluginTheme === id, layoutID);
+
+  await settings();
+  const grant = provider().getByRole('checkbox', { name: '提供可选工作台布局' });
+  await grant.uncheck();
+  await main.locator('.plugin-top-navigation').waitFor({ state: 'detached' });
+  await until(
+    async () =>
+      (await grant.isEnabled()) &&
+      (await provider().getByRole('button', { name: '使用工作台布局', exact: true }).isDisabled()),
+    '撤权后布局仍可选用',
+  );
+  await main.waitForFunction((id) => document.documentElement.dataset.pluginTheme === id, layoutID);
+  await grant.check();
+  await until(
+    () => provider().getByRole('button', { name: '使用工作台布局', exact: true }).isEnabled(),
+    '重新授权后缺少选用入口',
+  );
+  assert.equal(await main.locator('.plugin-top-navigation').count(), 0);
+  await selectLayout();
+  await workbench().waitFor();
+
+  await settings();
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async (_owner, options) => {
+      if (options.title !== '卸载插件') throw new Error('预期插件卸载确认');
+      return { response: 1, checkboxChecked: false };
+    };
+  });
+  await provider().getByRole('button', { name: '卸载学习工作台' }).click();
+  await provider().waitFor({ state: 'detached' });
+  await main.locator('.plugin-top-navigation').waitFor({ state: 'detached' });
+  await main.waitForFunction(() => !document.documentElement.dataset.pluginTheme);
+  await main
+    .getByRole('navigation', { name: '快捷入口' })
+    .getByRole('button', { name: '全部资料' })
+    .click();
+  await main.getByRole('heading', { name: '全部资料', exact: true }).waitFor();
+  await nativeMenu('设置');
+  await main.getByRole('tab', { name: '插件', exact: true }).click();
+  await main.getByRole('button', { name: '安装或更新插件…' }).waitFor();
+  assert.equal(await provider().count(), 0);
+  console.log(
+    'PASS layout choice survives restart, revocation requires reselection and uninstall restores built-in navigation',
+  );
+}
 function cardEntry() {
   return main.getByRole('button', { name: '复习卡片', exact: true });
 }
@@ -246,6 +312,7 @@ try {
   const workbenchPackage = await packageExample('study-workbench');
   const upgrade = await packageExample('flashcards', true);
   await start();
+  await layoutLifecycle(workbenchPackage);
   await install(path.join(fixtures, 'legacy-v1-actions.teachshell-plugin'));
   await policy(legacyID, ['plans.selection.read']);
   await install(cardPackage);
@@ -253,6 +320,12 @@ try {
   assert.equal(await cardEntry().count(), 0);
   await policy(cardsID, ['ui.pages', 'storage']);
   await policy(layoutID, allLayout);
+  // The settings page remained open while the package service rebuilt its catalog.
+  assert.equal(
+    await main.locator('.error-toast').count(),
+    0,
+    '插件设置在换包过程中收到不可用的目录',
+  );
   await cardEntry().click();
   let view = await child();
   assert.equal(
