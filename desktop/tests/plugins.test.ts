@@ -59,7 +59,7 @@ async function fixture(
 
 test('SDK validates versioned declarations and only grants declared permissions and exact hosts', () => {
   for (const patch of [
-    { apiVersion: 2 },
+    { apiVersion: 3 },
     { id: '../other' },
     { version: 'latest' },
     { permissions: ['filesystem'] },

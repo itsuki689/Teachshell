@@ -1,0 +1,30 @@
+{
+  "formatVersion": 1,
+  "manifest": {
+    "id": "example-school",
+    "name": "示例学校课表",
+    "description": "用于演示签名插件包、私有设置和网页 DOM 快照解析的课表插件。",
+    "version": "1.0.2",
+    "apiVersion": 1,
+    "permissions": [
+      "website.open",
+      "timetable.read",
+      "timetable.import",
+      "storage"
+    ],
+    "allowedHosts": [
+      "portal.example.edu"
+    ]
+  },
+  "publisher": {
+    "name": "Teachshell compatibility fixture",
+    "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA0ezHL7KZLz0PjIX4mz5Ra+q2MgwfIvMMRvjI+OPMaIo=\n-----END PUBLIC KEY-----\n"
+  },
+  "code": "// SPDX-License-Identifier: MIT\n// A sandbox script, not a Node module. The host owns network access and import confirmation.\n/** @type {import('../../external.ts').ExternalPlugin} */\nglobalThis.teachshellPlugin = {\n  async activate(context) {\n    if (!context.permissions?.includes('storage')) return;\n    const count = await context.storage.get('activations');\n    await context.storage.set('activations', typeof count === 'number' ? count + 1 : 1);\n  },\n  parseTimetable({ html, url }) {\n    if (new URL(url).hostname !== 'portal.example.edu') throw new Error('不是示例学校门户');\n    const document = new DOMParser().parseFromString(html, 'text/html');\n    const data = document.querySelector('[data-timetable]')?.getAttribute('data-timetable');\n    if (!data) throw new Error('页面没有 data-timetable 课表数据');\n    return JSON.parse(data);\n  },\n};\n",
+  "adapter": {
+    "entryURL": "https://portal.example.edu/timetable",
+    "kind": "timetable",
+    "notice": "演示插件：将页面 data-timetable 属性中的课表 JSON 转为宿主预览；首次导入前请核对课程和时间。"
+  },
+  "signature": "44WpjN9Z1H1uotEYt3HruNtIVLsTJ4JcWTGtPJf8Pf0PIqZRwh7J6fU83TJ6z83U/m/rjqVg8aEQqiQSW5gsDw=="
+}

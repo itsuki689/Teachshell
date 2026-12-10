@@ -25,7 +25,8 @@ test('MIT SDK works when copied without host sources or node_modules', async (t)
     import { validatePluginManifest, pluginAPIVersion } from './index.ts';
     import './external.ts';
     import { rememberLastImport } from './examples/remember-last-import.ts';
-    assert.equal(validatePluginManifest(rememberLastImport.manifest).apiVersion, pluginAPIVersion);
+    assert.equal(validatePluginManifest(rememberLastImport.manifest).apiVersion, 1);
+    assert.equal(pluginAPIVersion, 2);
     assert.throws(() => validatePluginManifest({...rememberLastImport.manifest, permissions: ['filesystem']}));
     const writes = [];
     const context = { signal: new AbortController().signal, storage: { set: (key, value) => writes.push([key, value]) } };

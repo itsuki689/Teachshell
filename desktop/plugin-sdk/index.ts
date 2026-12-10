@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-/** SDK v1 for reviewed, bundled plugins. This API is not an arbitrary JavaScript sandbox. */
+/** Manifest validation and lifecycle contracts for host-bundled plugins. */
+import { validateWorkbench } from './workbench.ts';
 import {
   pluginActionLimits,
   pluginActionTargets,
@@ -81,6 +82,8 @@ function validateActions(value: unknown, permissions: string[]) {
 }
 export function validatePluginManifest(value: unknown): PluginManifest {
   if (!object(value)) throw new Error('插件声明无效');
+  if (value.apiVersion !== 1 && value.apiVersion !== pluginAPIVersion)
+    throw new Error('插件 API 版本不兼容，当前宿主支持 v1 和 v2');
   exactKeys(value, [
     'id',
     'name',
@@ -90,6 +93,10 @@ export function validatePluginManifest(value: unknown): PluginManifest {
     'permissions',
     'allowedHosts',
     'actions',
+    'pages',
+    'theme',
+    'motion',
+    'layout',
   ]);
   if (typeof value.id !== 'string' || !/^[a-z][a-z0-9-]{1,79}$/.test(value.id))
     throw new Error('插件 ID 无效');
@@ -107,7 +114,6 @@ export function validatePluginManifest(value: unknown): PluginManifest {
     !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-zA-Z0-9.-]+)?$/.test(value.version)
   )
     throw new Error('插件版本必须是语义版本号');
-  if (value.apiVersion !== pluginAPIVersion) throw new Error('插件 API 版本不兼容');
   if (
     !strings(value.permissions) ||
     value.permissions.some((p) => !pluginPermissions.includes(p as any))
@@ -137,10 +143,11 @@ export function validatePluginManifest(value: unknown): PluginManifest {
     name: value.name,
     description: value.description,
     version: value.version,
-    apiVersion: pluginAPIVersion,
+    apiVersion: value.apiVersion,
     permissions: Object.freeze([...value.permissions]) as PluginManifest['permissions'],
     allowedHosts: Object.freeze([...value.allowedHosts]),
     ...(actions === undefined ? {} : { actions }),
+    ...validateWorkbench(value, value.apiVersion, value.permissions, value.id),
   });
 }
 export function validatePluginPolicy(value: unknown, manifest: PluginManifest): PluginPolicy {

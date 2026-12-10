@@ -172,9 +172,7 @@ function payload(value: unknown, reservedIDs: readonly string[]): PluginPackageP
     ) ||
     manifest.allowedHosts.length
   ) {
-    throw new Error(
-      '未声明课表适配器的插件只能申请私有存储或已声明操作的选择读取权限，域名必须为空',
-    );
+    throw new Error('只有声明课表适配器的插件才能申请教学网站权限和域名');
   }
   return Object.freeze({
     formatVersion: 1,
@@ -302,6 +300,25 @@ export function verifyPluginPackage(
     fingerprint: pluginPublisherFingerprint(valid.publisher.publicKey),
     digest: sha256(canonical(signed)),
   });
+}
+export async function verifyPluginPackageFile(
+  file: string,
+  reservedIDs: readonly string[] = [],
+): Promise<VerifiedPluginPackage> {
+  const source = await safeExternal(file);
+  if (path.extname(source) !== '.teachshell-plugin')
+    throw new Error('请选择 .teachshell-plugin 文件');
+  const handle = await fs.open(source, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  let bytes: Buffer;
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size > pluginPackageLimits.packageBytes)
+      throw new Error('插件包类型无效或超过 1 MiB 上限');
+    bytes = await boundedRead(handle, pluginPackageLimits.packageBytes);
+  } finally {
+    await handle.close();
+  }
+  return verifyPluginPackage(bytes, reservedIDs);
 }
 function signedPackage(value: PluginPackage): PluginPackage {
   return {
@@ -562,20 +579,7 @@ export class PluginPackageStore {
       throw new Error('插件更新版本必须高于已安装过的最高版本；请使用专用回滚操作');
   }
   async inspect(file: string): Promise<VerifiedPluginPackage> {
-    const source = await safeExternal(file);
-    if (path.extname(source) !== '.teachshell-plugin')
-      throw new Error('请选择 .teachshell-plugin 文件');
-    const handle = await fs.open(source, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-    let bytes: Buffer;
-    try {
-      const stat = await handle.stat();
-      if (!stat.isFile() || stat.size > pluginPackageLimits.packageBytes)
-        throw new Error('插件包类型无效或超过 1 MiB 上限');
-      bytes = await boundedRead(handle, pluginPackageLimits.packageBytes);
-    } finally {
-      await handle.close();
-    }
-    const pkg = verifyPluginPackage(bytes, this.options.reservedIDs);
+    const pkg = await verifyPluginPackageFile(file, this.options.reservedIDs);
     return this.serial(async () => {
       this.updateAllowed(pkg, (await this.registry()).value);
       return pkg;

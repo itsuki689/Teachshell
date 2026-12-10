@@ -147,7 +147,7 @@ test('strict package validation rejects duplicate fields, incompatible APIs, uns
   for (const change of [
     { ...parsed, arbitrary: true },
     { ...parsed, formatVersion: 2 },
-    { ...parsed, manifest: { ...parsed.manifest, apiVersion: 2 } },
+    { ...parsed, manifest: { ...parsed.manifest, apiVersion: 3 } },
     { ...parsed, publisher: { ...parsed.publisher, website: 'https://example.edu' } },
     { ...parsed, code: '' },
     { ...parsed, code: 'x'.repeat(pluginPackageLimits.codeBytes + 1) },
@@ -171,11 +171,11 @@ test('packages cannot replace built-ins and only implemented adapter capabilitie
   assert.throws(() => verifyPluginPackage(encode(builtin), ['nju-teaching']), /内置/);
   assert.throws(
     () => make({ manifest: { ...original.manifest, permissions: ['website.open'] } }),
-    /只能申请/,
+    /课表适配器/,
   );
   assert.throws(
     () => make({ manifest: { ...original.manifest, allowedHosts: ['school.example.edu'] } }),
-    /只能申请/,
+    /课表适配器/,
   );
   const school: PluginPackagePayload = {
     ...original,
@@ -241,6 +241,32 @@ test('same-key upgrades retain exactly one rollback and highest-version protecti
   await assert.rejects(store.install(version('10.0.0')), /最高版本/);
   await store.install(version('11.0.0'));
   assert.equal((await store.list()).packages[0].rollbackVersion, '2.0.0');
+});
+
+test('v1 upgrades to v2 with the same publisher and restores the original signature on rollback', async (t) => {
+  const { store, options } = await fixture(t);
+  const first = make();
+  const second = make({
+    manifest: {
+      ...original.manifest,
+      apiVersion: 2,
+      version: '1.1.0',
+      permissions: ['ui.pages', 'plans.create', 'storage'],
+      pages: [{ id: 'cards', title: '复习卡片' }],
+    },
+  });
+  await store.install(first);
+  await store.install(second);
+  const reopened = await PluginPackageStore.open(options);
+  assert.deepEqual((await reopened.list()).packages[0].manifest, second.manifest);
+  const edited = JSON.parse(encode(second));
+  edited.manifest.pages[0].title = '更名';
+  assert.throws(() => verifyPluginPackage(JSON.stringify(edited)), /签名/);
+  const previous = await reopened.rollback(first.manifest.id, second.digest, '1.0.0');
+  assert.equal(previous.digest, first.digest);
+  assert.equal(previous.signature, first.signature);
+  assert.equal(previous.manifest.apiVersion, 1);
+  assert.equal(previous.manifest.pages, undefined);
 });
 
 test('uninstall removes executable objects but keeps publisher pin and private settings', async (t) => {

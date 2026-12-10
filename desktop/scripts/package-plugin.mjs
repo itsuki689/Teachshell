@@ -6,7 +6,9 @@ import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'no
 import {
   canonicalPluginPayload,
   verifyPluginPackage,
+  verifyPluginPackageFile,
 } from '../electron/services/plugins/packages.ts';
+import { reservedPluginIDs } from '../electron/services/plugins/builtins.ts';
 
 const [command, ...argv] = process.argv.slice(2);
 const options = new Map();
@@ -57,6 +59,24 @@ if (command === 'keygen') {
   process.stdout.write(
     'Created Ed25519 keys. Keep the private key outside distributed plugin files.\n',
   );
+} else if (command === 'verify') {
+  exact(['--input']);
+  const pkg = await verifyPluginPackageFile(path.resolve(required('--input')), reservedPluginIDs);
+  process.stdout.write(
+    JSON.stringify(
+      {
+        id: pkg.manifest.id,
+        version: pkg.manifest.version,
+        apiVersion: pkg.manifest.apiVersion,
+        publisher: pkg.publisher.name,
+        fingerprint: pkg.fingerprint,
+        digest: pkg.digest,
+        permissions: pkg.manifest.permissions,
+      },
+      null,
+      2,
+    ) + '\n',
+  );
 } else if (command === 'pack') {
   exact(['--manifest', '--code', '--publisher', '--private-key', '--output', '--adapter']);
   const output = required('--output');
@@ -81,13 +101,13 @@ if (command === 'keygen') {
     signature: sign(null, Buffer.from(canonicalPluginPayload(payload)), key).toString('base64'),
   };
   const encoded = JSON.stringify(signed, null, 2) + '\n';
-  const checked = verifyPluginPackage(encoded);
+  const checked = verifyPluginPackage(encoded, reservedPluginIDs);
   await writeNew(output, encoded);
   process.stdout.write(
     `${checked.manifest.id} ${checked.manifest.version}\n${checked.fingerprint}\nSelf-signing proves key possession, not publisher identity or trust.\n`,
   );
 } else {
   throw new Error(
-    'Usage: node --experimental-strip-types scripts/package-plugin.mjs keygen --private-key KEY --public-key KEY.pub\nOr: ... pack --manifest manifest.json --code plugin.js --publisher NAME --private-key KEY --output NAME.teachshell-plugin [--adapter adapter.json]',
+    'Usage: node --experimental-strip-types scripts/package-plugin.mjs keygen --private-key KEY --public-key KEY.pub\nOr: ... pack --manifest manifest.json --code plugin.js --publisher NAME --private-key KEY --output NAME.teachshell-plugin [--adapter adapter.json]\nOr: ... verify --input NAME.teachshell-plugin',
   );
 }

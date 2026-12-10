@@ -23,3 +23,9 @@ export const builtinPlugins: PluginDefinition[] = websiteAdapters.all().map((ada
       : { enabled: false, permissions: [], hosts: [] },
   };
 });
+
+export const reservedPluginIDs = [
+  ...builtinPlugins.map((plugin) => plugin.manifest.id),
+  'teaching',
+  'timetable',
+];
