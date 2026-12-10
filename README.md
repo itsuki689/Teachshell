@@ -39,7 +39,7 @@ macOS 当前使用 ad-hoc 签名、未公证；Windows 暂无发布者签名。m
 - **资料留在本机**：文件与 JSON 索引组成资料库，支持备份、恢复和迁移，离线即可使用核心功能。
 - **少一次重复整理**：导入南京大学本科课表，或使用通用 JSON 导入其他学校的课表，预览确认后再写入。
 - **按需接入 AI**：可配置 OpenAI 兼容服务与 MCP；模型服务由你选择，使用在线服务时会向所选服务发送相关内容。
-- **通过插件扩展**。本地签名插件可以适配学校课表、保存私有设置，也可以从资料和计划的右键菜单处理所选条目。每项能力独立授权。
+- **本地签名插件**可以适配学校课表、处理所选资料和计划，也能添加独立页面、主题、动效和工作台布局。[插件工作台与示例](docs/electron/plugin-workbench.md)
 
 ### 课程资料，一目了然
 
@@ -56,7 +56,7 @@ macOS 当前使用 ad-hoc 签名、未公证；Windows 暂无发布者签名。m
 
 Teachshell brings course files, timetables, assignments and personal plans into one desktop workspace. Organize materials with nested folders and tags, plan your week alongside deadlines, and keep your library on your own disk. Core features work offline without a Teachshell account.
 
-Use month, week, day or list views; back up and restore your library; import an NJU undergraduate timetable or a compatible JSON timetable. Optional AI and MCP integrations connect to services you configure. The standalone plugin SDK supports school adapters and permission-controlled actions on selected materials and plans.
+Use month, week, day or list views; back up and restore your library; import an NJU undergraduate timetable or a compatible JSON timetable. Optional AI and MCP integrations connect to services you configure. The standalone plugin SDK supports school adapters, selection actions, interactive pages, themes and workspace layouts.
 
 Download macOS Apple Silicon or Windows x64 builds above. Windows also has a portable edition; Linux can be built from source. The [plugin SDK](desktop/plugin-sdk/) includes English API documentation and examples.
 

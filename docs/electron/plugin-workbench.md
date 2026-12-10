@@ -10,7 +10,57 @@
 ## 验收标准
 
 - 使用旧工具生成的签名和插件代码可直接通过新版宿主校验，保留原有行为。
-- 插件页面仅获得声明且已授予的能力。隐藏、切库、停用或换包后，失效页面不能继续提交操作。
+- 插件页面仅获得声明且已授予的能力。页面被遮挡或隐藏时取消待确认的计划写入。切库、撤权、停用或换包会使旧页面失效。
 - 授权、界面贡献和用户选用的外观、布局可分别管理。移除当前使用的插件后，主窗口可继续导航及管理插件。
 - 同时显示的课表与计划可以独立操作。设置和恢复入口始终由宿主提供。
 - 第三方作者能仅凭 SDK、示例和公开打包工具复现开发流程。
+
+## 两个可以独立安装的示例
+
+[复习卡片](../../desktop/plugin-sdk/examples/flashcards/)提供页面 `cards`。启用后在插件设置授予页面权限，即可从导航打开。给它私有存储权限可以保存制卡和自测进度；创建计划是单独的授权，点击卡片页的按钮后还需在宿主窗口确认。
+
+[学习工作台](../../desktop/plugin-sdk/examples/study-workbench/)提供顶部导航、主题、动效和三栏布局。启用后在插件设置里授权所需项目，再点「使用工作台布局」「使用主题」或「使用动效」。三项可以分别选用。布局中前两栏是真实的课表与计划，第三栏引用 `page:example-flashcards/cards`。只装布局包时，第三栏显示缺少页面的提示；安装并授权卡片插件后，原位置即可显示卡片。布局包无须获得卡片数据或创建计划的权限。
+
+设置按资料库保存，绑定到插件 ID 和发布密钥。取消某项选用可以只恢复该项；通过「视图 → 恢复默认工作台」可以一并恢复宿主的外观、动效和布局。
+
+## 作者接口
+
+插件包继续使用 `formatVersion: 1`。清单的 `apiVersion` 决定可用接口，`version` 是作者发布的插件版本。只使用课表、私有存储、选择操作等 v1 接口的插件可以继续发布 v1 清单，已有 v1 签名包无需重签。使用以下界面能力时指定 `apiVersion: 2`。
+
+| 清单声明 | 对应权限 | 可用内容 |
+| --- | --- | --- |
+| `pages` | `ui.pages` | 1 至 12 个包内唯一的页面 ID 和标题。宿主提供导航入口与隔离页面。 |
+| `theme` | `ui.theme` | `light` 与 `dark` 各含 `background`、`surface`、`text` 和 `accent`，颜色采用 `#RRGGBB`。可选 `radius` 为 0 至 24 的整数，单位 px。 |
+| `motion` | `ui.motion` | `duration` 为 0 至 1200 的整数，单位 ms；`easing` 可取 `linear`、`ease-in`、`ease-out`、`ease-in-out`。宿主动效遵循系统减少动态效果设置。 |
+| `layout` | `ui.layout` | `navigation` 取 `left` 或 `top`。从 `primary` 开始依次指定最多三个不同的面板，可选 `timetable`、`plans` 和至多一个插件页面。 |
+
+本包页面用 `page:<页面ID>` 引用，跨包页面用 `page:<插件ID>/<页面ID>` 引用。页面 ID 是其他作者可以依赖的公开标识，改显示标题时可以保留它。宿主对页面所属插件独立检查启用状态、包版本和授权。
+
+可以从页面标题旁的键盘按钮进入插件内容，在插件内按 F6 返回主窗口。页面被宿主弹窗遮住时，宿主会收回计划创建确认；已触发的插件私有存储写入可以在授权仍然有效时完成。
+
+在脚本中通过 `globalThis.teachshellPlugin.renderPage(context)` 提供页面实现。每次打开都会创建新文档，作者可以在 `context.root` 内使用 DOM、CSS 和事件处理器。将要保留的业务数据写入已授权的 `context.storage`。页面的 `context.signal` 表示其生命周期。异步操作结束时应确认页面仍然有效。
+
+页面可直接在 CSS 中引用 `--teachshell-background`、`--teachshell-surface`、`--teachshell-text` 和 `--teachshell-accent` 来跟随当前宿主配色。文档根元素还会提供 `color-scheme`，并通过 `data-reduced-motion="true"` 标记用户要求减少动态效果。页面可以据此调整自身的动画。
+
+声明了页面并获 `plans.create` 授权后，可以在用户的点击事件中调用 `await context.plans.create({ title, content, startsAt })`。标题必填，最多 500 字符；正文可选，最多 4000 字符；可选时间采用含时区的 ISO 8601 格式。宿主显示确认对话框，成功返回 `true`，用户取消返回 `false`，权限失效等错误会拒绝请求。完整类型见 [external.ts](../../desktop/plugin-sdk/external.ts)。
+
+## 从源码打包并离线核验
+
+在 `desktop/` 目录执行下列命令。第一次先按[签名密钥说明](plugin-sdk.md#签名)创建自己的 Ed25519 密钥，设置 `PLUGIN_KEY_DIR` 指向该密钥目录。两个示例也可以由不同的作者分别签名。
+
+```sh
+(
+set -e
+for plugin in flashcards study-workbench; do
+  node --experimental-strip-types scripts/package-plugin.mjs pack \
+    --manifest "plugin-sdk/examples/$plugin/manifest.json" \
+    --code "plugin-sdk/examples/$plugin/plugin.js" \
+    --private-key "$PLUGIN_KEY_DIR/example-private.pem" --publisher '示例发布者' \
+    --output "$plugin.teachshell-plugin"
+  node --experimental-strip-types scripts/package-plugin.mjs verify \
+    --input "$plugin.teachshell-plugin"
+done
+)
+```
+
+`verify` 使用与安装相同的校验逻辑检查包格式、声明和签名，输出包摘要、API 版本、权限与发布密钥指纹。可以与作者通过独立渠道提供的指纹核对。验证成功后，在「设置 → 插件」选择文件，查看声明、安装并启用。更新同一插件时保留 ID 和签名密钥，提高插件版本号，再为新增能力单独授权。

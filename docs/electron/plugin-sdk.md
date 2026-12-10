@@ -2,7 +2,7 @@
 
 独立 SDK 位于 [`desktop/plugin-sdk/`](../../desktop/plugin-sdk/)，接口、声明校验与示例均采用 [MIT](../../desktop/plugin-sdk/LICENSE)，可独立复制使用；插件宿主与界面采用 MPL-2.0，第三方内容保留原许可。完整边界见[许可范围](../../LICENSING.md)。
 
-应用支持安装、更新、回滚与卸载本地签名包。南京大学教学平台和本科课表作为内置插件运行。第三方插件运行在独立 Chromium 沙箱中，可按授权适配学校课表、保存私有设置，以及处理用户选中的资料或计划。
+应用支持安装、更新、回滚与卸载本地签名包。南京大学教学平台和本科课表作为内置插件运行。第三方插件可按授权适配学校课表、保存私有设置或处理所选资料与计划。API v2 还支持在独立 Chromium 沙箱内绘制交互页面，并通过声明贡献主题、动效和布局。
 
 ## 在应用中安装和使用
 
@@ -49,9 +49,13 @@
 }
 ```
 
-`manifest` 使用 SDK v1 声明。第三方版本必须是稳定的 `X.Y.Z`，不接受预发行或构建后缀。普通更新必须高于该 ID 已安装过的最高版本；卸载后可重新安装同公钥的最高版本或更新版本，不能借卸载降级。专用回滚仅能恢复直属上一已安装版本，成功后不再提供向前切换；之后的普通更新仍须高于历史最高版本。
+宿主接受 `apiVersion: 1` 和 `apiVersion: 2`。包格式、SDK 接口和插件自身版本分别由 `formatVersion`、`apiVersion` 和 `manifest.version` 标识。第三方版本必须是稳定的 `X.Y.Z`，不接受预发行或构建后缀。普通更新必须高于该 ID 已安装过的最高版本；卸载后可重新安装同公钥的最高版本或更新版本，不能借卸载降级。专用回滚仅能恢复直属上一已安装版本，成功后不再提供向前切换；之后的普通更新仍须高于历史最高版本。
 
-没有 `adapter` 的包使用空的 `allowedHosts`，可申请私有存储和已声明操作对应的选择读取权限。课表包可同时声明选择操作。`adapter.kind` 为 `timetable` 时需要 `website.open`、`timetable.read` 和 `timetable.import`。`entryURL` 使用声明域名内的规范 HTTPS URL，省略用户名、密码和额外端口。逐个声明精确域名。
+没有 `adapter` 的包使用空的 `allowedHosts`，可申请私有存储，以及已声明操作或工作台功能对应的权限。课表包可同时声明选择操作。`adapter.kind` 为 `timetable` 时需要 `website.open`、`timetable.read` 和 `timetable.import`。`entryURL` 使用声明域名内的规范 HTTPS URL，省略用户名、密码和额外端口。逐个声明精确域名。
+
+## 插件工作台与 API 兼容
+
+旧签名包继续使用 API v1。需要独立页面、主题、动效或布局时，将声明升级到 API v2，并提高插件自身版本。应用安装和本地命令使用同一个校验器。运行时接口、官方示例及升级验证见[工作台指南](plugin-workbench.md)。
 
 ## 为所选资料和计划添加操作
 
@@ -165,7 +169,7 @@ node --experimental-strip-types scripts/package-plugin.mjs pack \
 
 ## 第三方运行边界
 
-第三方代码运行在单独的隐藏 Chromium renderer 中：开启 sandbox 和 context isolation，关闭 Node，使用独立内存 session；主进程不 `eval`、`import` 或执行包里的代码。运行器使用响应头 `sandbox allow-scripts` 和 CSP、仅响应本地启动文档的专用协议、离线 session 及拒绝代理，限制网络请求、导航、弹窗、打印、下载、Web 权限和不受支持的 IPC。第三方代码执行前必须确认页面为不透明来源。可信的随包 preload 只代理受授权的私有存储和有限的生命周期/解析消息。运行超时、崩溃或持续占用运行器会进入失败状态并停止该实例。
+课表解析、选择操作和后台生命周期运行在单独的隐藏 Chromium renderer 中：开启 sandbox 和 context isolation，关闭 Node，使用独立内存 session；主进程不 `eval`、`import` 或执行包里的代码。运行器使用响应头 `sandbox allow-scripts` 和 CSP、仅响应本地启动文档的专用协议、离线 session 及拒绝代理，限制网络请求、导航、弹窗、打印、下载、Web 权限和不受支持的 IPC。第三方代码执行前必须确认页面为不透明来源。可信的随包 preload 只代理受授权的私有存储和有限的生命周期/解析消息。运行超时、崩溃或持续占用运行器会进入失败状态并停止该实例。
 
 运行器命令默认限时 5 秒，停止清理最多等待 750 毫秒；私有存储最多 8 个在途请求、每秒 64 次、每次激活累计 1024 次。进程心跳和工作集内存监视器会终止失去响应或超过 256 MiB 的实例；这是越限检测后终止，不是操作系统强制的硬内存上限，也不能替代 Chromium 自身的安全更新。
 
@@ -175,7 +179,7 @@ node --experimental-strip-types scripts/package-plugin.mjs pack \
 
 ## 内置 SDK 和注册
 
-SDK 入口为 `desktop/plugin-sdk/index.ts`，共享协议为 `desktop/shared/plugins.ts`。`definePlugin()` 校验并冻结声明，要求稳定 ID、名称、说明、语义版本、`apiVersion: 1`、权限和精确 HTTPS 域名。不支持通配域名、未声明权限或不兼容 API 版本。
+SDK 入口为 `desktop/plugin-sdk/index.ts`，共享协议为 `desktop/shared/plugins.ts`。`definePlugin()` 校验并冻结声明，要求稳定 ID、名称、说明、语义版本、受支持的 API 版本、权限和精确 HTTPS 域名。不支持通配域名、未声明权限或不兼容 API 版本。
 
 内置网站插件由 `electron/services/plugins/builtins.ts` 从适配器注册表生成，注册 ID 与适配器 ID 一致。新增学校仍按[适配步骤](school-timetable-adapters.md)添加定义与解析器，自动获得管理界面和宿主管理。只有现有两个南京大学入口在首次初始化时默认启用并获得兼容授权；新插件默认停用、无授权。版本更新不会自动补授新增权限或域名。
 
@@ -213,6 +217,8 @@ SDK 入口为 `desktop/plugin-sdk/index.ts`，共享协议为 `desktop/shared/pl
 在 `desktop/` 执行 `npm test`、`npm run build`。`tests/plugins.test.ts` 覆盖声明/授权、首次默认值、升级不扩权、旧凭证、超时与清理、私有存储及写盘失败。`tests/plugins.e2e.mjs` 使用真实主窗口、preload 和 IPC，覆盖管理页面、撤权、旧预览、迟到解析、重启、切库与资料保留；可用 `TEACHSHELF_EXECUTABLE` 指向安装版执行。`tests/website-plugin-access.e2e.mjs` 在独立 Electron 宿主验证导航、读取及登录清理边界。
 
 `tests/plugin-examples.e2e.mjs` 用临时密钥打包 SDK 附带的示例，验证学校插件在两种存储授权下的行为，以及从资料和计划右键菜单执行清单操作。该套件同时覆盖两类权限独立授予、执行中撤权或修改资料、文本大小上限和旧选择失效。
+
+`tests/plugin-workbench-contract.test.ts` 使用旧版工具签出的固定包验证兼容性。`tests/plugin-workbench.e2e.mjs` 在真实窗口中组合闪卡与工作台示例，覆盖制卡、确认创建计划、重启、切库和恢复默认界面。
 
 `tests/external-runtime.e2e.mjs` 使用真实独立进程验证 Node/网络隔离、消息来源、顶层与子框架打印限制、超时终止、超大输出、请求洪泛和撤权后拒写。
 

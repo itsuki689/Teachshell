@@ -1,0 +1,10 @@
+{
+  "id": "example-flashcards",
+  "name": "复习卡片",
+  "description": "编写问答卡片、翻面自测并记录学习进度，可将下一次复习加入计划。",
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "permissions": ["ui.pages", "storage", "plans.create"],
+  "allowedHosts": [],
+  "pages": [{ "id": "cards", "title": "复习卡片" }]
+}

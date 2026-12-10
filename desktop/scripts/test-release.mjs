@@ -28,6 +28,7 @@ for (const test of [
   'plugins.e2e.mjs',
   'external-plugins.e2e.mjs',
   'plugin-examples.e2e.mjs',
+  'plugin-workbench.e2e.mjs',
   'app-update.e2e.mjs',
 ]) {
   console.log('RELEASE SUITE', test);

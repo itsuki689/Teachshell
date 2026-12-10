@@ -17,6 +17,10 @@ Standalone TypeScript contracts, manifest validation and examples under the [MIT
 
 Selection actions are declared in the signed manifest. The host calls `runAction` with an `ExternalActionInput` containing only the selected items’ metadata, then displays the returned plain text. See the [example manifest](examples/selection-summary/manifest.json) and [script](examples/selection-summary/plugin.js).
 
+API v2 增加独立交互页面、可选主题、动效、工作台布局及确认后创建计划。旧 v1 包的签名仍按原声明验证。参考[复习卡片](examples/flashcards/)、[学习工作台](examples/study-workbench/)及[兼容与打包指南](../../docs/electron/plugin-workbench.md)。
+
+API v2 adds interactive pages and opt-in themes, motion and layouts. A page can request permission to create a study plan with user confirmation. Keep `apiVersion: 1` for v1 features; use `apiVersion: 2` for workbench contributions. The application supports both versions. Run `node --experimental-strip-types scripts/package-plugin.mjs verify --input YOUR.teachshell-plugin` from the desktop directory to verify a signed package offline.
+
 第三方插件通过 `globalThis.teachshellPlugin` 暴露实现，应用不加载插件的 Node/npm 依赖。SDK 的 MIT 许可不改变主程序的 MPL-2.0，也不决定独立插件作者对其作品选择的许可证。插件宿主、沙箱和管理界面仍属于主程序。
 
 Third-party scripts expose `globalThis.teachshellPlugin`; the host does not load their Node/npm dependencies. The SDK's MIT license does not change the application's MPL-2.0 license or prescribe a license for independently authored plugins. The plugin host, sandbox and management UI remain part of the application.

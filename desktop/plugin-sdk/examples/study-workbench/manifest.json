@@ -1,0 +1,31 @@
+{
+  "id": "example-study-workbench",
+  "name": "学习工作台",
+  "description": "使用顶部导航并排展示课表、计划和复习卡片，可分别选用配色和动效。",
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "permissions": ["ui.theme", "ui.motion", "ui.layout"],
+  "allowedHosts": [],
+  "theme": {
+    "light": {
+      "background": "#F7F5ED",
+      "surface": "#FFFFFF",
+      "text": "#22382F",
+      "accent": "#386046"
+    },
+    "dark": {
+      "background": "#17241D",
+      "surface": "#23332A",
+      "text": "#E6F0E6",
+      "accent": "#9DD4AF"
+    },
+    "radius": 12
+  },
+  "motion": { "duration": 180, "easing": "ease-out" },
+  "layout": {
+    "navigation": "top",
+    "primary": "timetable",
+    "secondary": "plans",
+    "tertiary": "page:example-flashcards/cards"
+  }
+}
