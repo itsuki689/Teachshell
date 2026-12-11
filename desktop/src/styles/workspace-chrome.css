@@ -92,6 +92,15 @@
   font-size: 11px;
   padding: 4px;
 }
+.sidebar .paired-nav.with-plugin-settings {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+}
+.sidebar .paired-nav.with-plugin-settings button {
+  min-width: 0;
+  padding-inline: 0;
+}
 .sidebar .sidebar-section {
   margin: 12px 0 10px;
   gap: 8px;

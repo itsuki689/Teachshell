@@ -43,6 +43,10 @@ async function installPackage(base) {
   if ((await fs.readdir(base)).includes('adapter.json'))
     args.push('--adapter', path.join(base, 'adapter.json'));
   pack(args);
+  return installSignedPackage(file, manifest);
+}
+
+async function installSignedPackage(file, manifest) {
   await app.evaluate(({ dialog }, file) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
     dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
@@ -50,6 +54,78 @@ async function installPackage(base) {
   const plugins = await page.evaluate(() => window.teachshelf.installPlugin());
   assert.equal(plugins.find((p) => p.manifest.id === manifest.id)?.enabled, false);
   return manifest;
+}
+
+async function testPluginSettingsShortcut() {
+  await appearance('light', 1260, 800);
+  const row = page.getByRole('navigation', { name: '工作区', exact: true });
+  const entry = row.getByRole('button', { name: '插件设置', exact: true });
+  const buttons = row.getByRole('button');
+  const normal = ['计划', '提醒', 'AI 助手'];
+  assert.deepEqual(
+    (await buttons.allTextContents()).map((label) => label.trim()),
+    normal,
+  );
+  const base = path.join(examples, 'plugin-settings-shortcut');
+  const manifest = JSON.parse(await fs.readFile(path.join(base, 'manifest.json'), 'utf8'));
+  const file = path.join(base, manifest.id + '-' + manifest.version + '.teachshell-plugin');
+  const signed = JSON.parse(await fs.readFile(file, 'utf8'));
+  assert.deepEqual(signed.manifest, manifest);
+  assert.equal(signed.code, await fs.readFile(path.join(base, 'plugin.js'), 'utf8'));
+  await installSignedPackage(file, manifest);
+  await grant(manifest, []);
+  assert.equal(await entry.count(), 0);
+  await grant(manifest, manifest.permissions);
+  await entry.waitFor();
+  assert.deepEqual(
+    (await buttons.allTextContents()).map((label) => label.trim()),
+    [...normal, '插件设置'],
+  );
+
+  const resize = page.getByRole('separator', { name: '调整侧栏宽度' });
+  for (const key of ['Home', 'End']) {
+    await resize.press(key);
+    const boxes = await buttons.evaluateAll((items) =>
+      items.map((item) => {
+        const { width, top } = item.getBoundingClientRect();
+        return { width, top, fits: item.scrollWidth <= item.clientWidth + 1 };
+      }),
+    );
+    assert.ok(boxes.every((box) => box.fits && box.top === boxes[0].top));
+    assert.ok(
+      Math.max(...boxes.map((box) => box.width)) - Math.min(...boxes.map((box) => box.width)) <= 1,
+    );
+  }
+  await entry.click();
+  const manager = page.getByRole('region', { name: '插件管理' });
+  const card = manager.locator('[data-plugin-id="' + manifest.id + '"]');
+  await card.waitFor();
+  assert.equal(
+    await page.getByRole('tab', { name: '插件', exact: true }).getAttribute('aria-selected'),
+    'true',
+  );
+  const evidence = process.env.TEACHSHELF_SCREENSHOT_DIR;
+  if (evidence) {
+    await fs.mkdir(evidence, { recursive: true });
+    await page.locator('.appearance-curtain').waitFor({ state: 'hidden' });
+    await row.screenshot({ path: path.join(evidence, 'plugin-settings-shortcut.png') });
+    await page.screenshot({ path: path.join(evidence, 'plugin-settings-manager.png') });
+  }
+  await page.getByRole('tab', { name: 'AI 助手', exact: true }).click();
+  await entry.focus();
+  await entry.press('Enter');
+  await manager.getByRole('button', { name: '安装或更新插件…' }).waitFor();
+  const permission = card.getByRole('checkbox', { name: '添加快捷导航入口' });
+  await permission.uncheck();
+  await entry.waitFor({ state: 'detached' });
+  await permission.check();
+  await entry.waitFor();
+  await card.getByRole('button', { name: '停用' + manifest.name }).click();
+  await entry.waitFor({ state: 'detached' });
+  assert.equal(await buttons.count(), 3);
+  console.log(
+    'PASS signed plugin contributes one equal-width workspace shortcut to the plugin manager and can be revoked or disabled there',
+  );
 }
 
 function grant(manifest, permissions) {
@@ -229,6 +305,9 @@ async function testSelectionExample({ fileIDs, planID }) {
   await grant(manifest, []);
   await dialog.waitFor({ state: 'hidden' });
   assert.deepEqual(await list('plans'), []);
+  const planList = page.getByRole('dialog', { name: '计划列表', exact: true });
+  await planList.getByRole('button', { name: '关闭', exact: true }).click();
+  await planList.waitFor({ state: 'hidden' });
   console.log(
     'PASS signed material and plan actions support independent grants, multi-selection, stale guards, revocation and two window sizes',
   );
@@ -389,6 +468,7 @@ try {
   );
   await testSelectionExample(selection);
   await testPendingAction(selection.fileIDs[0], scope);
+  await testPluginSettingsShortcut();
   assert.deepEqual(errors, []);
 } finally {
   try {

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { validatePluginManifest } from '../plugin-sdk/index.ts';
+import shortcut from '../plugin-sdk/examples/plugin-settings-shortcut/manifest.json' with { type: 'json' };
 import {
   PluginPackageStore,
   verifyPluginPackageFile,
@@ -94,6 +95,23 @@ test('unknown versions and invalid workbench declarations fail before activation
   assert.throws(
     () => validatePluginManifest({ ...minimal, apiVersion: 42, futureFeature: true }),
     /版本不兼容/,
+  );
+});
+test('the settings shortcut requires v2 and a navigation grant declaration for the host target', () => {
+  const checked = validatePluginManifest(shortcut);
+  assert.deepEqual(checked, shortcut);
+  assert.ok(Object.isFrozen(checked.navigation));
+  const { navigation, ...withoutNavigation } = shortcut;
+  assert.throws(() => validatePluginManifest(withoutNavigation), /必须配对/);
+  assert.throws(() => validatePluginManifest({ ...shortcut, permissions: [] }), /必须配对/);
+  assert.throws(() => validatePluginManifest({ ...shortcut, apiVersion: 1 }), /API v2/);
+  assert.throws(
+    () => validatePluginManifest({ ...shortcut, navigation: { target: 'all' } }),
+    /目标/,
+  );
+  assert.throws(
+    () => validatePluginManifest({ ...shortcut, navigation: { ...navigation, title: '其他' } }),
+    /声明无效/,
   );
 });
 test('packages signed by the unmodified v1 CLI keep their digests across installation and reopen', async (t) => {

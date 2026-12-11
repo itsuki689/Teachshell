@@ -97,6 +97,7 @@ export function validatePluginManifest(value: unknown): PluginManifest {
     'theme',
     'motion',
     'layout',
+    'navigation',
   ]);
   if (typeof value.id !== 'string' || !/^[a-z][a-z0-9-]{1,79}$/.test(value.id))
     throw new Error('插件 ID 无效');

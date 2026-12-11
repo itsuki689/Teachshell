@@ -15,13 +15,15 @@
 - 同时显示的课表与计划可以独立操作。设置和恢复入口始终由宿主提供。
 - 第三方作者能仅凭 SDK、示例和公开打包工具复现开发流程。
 
-## 两个可以独立安装的示例
+## 可独立安装的示例
 
 [复习卡片](../../desktop/plugin-sdk/examples/flashcards/)提供页面 `cards`。启用后在插件设置授予页面权限，即可从导航打开。给它私有存储权限可以保存制卡和自测进度；创建计划是单独的授权，点击卡片页的按钮后还需在宿主窗口确认。
 
 [学习工作台](../../desktop/plugin-sdk/examples/study-workbench/)提供顶部导航、主题、动效和三栏布局。启用后在插件设置里授权所需项目，再点「使用工作台布局」「使用主题」或「使用动效」。三项可以分别选用。布局中前两栏是真实的课表与计划，第三栏引用 `page:example-flashcards/cards`。只装布局包时，第三栏显示缺少页面的提示；安装并授权卡片插件后，原位置即可显示卡片。布局包无须获得卡片数据或创建计划的权限。
 
 设置按资料库保存，绑定到插件 ID 和发布密钥。取消某项选用可以只恢复该项；通过「视图 → 恢复默认工作台」可以一并恢复宿主的外观、动效和布局。
+
+[插件设置快捷入口](../../desktop/plugin-sdk/examples/plugin-settings-shortcut/)只声明 `ui.navigation`。启用并授予「添加快捷导航入口」后，「计划／提醒／AI 助手」旁会出现第四项「插件设置」。点击后进入当前资料库的宿主插件管理页，可安装、授权、更新或卸载插件。撤权、停用或卸载最后一个提供该入口的插件后，这一行恢复三项。
 
 ## 作者接口
 
@@ -33,6 +35,7 @@
 | `theme` | `ui.theme` | `light` 与 `dark` 各含 `background`、`surface`、`text` 和 `accent`，颜色采用 `#RRGGBB`。可选 `radius` 为 0 至 24 的整数，单位 px。 |
 | `motion` | `ui.motion` | `duration` 为 0 至 1200 的整数，单位 ms；`easing` 可取 `linear`、`ease-in`、`ease-out`、`ease-in-out`。宿主动效遵循系统减少动态效果设置。 |
 | `layout` | `ui.layout` | `navigation` 取 `left` 或 `top`。从 `primary` 开始依次指定最多三个不同的面板，可选 `timetable`、`plans` 和至多一个插件页面。 |
+| `navigation` | `ui.navigation` | 声明 `{ "target": "plugin-settings" }`，由宿主展示固定的插件管理入口。多个插件贡献同一目标时共用一个按钮。 |
 
 本包页面用 `page:<页面ID>` 引用，跨包页面用 `page:<插件ID>/<页面ID>` 引用。页面 ID 是其他作者可以依赖的公开标识，改显示标题时可以保留它。宿主对页面所属插件独立检查启用状态、包版本和授权。
 
@@ -46,12 +49,12 @@
 
 ## 从源码打包并离线核验
 
-在 `desktop/` 目录执行下列命令。第一次先按[签名密钥说明](plugin-sdk.md#签名)创建自己的 Ed25519 密钥，设置 `PLUGIN_KEY_DIR` 指向该密钥目录。两个示例也可以由不同的作者分别签名。
+在 `desktop/` 目录执行下列命令。第一次先按[签名密钥说明](plugin-sdk.md#签名)创建自己的 Ed25519 密钥，设置 `PLUGIN_KEY_DIR` 指向该密钥目录。各示例可以由不同的作者分别签名。
 
 ```sh
 (
 set -e
-for plugin in flashcards study-workbench; do
+for plugin in flashcards study-workbench plugin-settings-shortcut; do
   node --experimental-strip-types scripts/package-plugin.mjs pack \
     --manifest "plugin-sdk/examples/$plugin/manifest.json" \
     --code "plugin-sdk/examples/$plugin/plugin.js" \

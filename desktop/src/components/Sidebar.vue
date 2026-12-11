@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const api = window.teachshelf;
 import { computed, nextTick, ref, watch } from 'vue';
-import { Archive, Bell } from 'lucide-vue-next';
+import { Archive, Bell, Puzzle } from 'lucide-vue-next';
 import { orderedCourses } from '../../shared/course-order';
 import CourseSelectionEffect from './CourseSelectionEffect.vue';
 import PluginNavigation from './plugins/PluginNavigation.vue';
@@ -9,11 +9,19 @@ import AppSymbol from './AppSymbol.vue';
 import type { Course } from '../../shared/model';
 import { useLibrary } from '../stores/library';
 import { useWorkspaceUI } from '../stores/workspace-ui';
+import { usePluginWorkbench } from '../stores/plugin-workbench';
 import { storeToRefs } from 'pinia';
 defineProps<{ topNavigation?: boolean }>();
 const store = useLibrary();
 const emit = defineEmits<{ editCourse: [course?: Course] }>();
 const ui = useWorkspaceUI();
+const workbench = usePluginWorkbench();
+const pluginSettingsActive = computed(
+  () => store.route === 'settings' && ui.settingsTab === 'plugins',
+);
+async function openPluginSettings() {
+  if (await store.navigate('settings')) ui.settingsTab = 'plugins';
+}
 const { semester } = storeToRefs(ui);
 const archive = ref('active');
 const hoveredCourse = ref('');
@@ -209,7 +217,11 @@ async function drop(e: DragEvent, courseID?: string) {
         <AppSymbol :name="n.icon" :size="18" />
       </button>
     </nav>
-    <nav class="paired-nav" aria-label="工作区">
+    <nav
+      class="paired-nav"
+      :class="{ 'with-plugin-settings': workbench.showPluginSettingsShortcut }"
+      aria-label="工作区"
+    >
       <button
         :class="{ active: store.route === 'plans' || store.route === 'timetable' }"
         :aria-current="store.route === 'plans' || store.route === 'timetable' ? 'page' : undefined"
@@ -228,6 +240,14 @@ async function drop(e: DragEvent, courseID?: string) {
         @click="store.navigate('assistant')"
       >
         <AppSymbol name="sparkles" :size="17" />AI 助手
+      </button>
+      <button
+        v-if="workbench.showPluginSettingsShortcut"
+        :class="{ active: pluginSettingsActive }"
+        :aria-current="pluginSettingsActive ? 'page' : undefined"
+        @click="openPluginSettings"
+      >
+        <Puzzle :size="17" />插件设置
       </button>
     </nav>
     <PluginNavigation v-if="!topNavigation" />

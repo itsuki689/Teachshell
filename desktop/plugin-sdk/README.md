@@ -21,6 +21,8 @@ API v2 增加独立交互页面、可选主题、动效、工作台布局及确�
 
 API v2 adds interactive pages and opt-in themes, motion and layouts. A page can request permission to create a study plan with user confirmation. Keep `apiVersion: 1` for v1 features; use `apiVersion: 2` for workbench contributions. The application supports both versions. Run `node --experimental-strip-types scripts/package-plugin.mjs verify --input YOUR.teachshell-plugin` from the desktop directory to verify a signed package offline.
 
+SDK 2.1 的[插件设置快捷入口](examples/plugin-settings-shortcut/)用 `navigation: { target: 'plugin-settings' }` 和独立权限 `ui.navigation` 为快捷导航添加宿主插件管理入口。The host renders the shortcut when an enabled plugin has the navigation grant. Plugin management stays in the host settings tab.
+
 第三方插件通过 `globalThis.teachshellPlugin` 暴露实现，应用不加载插件的 Node/npm 依赖。SDK 的 MIT 许可不改变主程序的 MPL-2.0，也不决定独立插件作者对其作品选择的许可证。插件宿主、沙箱和管理界面仍属于主程序。
 
 Third-party scripts expose `globalThis.teachshellPlugin`; the host does not load their Node/npm dependencies. The SDK's MIT license does not change the application's MPL-2.0 license or prescribe a license for independently authored plugins. The plugin host, sandbox and management UI remain part of the application.

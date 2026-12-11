@@ -1,0 +1,23 @@
+{
+  "formatVersion": 1,
+  "manifest": {
+    "id": "plugin-settings-shortcut",
+    "name": "插件设置快捷入口",
+    "description": "在计划、提醒和 AI 助手旁添加「插件设置」，方便管理当前资料库的插件。",
+    "version": "1.0.0",
+    "apiVersion": 2,
+    "permissions": [
+      "ui.navigation"
+    ],
+    "allowedHosts": [],
+    "navigation": {
+      "target": "plugin-settings"
+    }
+  },
+  "publisher": {
+    "name": "Teachshell 本地开发",
+    "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA92CjlRtOyhQrBHUTsWR+cm4sMmje4Fvo6aT8dv3xGSI=\n-----END PUBLIC KEY-----\n"
+  },
+  "code": "// SPDX-License-Identifier: MIT\n// The host renders the shortcut declared in the signed manifest.\nglobalThis.teachshellPlugin = {};\n",
+  "signature": "KKyh5P91/HmJem/A8giSLmaou5QJfLlvz/eMAWJPRHOx5Qy7Oh6RIJ1fVKsUEfyzGPm41wR0RAh83O0CO1VoDA=="
+}

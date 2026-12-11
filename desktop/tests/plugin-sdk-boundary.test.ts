@@ -87,6 +87,7 @@ test('MIT SDK works when copied without host sources or node_modules', async (t)
       'examples/external-school/plugin.js',
       'examples/flashcards/plugin.js',
       'examples/study-workbench/plugin.js',
+      'examples/plugin-settings-shortcut/plugin.js',
     ],
     { cwd: sdk, stdio: 'inherit' },
   );

@@ -8,6 +8,7 @@ export const workbenchPermissions = [
   'ui.theme',
   'ui.motion',
   'ui.layout',
+  'ui.navigation',
   'plans.create',
 ] as const;
 export const pluginPermissions = [
@@ -65,6 +66,10 @@ export interface PluginLayoutDefinition {
   readonly secondary?: PluginLayoutPanel;
   readonly tertiary?: PluginLayoutPanel;
 }
+export interface PluginNavigationDefinition {
+  /** Opens the host's plugin management tab from the sidebar shortcuts. */
+  readonly target: 'plugin-settings';
+}
 export type JsonValue =
   null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
@@ -81,6 +86,7 @@ export interface PluginManifest {
   readonly theme?: PluginThemeDefinition;
   readonly motion?: PluginMotionDefinition;
   readonly layout?: PluginLayoutDefinition;
+  readonly navigation?: PluginNavigationDefinition;
 }
 export interface PluginPolicy {
   enabled: boolean;
@@ -110,5 +116,6 @@ export const pluginPermissionLabels: Record<PluginPermission, string> = {
   'ui.theme': '提供可选主题',
   'ui.motion': '提供可选动效',
   'ui.layout': '提供可选工作台布局',
+  'ui.navigation': '添加快捷导航入口',
   'plans.create': '确认后创建学习计划',
 };

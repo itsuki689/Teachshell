@@ -1,0 +1,10 @@
+{
+  "id": "plugin-settings-shortcut",
+  "name": "插件设置快捷入口",
+  "description": "在计划、提醒和 AI 助手旁添加「插件设置」，方便管理当前资料库的插件。",
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "permissions": ["ui.navigation"],
+  "allowedHosts": [],
+  "navigation": { "target": "plugin-settings" }
+}

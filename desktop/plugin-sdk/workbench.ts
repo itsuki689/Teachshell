@@ -6,6 +6,7 @@ import type {
   PluginLayoutPanel,
   PluginManifest,
   PluginMotionDefinition,
+  PluginNavigationDefinition,
   PluginPageDefinition,
   PluginThemeDefinition,
   PluginThemePalette,
@@ -129,13 +130,18 @@ function layout(
     ...(tertiary && { tertiary }),
   });
 }
+function navigation(value: unknown): PluginNavigationDefinition {
+  const { target } = fields(value, ['target'], '导航');
+  if (target !== 'plugin-settings') throw new Error('插件导航目标无效');
+  return Object.freeze({ target });
+}
 export function validateWorkbench(
   value: Record<string, unknown>,
   version: PluginAPIVersion,
   permissions: readonly string[],
   pluginID: string,
-): Pick<PluginManifest, 'pages' | 'theme' | 'motion' | 'layout'> {
-  const keys = ['pages', 'theme', 'motion', 'layout'] as const;
+): Pick<PluginManifest, 'pages' | 'theme' | 'motion' | 'layout' | 'navigation'> {
+  const keys = ['pages', 'theme', 'motion', 'layout', 'navigation'] as const;
   if (
     version === 1 &&
     (keys.some((key) => Object.hasOwn(value, key)) ||
@@ -156,5 +162,6 @@ export function validateWorkbench(
     ...(Object.hasOwn(value, 'layout') && {
       layout: layout(value.layout, declared ?? [], pluginID),
     }),
+    ...(Object.hasOwn(value, 'navigation') && { navigation: navigation(value.navigation) }),
   };
 }

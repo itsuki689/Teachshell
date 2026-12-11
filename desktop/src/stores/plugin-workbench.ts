@@ -19,16 +19,18 @@ export const pageRoute = (page: Pick<PluginPageChoice, 'pluginID' | 'pageID'>) =
 function identity(plugin: PluginView) {
   return plugin.publisher && plugin.manifest.id + '/' + plugin.publisher.fingerprint;
 }
-function eligible(plugin: PluginView, kind: WorkbenchKind) {
+function canContribute(plugin: PluginView, needed: PluginPermission) {
   return (
     !!identity(plugin) &&
     plugin.enabled &&
     !plugin.quarantined &&
     plugin.status !== 'error' &&
     plugin.status !== 'deactivating' &&
-    plugin.permissions.includes(permission[kind]) &&
-    !!plugin.manifest[kind]
+    plugin.permissions.includes(needed)
   );
+}
+function eligible(plugin: PluginView, kind: WorkbenchKind) {
+  return canContribute(plugin, permission[kind]) && !!plugin.manifest[kind];
 }
 
 async function preferenceKey(root: string) {
@@ -60,6 +62,12 @@ export const usePluginWorkbench = defineStore('plugin-workbench', () => {
     motion = computed(() => selected('motion')),
     layout = computed(() => selected('layout'));
   const activePage = computed(() => pages.value.find((p) => pageRoute(p) === store.route));
+  const showPluginSettingsShortcut = computed(() =>
+    plugins.value.some(
+      (p) =>
+        p.manifest.navigation?.target === 'plugin-settings' && canContribute(p, 'ui.navigation'),
+    ),
+  );
   let scope:
     | { id: string; key: string; loaded: Promise<void>; initial: boolean; edited: boolean }
     | undefined;
@@ -193,6 +201,7 @@ export const usePluginWorkbench = defineStore('plugin-workbench', () => {
     motion,
     layout,
     activePage,
+    showPluginSettingsShortcut,
     choices,
     choose,
     clear,
