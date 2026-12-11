@@ -245,6 +245,60 @@ try {
     'PASS OS process/global isolation, storage RPC source binding, DOMParser, restart, lifecycle cleanup',
   );
 
+  const changePolicy = (scenario) =>
+    app.evaluate(async (_, scenario) => {
+      const fixture = await globalThis.createFixture(
+        'policy-' + scenario,
+        scenario === 'hung'
+          ? 'globalThis.teachshellPlugin={parseTimetable(){return {};},deactivate(){return new Promise(()=>{});}};'
+          : 'globalThis.teachshellPlugin={parseTimetable(){return {};}};',
+      );
+      await fixture.run({ html: '', url: 'https://school.example.edu/' });
+      const state = fixture.runtime.current;
+      const changing = fixture.host.setPolicy(fixture.id, {
+        enabled: true,
+        permissions: ['timetable.read'],
+        hosts: [],
+      });
+      const revoked = state.context.signal.aborted && state.stopping;
+      // Closing a native school window can occupy the main thread in this same turn.
+      // Simulate work longer than the renderer's 750 ms cleanup budget without spinning.
+      if (scenario === 'busy-host')
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 900);
+      if (scenario === 'unresponsive') state.contents.emit('unresponsive');
+      const error = await changing.then(
+        () => '',
+        (cause) => cause.message,
+      );
+      const status = fixture.host.list()[0].status;
+      const destroyed = state.win.isDestroyed();
+      await fixture.host.close().catch((cause) => {
+        if (!error) throw cause;
+      });
+      return { revoked, status, destroyed, error };
+    }, scenario);
+  assert.deepEqual(await changePolicy('busy-host'), {
+    revoked: true,
+    status: 'inactive',
+    destroyed: true,
+    error: '',
+  });
+  assert.deepEqual(await changePolicy('hung'), {
+    revoked: true,
+    status: 'error',
+    destroyed: true,
+    error: '插件停用超时，已结束独立进程',
+  });
+  assert.deepEqual(await changePolicy('unresponsive'), {
+    revoked: true,
+    status: 'error',
+    destroyed: true,
+    error: '插件独立进程无响应',
+  });
+  console.log(
+    'PASS immediate revocation, busy host, stuck cleanup and renderer failure during teardown',
+  );
+
   const networking = await app.evaluate(
     async ({ BrowserWindow }, { tcpPort, udpPort }) => {
       const code = `globalThis.teachshellPlugin={async parseTimetable(){

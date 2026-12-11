@@ -12,6 +12,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { createServer } from 'node:net';
 import type { Server } from 'node:net';
+import { setImmediate } from 'node:timers/promises';
 import type { PluginContext } from '../../../plugin-sdk/index.ts';
 import type { JsonValue } from '../../../shared/plugins.ts';
 import type { ExternalActionInput } from '../../../plugin-sdk/external.ts';
@@ -558,7 +559,9 @@ export class ExternalPluginRuntime {
     const id = ++state.nextID;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        const failure = new Error('插件执行超时，已结束独立进程');
+        const failure = new Error(
+          type === 'deactivate' ? '插件停用超时，已结束独立进程' : '插件执行超时，已结束独立进程',
+        );
         this.fail(state, failure);
         reject(failure);
       }, timeout);
@@ -696,8 +699,11 @@ export class ExternalPluginRuntime {
     if (state.heartbeat) clearInterval(state.heartbeat);
     this.rejectPending(state, new Error('插件已停用'));
     state.closing = (async () => {
-      let failure: unknown;
-      if (state.activated && !state.contents.isDestroyed()) {
+      // Access is already revoked. Let the host finish synchronous window teardown
+      // before starting the renderer's cleanup deadline.
+      if (state.activated) await setImmediate();
+      let failure: unknown = state.failure;
+      if (!failure && state.activated && !state.contents.isDestroyed()) {
         try {
           await this.command(state, 'deactivate', {}, 750);
         } catch (cause) {
