@@ -3,6 +3,8 @@
 :root {
   --choice-surface: #f5f5f5;
   --toolbar-dark-surface: color-mix(in srgb, var(--text) 10%, var(--bg));
+  --toolbar-dark-outline: #ffffff24;
+  --toolbar-dark-highlight: #ffffff30;
 }
 :root[data-theme='dark'] {
   --choice-surface: #292b2d;
@@ -259,8 +261,10 @@ button > svg {
   align-items: center;
   gap: 18px;
   padding: 10px 9px;
-  border: 1px solid var(--border);
+  border: 1px solid light-dark(var(--border), var(--toolbar-dark-outline));
   border-radius: 30px;
   background: light-dark(var(--choice-surface), var(--toolbar-dark-surface));
-  box-shadow: 0 2px 3px #0001;
+  box-shadow:
+    0 2px 3px #0001,
+    inset 0 0.7px 0 light-dark(transparent, var(--toolbar-dark-highlight));
 }

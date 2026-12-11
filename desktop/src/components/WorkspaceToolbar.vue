@@ -248,40 +248,33 @@ onUnmounted(() => {
 </template>
 <style scoped>
 .workspace-shortcuts {
+  --capsule-outline: light-dark(#59595933, var(--toolbar-dark-outline));
+  --capsule-highlight: light-dark(#ffffffcc, var(--toolbar-dark-highlight));
+  --capsule-shadow: light-dark(#00000017, #00000030);
   display: flex;
   position: relative;
   align-items: center;
   flex: 0 0 auto;
   height: 36px;
   border-radius: 18px;
-  /* Swift's toolbar supplies the shared surface separately from the light-only outline. */
   background: light-dark(transparent, var(--toolbar-dark-surface));
   -webkit-app-region: no-drag;
+}
+.workspace-shortcuts.inactive {
+  --capsule-outline: light-dark(#59595921, #ffffff1a);
+  --capsule-highlight: light-dark(#ffffff80, #ffffff1f);
+  --capsule-shadow: light-dark(#0000000a, #00000018);
 }
 .workspace-shortcuts::before {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  border: 0.6px solid #59595933;
+  border: 0.6px solid var(--capsule-outline);
   box-shadow:
-    0 1px 4px #00000017,
-    inset 0 0.7px 0 #ffffffcc;
+    0 1px 4px var(--capsule-shadow),
+    inset 0 0.7px 0 var(--capsule-highlight);
   pointer-events: none;
-}
-.workspace-shortcuts.inactive::before {
-  border-color: #59595921;
-  box-shadow:
-    0 1px 4px #0000000a,
-    inset 0 0.7px 0 #ffffff80;
-}
-:global(:root[data-theme='dark'] .workspace-shortcuts::before) {
-  display: none;
-}
-@media (prefers-color-scheme: dark) {
-  :global(:root[data-theme='system'] .workspace-shortcuts::before) {
-    display: none;
-  }
 }
 .workspace-shortcuts > button {
   width: 36px;
@@ -323,7 +316,6 @@ onUnmounted(() => {
 }
 @media (prefers-contrast: more) {
   .workspace-shortcuts::before {
-    display: block !important;
     border: 1px solid var(--text);
   }
 }

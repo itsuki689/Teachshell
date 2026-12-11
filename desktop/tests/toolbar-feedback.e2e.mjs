@@ -91,20 +91,36 @@ async function checkDarkCapsule(mode) {
     clip: { x: box.x - 8, y: box.y - 6, width: box.width + 16, height: box.height + 12 },
   });
   // Sample the actual surface between icons. Individual hover circles must not pass.
-  const [outside, corner, ...inside] = await app.evaluate(({ nativeImage }, encoded) => {
-    const image = nativeImage.createFromBuffer(Buffer.from(encoded, 'base64'));
-    const pixels = image.toBitmap();
-    const brightness = (x, y) => {
-      const offset = (y * image.getSize().width + x) * 4;
-      return (pixels[offset] + pixels[offset + 1] + pixels[offset + 2]) / 3;
-    };
-    return [brightness(3, 24), brightness(9, 7), ...[44, 80, 116].map((x) => brightness(x, 24))];
-  }, png.toString('base64'));
+  const { outside, corner, inside, top, bottom } = await app.evaluate(
+    ({ nativeImage }, encoded) => {
+      const image = nativeImage.createFromBuffer(Buffer.from(encoded, 'base64'));
+      const pixels = image.toBitmap();
+      const brightness = (x, y) => {
+        const offset = (y * image.getSize().width + x) * 4;
+        return (pixels[offset] + pixels[offset + 1] + pixels[offset + 2]) / 3;
+      };
+      // At fractional scales the thin rim and inset highlight may share a pixel.
+      // Sum the light above the fill across each edge instead of picking a single row.
+      const fill = brightness(80, 24);
+      const edge = (rows) =>
+        rows.reduce((sum, y) => sum + Math.max(0, brightness(80, y) - fill), 0);
+      return {
+        outside: brightness(3, 24),
+        corner: brightness(9, 7),
+        inside: [44, 80, 116].map((x) => brightness(x, 24)),
+        top: edge([5, 6, 7, 8]),
+        bottom: edge([39, 40, 41, 42]),
+      };
+    },
+    png.toString('base64'),
+  );
   assert.ok(Math.abs(corner - outside) < 5, 'The ends of the toolbar must remain rounded');
   assert.ok(
     inside.every((value) => value > outside + 8),
     mode + ' needs a visible shared surface',
   );
+  assert.ok(bottom > 3, mode + ' needs a visible outline around the capsule');
+  assert.ok(top > bottom + 3, mode + ' needs an additional highlight at the top');
 }
 try {
   app = await _electron.launch({
@@ -436,7 +452,7 @@ try {
     },
   );
   await check(
-    'Dark minimum-size toolbar retains icon contrast, unclipped menus and keyboard activation',
+    'Dark minimum-size toolbar keeps the capsule rim, highlight, menu and keyboard activation',
     async () => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.locator('.day-night-toggle').click({ button: 'right' });
@@ -468,14 +484,22 @@ try {
     },
   );
   await check(
-    'Following a dark system retains the shared capsule and light mode restores its outline',
+    'System appearance keeps the capsule rim and highlight across dark, high contrast and light modes',
     async () => {
       await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
       await page.locator('.day-night-toggle').click({ button: 'right' });
       await page.getByRole('menuitemradio', { name: '跟随系统', exact: true }).click();
       await page.waitForFunction(() => document.documentElement.dataset.theme === 'system');
       await checkDarkCapsule('system-dark');
-      await page.emulateMedia({ colorScheme: 'light' });
+      await page.emulateMedia({ colorScheme: 'dark', contrast: 'more' });
+      assert.ok(
+        await page.locator('.workspace-shortcuts').evaluate((el) => {
+          const style = getComputedStyle(el, '::before');
+          return style.borderColor === style.color && style.boxShadow.includes('inset');
+        }),
+        'High contrast uses the full foreground color without removing the highlight',
+      );
+      await page.emulateMedia({ colorScheme: 'light', contrast: 'no-preference' });
       const outline = await page.locator('.workspace-shortcuts').evaluate((el) => {
         const style = getComputedStyle(el, '::before');
         return [getComputedStyle(el).colorScheme, style.display, style.borderStyle];
