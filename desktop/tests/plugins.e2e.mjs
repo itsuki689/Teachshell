@@ -30,6 +30,7 @@ const runKind = executable ? 'packaged' : 'source';
 let app, page, originalPolicy;
 const steps = [],
   errors = [];
+const entry = (id) => page.locator(`button[data-plugin-entry="${id}"]`);
 const card = () => page.locator(`article[data-plugin-id="${pluginID}"]`);
 const snapshot = () => page.evaluate(() => window.teachshelf.snapshot());
 const plugin = () =>
@@ -69,12 +70,18 @@ async function launch() {
   await idle();
   await page.emulateMedia({ reducedMotion: 'reduce' });
 }
-async function openSettings() {
+async function openCatalog() {
   const tab = page.getByRole('tab', { name: '插件', exact: true });
   if (!(await tab.isVisible()))
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
   await tab.click();
-  await card().waitFor();
+  await page.getByRole('region', { name: '插件管理' }).waitFor();
+  await idle();
+}
+async function openSettings() {
+  await openCatalog();
+  if (!(await card().isVisible())) await entry(pluginID).click();
+  await card().getByRole('tab', { name: '设置', exact: true }).click();
   await idle();
 }
 async function installSchoolFixture() {
@@ -180,10 +187,54 @@ try {
         hosts: [...plugins[1].hosts],
       };
       assert.deepEqual((await snapshot()).state, original);
-      await openSettings();
-      assert.equal(await page.locator('.plugin-card').count(), 2);
+      await openCatalog();
+      await entry(pluginID).waitFor();
+      assert.equal(await page.locator('button[data-plugin-entry]').count(), 2);
+      for (const { manifest } of plugins) {
+        const item = entry(manifest.id);
+        assert.equal(await item.getAttribute('aria-label'), manifest.name);
+        assert.ok((await item.innerText()).includes(manifest.name));
+        await item.locator('.plugin-icon svg').waitFor();
+      }
+      assert.equal(await page.locator('article[data-plugin-id]').count(), 0);
+      assert.equal(await page.locator('[data-permission]').count(), 0);
       await page.screenshot({
         path: path.join(evidence, `teachshell-plugins-light-${runKind}.png`),
+      });
+    },
+  );
+  await check(
+    'Plugin search, details, back navigation and settings keep both built-in plugins separate',
+    async () => {
+      const search = page.getByRole('searchbox', { name: '搜索插件' });
+      await search.fill('未安装的插件');
+      await page.getByText('没有匹配的插件', { exact: true }).waitFor();
+      assert.equal(await page.locator('button[data-plugin-entry]').count(), 0);
+      await search.fill('南京大学课表');
+      await entry('nju-teaching').waitFor({ state: 'hidden' });
+      await entry(pluginID).press('Enter');
+      await card().getByRole('tab', { name: '详情', selected: true }).waitFor();
+      assert.equal(await card().locator('[data-permission="timetable.import"]').isVisible(), false);
+      await card().getByRole('button', { name: '返回插件列表' }).click();
+      assert.equal(await search.inputValue(), '南京大学课表');
+      assert.ok(await entry(pluginID).evaluate((el) => el === document.activeElement));
+      await page.getByRole('button', { name: '清除搜索', exact: true }).click();
+      await entry('nju-teaching').click();
+      const teaching = page.locator('article[data-plugin-id="nju-teaching"]');
+      await teaching.getByRole('tab', { name: '详情', exact: true }).press('ArrowRight');
+      await teaching.getByRole('tab', { name: '设置', selected: true }).waitFor();
+      await teaching.getByRole('region', { name: '教学网站登录记忆' }).waitFor();
+      await teaching.locator('[data-permission="website.open"]').waitFor();
+      assert.equal(await teaching.locator('[data-permission="timetable.import"]').count(), 0);
+      await teaching.getByRole('button', { name: '返回插件列表' }).click();
+      await entry(pluginID).click();
+      await card().getByRole('tab', { name: '详情', selected: true }).waitFor();
+      await card().getByRole('tab', { name: '设置', exact: true }).click();
+      await card().locator('[data-permission="timetable.import"]').waitFor();
+      assert.equal(await teaching.count(), 0);
+      assert.equal(await card().getByRole('region', { name: '教学网站登录记忆' }).count(), 0);
+      await page.screenshot({
+        path: path.join(evidence, `teachshell-plugin-settings-light-${runKind}.png`),
       });
     },
   );

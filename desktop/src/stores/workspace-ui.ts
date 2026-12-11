@@ -36,12 +36,14 @@ export const useWorkspaceUI = defineStore('workspace-ui', () => {
   const library = useLibrary(),
     preferences = ref(loadPreferences()),
     settingsTab = ref('appearance'),
+    pluginDetailID = ref<string>(),
     workspace = ref(freshWorkspace()),
     identity = computed(() => library.snapshot?.workspaceID ?? library.snapshot?.root ?? '');
   watch(
     identity,
     () => {
       workspace.value = freshWorkspace();
+      pluginDetailID.value = undefined;
     },
     { flush: 'sync' },
   );
@@ -111,6 +113,7 @@ export const useWorkspaceUI = defineStore('workspace-ui', () => {
     scheduleFilters,
     identity,
     settingsTab,
+    pluginDetailID,
     semester,
     day,
     timetableTermID,

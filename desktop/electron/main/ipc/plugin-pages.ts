@@ -174,8 +174,18 @@ export function registerPluginPageIPC(
   // Material previews load subframes. Only replacing the host document retires its outlet.
   mainWindow.webContents.on('did-navigate', discard);
   mainWindow.on('show', place);
-  mainWindow.on('hide', place);
-  mainWindow.on('minimize', place);
+  // macOS can report a hidden window on blur before delivering the hide event.
+  // A visible window losing focus to its confirmation dialog is still valid.
+  mainWindow.on('blur', () => {
+    if (active?.confirmation && !visibleBounds(mainWindow, active.bounds))
+      active.confirmation.abort();
+  });
+  function suspend() {
+    active?.confirmation?.abort();
+    active?.instance?.place(mainWindow, null);
+  }
+  mainWindow.on('hide', suspend);
+  mainWindow.on('minimize', suspend);
   mainWindow.on('restore', place);
   mainWindow.on('resize', place);
 

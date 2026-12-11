@@ -131,6 +131,7 @@ const firstPackage = await packageFile('1.0.0', false),
 let app, page;
 const steps = [],
   errors = [];
+const entry = () => page.locator(`button[data-plugin-entry="${id}"]`);
 const card = () => page.locator(`article[data-plugin-id="${id}"]`);
 const snapshot = () => page.evaluate(() => window.teachshelf.snapshot());
 const plugins = () => page.evaluate(() => window.teachshelf.listPlugins());
@@ -190,6 +191,10 @@ async function openSettings() {
   await tab.click();
   await page.getByRole('region', { name: '插件管理' }).waitFor();
   await idle();
+}
+async function openDetails() {
+  if (!(await card().isVisible())) await entry().click();
+  await card().getByRole('tab', { name: '详情', exact: true }).click();
 }
 async function nativeDialogs(file, accepted = true) {
   await app.evaluate(
@@ -282,6 +287,8 @@ try {
         false,
       );
       await assert.rejects(fs.stat(storagePath), { code: 'ENOENT' });
+      await entry().click();
+      await card().getByRole('tab', { name: '详情', selected: true }).waitFor();
       assert.ok((await card().innerText()).includes(fingerprint));
       await card().scrollIntoViewIfNeeded();
       await page.screenshot({
@@ -295,12 +302,14 @@ try {
   await check(
     'Explicit storage authorization and activation run the signed code without Node or app APIs',
     async () => {
+      await card().getByRole('tab', { name: '设置', exact: true }).click();
       await grant('storage');
       await card()
         .getByRole('button', { name: '启用' + name, exact: true })
         .click();
       await until(plugin, (item) => item.enabled && item.status === 'inactive', 'plugin enabled');
       await idle();
+      await openDetails();
       await card()
         .getByRole('button', { name: '启动' + name, exact: true })
         .click();
@@ -353,6 +362,8 @@ try {
         true,
       );
       await openSettings();
+      await entry().click();
+      await card().getByRole('tab', { name: '设置', exact: true }).click();
       await grant('ui.pages');
       assert.deepEqual(await pageIDs(), ['campus']);
       assert.deepEqual((await plugin()).permissions.sort(), ['storage', 'ui.pages']);
@@ -432,6 +443,7 @@ try {
     'External controls remain readable in the minimum dark window with a healthy main renderer',
     async () => {
       await openSettings();
+      await openDetails();
       await app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()
           .find((win) => win.webContents.getURL().startsWith('file:') && win.isVisible())
@@ -497,6 +509,8 @@ try {
       await until(plugin, (item) => !item, 'plugin removal');
       await idle();
       assert.equal(await card().count(), 0);
+      await page.locator('button[data-plugin-entry="nju-teaching"]').waitFor();
+      assert.equal(await entry().count(), 0);
       assert.ok((await confirmation()).includes('保留'));
       assert.equal(
         (await adapters()).some((item) => item.id === id),
@@ -563,6 +577,7 @@ try {
       assert.deepEqual((await snapshot()).state, before);
       assert.deepEqual(await fs.readFile(storagePath), privateBytes);
       await openSettings();
+      await entry().click();
       await card().getByText('包校验失败，已隔离', { exact: true }).waitFor();
       assert.equal(
         await card()

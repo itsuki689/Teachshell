@@ -52,9 +52,10 @@ test('showing the same plugin page again requires fresh confirmation before a pl
     mainFrame: frame,
     getZoomFactor: () => 1,
   });
+  let visible = true;
   const window = Object.assign(new EventEmitter(), {
     webContents: sender,
-    isVisible: () => true,
+    isVisible: () => visible,
     isDestroyed: () => false,
     isMinimized: () => false,
     getContentSize: () => [800, 600],
@@ -103,24 +104,35 @@ test('showing the same plugin page again requires fresh confirmation before a pl
       accent: '#333333',
     },
   });
-  const question = Promise.withResolvers<AbortSignal>();
-  const lateAnswer = Promise.withResolvers<{ response: number }>();
-  dialog.showMessageBox = (_window: unknown, options: { signal: AbortSignal }) => {
-    question.resolve(options.signal);
-    return lateAnswer.promise;
-  };
   const file = path.join(repo.root, 'library.json');
   const before = await fs.readFile(file, 'utf8');
-  const stale = createPlan({ title: '过期的确认' });
-  const signal = await question.promise;
-  assert.equal(signal.aborted, false);
-  await invoke('updatePluginPage', instanceID, null, undefined);
-  assert.equal(signal.aborted, true);
-  await invoke('updatePluginPage', instanceID, bounds, undefined);
-  lateAnswer.resolve({ response: 1 });
-  await assert.rejects(stale, /插件页面已隐藏或关闭/);
-  assert.deepEqual(repo.state.tasks, []);
-  assert.equal(await fs.readFile(file, 'utf8'), before);
+  for (const reason of ['overlay', 'hidden-on-blur', 'hide', 'minimize']) {
+    const question = Promise.withResolvers<AbortSignal>();
+    const lateAnswer = Promise.withResolvers<{ response: number }>();
+    dialog.showMessageBox = (_window: unknown, options: { signal: AbortSignal }) => {
+      question.resolve(options.signal);
+      return lateAnswer.promise;
+    };
+    const stale = createPlan({ title: '过期的确认' });
+    const signal = await question.promise;
+    window.emit('blur');
+    assert.equal(signal.aborted, false, 'A dialog taking focus alone must not cancel the request');
+    if (reason === 'overlay') {
+      await invoke('updatePluginPage', instanceID, null, undefined);
+      await invoke('updatePluginPage', instanceID, bounds, undefined);
+    } else {
+      // Test both event orders, including a native event before isVisible() changes.
+      visible = reason !== 'hidden-on-blur';
+      window.emit(reason === 'hidden-on-blur' ? 'blur' : reason);
+      visible = true;
+      window.emit(reason === 'minimize' ? 'restore' : 'show');
+    }
+    assert.equal(signal.aborted, true, reason);
+    lateAnswer.resolve({ response: 1 });
+    await assert.rejects(stale, /插件页面已隐藏或关闭/);
+    assert.deepEqual(repo.state.tasks, []);
+    assert.equal(await fs.readFile(file, 'utf8'), before);
+  }
 
   const freshDialog = t.mock.fn(async (_window: unknown, options: { signal: AbortSignal }) => {
     assert.equal(options.signal.aborted, false);

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 const api = window.teachshelf;
 import { computed, nextTick, ref, watch } from 'vue';
-import { Archive, Bell, Puzzle } from 'lucide-vue-next';
+import { Archive, Bell } from 'lucide-vue-next';
 import { orderedCourses } from '../../shared/course-order';
 import CourseSelectionEffect from './CourseSelectionEffect.vue';
 import PluginNavigation from './plugins/PluginNavigation.vue';
+import { shortcutSymbols } from './plugins/PluginShortcutOptions.vue';
 import AppSymbol from './AppSymbol.vue';
 import type { Course } from '../../shared/model';
 import { useLibrary } from '../stores/library';
@@ -20,7 +21,9 @@ const pluginSettingsActive = computed(
   () => store.route === 'settings' && ui.settingsTab === 'plugins',
 );
 async function openPluginSettings() {
-  if (await store.navigate('settings')) ui.settingsTab = 'plugins';
+  if (!(await store.navigate('settings'))) return;
+  ui.pluginDetailID = undefined;
+  ui.settingsTab = 'plugins';
 }
 const { semester } = storeToRefs(ui);
 const archive = ref('active');
@@ -219,7 +222,7 @@ async function drop(e: DragEvent, courseID?: string) {
     </nav>
     <nav
       class="paired-nav"
-      :class="{ 'with-plugin-settings': workbench.showPluginSettingsShortcut }"
+      :class="{ 'with-plugin-settings': !!workbench.pluginSettingsIcon }"
       aria-label="工作区"
     >
       <button
@@ -242,12 +245,12 @@ async function drop(e: DragEvent, courseID?: string) {
         <AppSymbol name="sparkles" :size="17" />AI 助手
       </button>
       <button
-        v-if="workbench.showPluginSettingsShortcut"
+        v-if="workbench.pluginSettingsIcon"
         :class="{ active: pluginSettingsActive }"
         :aria-current="pluginSettingsActive ? 'page' : undefined"
         @click="openPluginSettings"
       >
-        <Puzzle :size="17" />插件设置
+        <component :is="shortcutSymbols[workbench.pluginSettingsIcon].icon" :size="17" />插件设置
       </button>
     </nav>
     <PluginNavigation v-if="!topNavigation" />

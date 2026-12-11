@@ -76,6 +76,9 @@ async function start() {
   main = await app.firstWindow();
   main.setDefaultTimeout(10000);
   main.on('pageerror', (err) => errors.push(err.message));
+  main.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
   await main.locator('.app-body').waitFor();
   assert.match(await main.title(), /Teachshell/);
 }
@@ -116,15 +119,17 @@ async function nativeMenu(label) {
     menu.click(menu, BrowserWindow.getFocusedWindow());
   }, label);
 }
-async function settings() {
+const layoutEntry = () => main.locator(`button[data-plugin-entry="${layoutID}"]`);
+const provider = () => main.locator(`article[data-plugin-id="${layoutID}"]`);
+async function openLayoutPlugin(tab = '设置') {
   await nativeMenu('设置');
   await main.getByRole('tab', { name: '插件', exact: true }).click();
-  await main.locator('article[data-plugin-id="' + layoutID + '"]').waitFor();
+  await layoutEntry().click();
+  await provider().getByRole('tab', { name: tab, exact: true }).click();
 }
 async function layoutLifecycle(file) {
   await install(file);
-  await settings();
-  const provider = () => main.locator('article[data-plugin-id="' + layoutID + '"]');
+  await openLayoutPlugin();
   const selectLayout = () =>
     provider().getByRole('button', { name: '使用工作台布局', exact: true }).click();
   const workbench = () => main.locator('[data-plugin-layout="' + layoutID + '"]');
@@ -143,7 +148,7 @@ async function layoutLifecycle(file) {
   await workbench().getByText('此页面尚不可用。', { exact: false }).waitFor();
   await main.waitForFunction((id) => document.documentElement.dataset.pluginTheme === id, layoutID);
 
-  await settings();
+  await openLayoutPlugin();
   const grant = provider().getByRole('checkbox', { name: '提供可选工作台布局' });
   await grant.uncheck();
   await main.locator('.plugin-top-navigation').waitFor({ state: 'detached' });
@@ -163,7 +168,7 @@ async function layoutLifecycle(file) {
   await selectLayout();
   await workbench().waitFor();
 
-  await settings();
+  await openLayoutPlugin('详情');
   await app.evaluate(({ dialog }) => {
     dialog.showMessageBox = async (_owner, options) => {
       if (options.title !== '卸载插件') throw new Error('预期插件卸载确认');
@@ -172,6 +177,8 @@ async function layoutLifecycle(file) {
   });
   await provider().getByRole('button', { name: '卸载学习工作台' }).click();
   await provider().waitFor({ state: 'detached' });
+  await main.locator('button[data-plugin-entry="nju-teaching"]').waitFor();
+  assert.equal(await layoutEntry().count(), 0);
   await main.locator('.plugin-top-navigation').waitFor({ state: 'detached' });
   await main.waitForFunction(() => !document.documentElement.dataset.pluginTheme);
   await main
@@ -182,13 +189,16 @@ async function layoutLifecycle(file) {
   await nativeMenu('设置');
   await main.getByRole('tab', { name: '插件', exact: true }).click();
   await main.getByRole('button', { name: '安装或更新插件…' }).waitFor();
-  assert.equal(await provider().count(), 0);
+  await main.locator('button[data-plugin-entry="nju-teaching"]').waitFor();
+  assert.equal(await layoutEntry().count(), 0);
   console.log(
     'PASS layout choice survives restart, revocation requires reselection and uninstall restores built-in navigation',
   );
 }
 function cardEntry() {
-  return main.getByRole('button', { name: '复习卡片', exact: true });
+  return main
+    .getByRole('navigation', { name: /^(插件页面|顶部导航)$/ })
+    .getByRole('button', { name: '复习卡片', exact: true });
 }
 function child() {
   return until(async () => {
@@ -232,12 +242,13 @@ async function focusCard() {
   const host = await app.browserWindow(main);
   try {
     await app.evaluate(({ app }) => app.focus({ steal: true }));
-    await host.evaluate((win) => {
-      win.focus();
-      win.webContents.focus();
-    });
+    await host.evaluate((win) => win.focus());
+    // On macOS activating the application and making its window key are asynchronous.
+    // Transfer focus out of the child view only after the window is ready.
     await until(async () => {
       const state = await nativeCardState();
+      if (state.windowFocused && !state.hostFocused)
+        await host.evaluate((win) => win.webContents.focus());
       return state.windowFocused && state.hostFocused;
     }, '原生宿主窗口未获得输入焦点').catch(async (cause) => {
       const state = await app.evaluate(({ powerMonitor }) => powerMonitor.getSystemIdleState(60));
@@ -449,11 +460,10 @@ try {
     'PASS signed update, confirmed/cancelled plans and invalidation on edits or hiding survive restart correctly',
   );
 
-  await settings();
-  const layoutCard = main.locator('article[data-plugin-id="' + layoutID + '"]');
-  await layoutCard.getByRole('button', { name: '使用主题', exact: true }).click();
-  await layoutCard.getByRole('button', { name: '使用动效', exact: true }).click();
-  await layoutCard.getByRole('button', { name: '使用工作台布局', exact: true }).click();
+  await openLayoutPlugin();
+  await provider().getByRole('button', { name: '使用主题', exact: true }).click();
+  await provider().getByRole('button', { name: '使用动效', exact: true }).click();
+  await provider().getByRole('button', { name: '使用工作台布局', exact: true }).click();
   const layout = main.locator('[data-plugin-layout="' + layoutID + '"]');
   await layout.waitFor();
   await main.locator('.plugin-top-navigation').waitFor();

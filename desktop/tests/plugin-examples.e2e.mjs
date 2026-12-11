@@ -98,8 +98,10 @@ async function testPluginSettingsShortcut() {
   }
   await entry.click();
   const manager = page.getByRole('region', { name: '插件管理' });
-  const card = manager.locator('[data-plugin-id="' + manifest.id + '"]');
-  await card.waitFor();
+  const shortcut = manager.locator(`button[data-plugin-entry="${manifest.id}"]`);
+  const card = manager.locator(`article[data-plugin-id="${manifest.id}"]`);
+  await shortcut.locator('.plugin-icon svg').waitFor();
+  assert.equal(await manager.locator('article[data-plugin-id]').count(), 0);
   assert.equal(
     await page.getByRole('tab', { name: '插件', exact: true }).getAttribute('aria-selected'),
     'true',
@@ -115,16 +117,52 @@ async function testPluginSettingsShortcut() {
   await entry.focus();
   await entry.press('Enter');
   await manager.getByRole('button', { name: '安装或更新插件…' }).waitFor();
+  await shortcut.click();
+  await card.getByRole('tab', { name: '详情', selected: true }).waitFor();
+  assert.ok((await card.innerText()).includes(signed.publisher.name));
+  if (evidence) await page.screenshot({ path: path.join(evidence, 'plugin-shortcut-details.png') });
+  const settings = card.getByRole('tab', { name: '设置', exact: true });
+  await settings.click();
+  const icons = card.getByRole('group', { name: '入口图标' });
+  async function checkIcon(name) {
+    const choice = icons.getByRole('button', { name, pressed: true });
+    await choice.waitFor();
+    assert.equal(await entry.locator('svg').innerHTML(), await choice.locator('svg').innerHTML());
+  }
+  await checkIcon('拼图');
+  assert.equal(await icons.getByRole('button').count(), 3);
+  const defaultIcon = await entry.locator('svg').innerHTML();
+  await icons.getByRole('button', { name: '滑块' }).click();
+  await checkIcon('滑块');
+  await icons.getByRole('button', { name: '齿轮' }).click();
+  await checkIcon('齿轮');
+  assert.notEqual(await entry.locator('svg').innerHTML(), defaultIcon);
+  if (evidence)
+    await page.screenshot({ path: path.join(evidence, 'plugin-shortcut-settings.png') });
+  const back = manager.getByRole('button', { name: '返回插件列表' });
+  await entry.click();
+  await manager.locator('button[data-plugin-entry="nju-teaching"]').click();
+  await manager.getByRole('tab', { name: '设置', exact: true }).click();
+  assert.equal(await manager.getByRole('group', { name: '入口图标' }).count(), 0);
+  await back.click();
+  await page.reload();
+  await entry.click();
+  await shortcut.click();
+  await settings.click();
+  await checkIcon('齿轮');
   const permission = card.getByRole('checkbox', { name: '添加快捷导航入口' });
   await permission.uncheck();
   await entry.waitFor({ state: 'detached' });
   await permission.check();
-  await entry.waitFor();
+  await checkIcon('齿轮');
+  await icons.getByRole('button', { name: '拼图' }).click();
+  await checkIcon('拼图');
+  assert.equal(await entry.locator('svg').innerHTML(), defaultIcon);
   await card.getByRole('button', { name: '停用' + manifest.name }).click();
   await entry.waitFor({ state: 'detached' });
   assert.equal(await buttons.count(), 3);
   console.log(
-    'PASS signed plugin contributes one equal-width workspace shortcut to the plugin manager and can be revoked or disabled there',
+    'PASS signed shortcut opens the catalog, keeps its icon setting independent, and supports revocation and disable',
   );
 }
 

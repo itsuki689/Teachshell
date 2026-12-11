@@ -12,6 +12,7 @@ const permission = {
 export type WorkbenchKind = keyof typeof permission;
 const kinds = Object.keys(permission) as WorkbenchKind[];
 type Choices = Partial<Record<WorkbenchKind, string>>;
+export type ShortcutIcon = 'puzzle' | 'settings' | 'sliders';
 export const workbenchRoute = 'plugin-workbench';
 export const pageRoute = (page: Pick<PluginPageChoice, 'pluginID' | 'pageID'>) =>
   'plugin:' + page.pluginID + '/' + page.pageID;
@@ -38,17 +39,21 @@ async function preferenceKey(root: string) {
   const digest = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
   return 'teachshell.plugin-workbench.v1.' + digest;
 }
-function load(key: string): Choices {
+function load(key: string) {
+  const choices: Choices = {};
+  const shortcutIcons: Record<string, ShortcutIcon> = {};
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? '{}');
-    const result: Choices = {};
     for (const kind of kinds) {
-      if (typeof value?.[kind] === 'string') result[kind] = value[kind];
+      if (typeof value?.[kind] === 'string') choices[kind] = value[kind];
     }
-    return result;
+    for (const [owner, icon] of Object.entries(value?.shortcutIcons ?? {})) {
+      if (icon === 'settings' || icon === 'sliders') shortcutIcons[owner] = icon;
+    }
   } catch {
-    return {};
+    /* Missing or malformed preferences use the built-in defaults. */
   }
+  return { choices, shortcutIcons };
 }
 
 export const usePluginWorkbench = defineStore('plugin-workbench', () => {
@@ -56,18 +61,24 @@ export const usePluginWorkbench = defineStore('plugin-workbench', () => {
   const plugins = shallowRef<PluginView[]>([]),
     pages = shallowRef<PluginPageChoice[]>([]);
   const choices = ref<Choices>({});
+  const shortcutIcons = ref<Record<string, ShortcutIcon>>({});
   const selected = (kind: WorkbenchKind) =>
     plugins.value.find((p) => identity(p) === choices.value[kind] && eligible(p, kind));
   const theme = computed(() => selected('theme')),
     motion = computed(() => selected('motion')),
     layout = computed(() => selected('layout'));
   const activePage = computed(() => pages.value.find((p) => pageRoute(p) === store.route));
-  const showPluginSettingsShortcut = computed(() =>
-    plugins.value.some(
+  function shortcutIcon(plugin: PluginView): ShortcutIcon {
+    const owner = identity(plugin);
+    return (owner && shortcutIcons.value[owner]) || 'puzzle';
+  }
+  const pluginSettingsIcon = computed(() => {
+    const provider = plugins.value.find(
       (p) =>
         p.manifest.navigation?.target === 'plugin-settings' && canContribute(p, 'ui.navigation'),
-    ),
-  );
+    );
+    return provider && shortcutIcon(provider);
+  });
   let scope:
     | { id: string; key: string; loaded: Promise<void>; initial: boolean; edited: boolean }
     | undefined;
@@ -79,10 +90,23 @@ export const usePluginWorkbench = defineStore('plugin-workbench', () => {
     scope.edited = true;
     if (!scope.key) return;
     try {
-      localStorage.setItem(scope.key, JSON.stringify(next));
+      localStorage.setItem(
+        scope.key,
+        JSON.stringify({ ...next, shortcutIcons: shortcutIcons.value }),
+      );
     } catch {
       /* In-memory preferences still apply to the open library. */
     }
+  }
+  async function setShortcutIcon(plugin: PluginView, icon: ShortcutIcon) {
+    const context = scope,
+      owner = identity(plugin);
+    if (!context || !owner || plugin.manifest.navigation?.target !== 'plugin-settings') return;
+    await context.loaded;
+    if (context !== scope) return;
+    if (icon === 'puzzle') delete shortcutIcons.value[owner];
+    else shortcutIcons.value[owner] = icon;
+    save(choices.value);
   }
   function routes() {
     store.setPluginLocations([
@@ -143,6 +167,7 @@ export const usePluginWorkbench = defineStore('plugin-workbench', () => {
         plugins.value = [];
         pages.value = [];
         choices.value = {};
+        shortcutIcons.value = {};
         routes();
         if (!id || !store.snapshot) return;
         const context = { id, key: '', loaded: Promise.resolve(), initial: true, edited: false };
@@ -150,8 +175,10 @@ export const usePluginWorkbench = defineStore('plugin-workbench', () => {
         context.loaded = preferenceKey(store.snapshot.root).then((key) => {
           if (scope !== context) return;
           context.key = key;
+          const saved = load(key);
+          shortcutIcons.value = saved.shortcutIcons;
           if (context.edited) save(choices.value);
-          else choices.value = load(key);
+          else choices.value = saved.choices;
         });
         void refresh();
       },
@@ -201,7 +228,9 @@ export const usePluginWorkbench = defineStore('plugin-workbench', () => {
     motion,
     layout,
     activePage,
-    showPluginSettingsShortcut,
+    pluginSettingsIcon,
+    shortcutIcon,
+    setShortcutIcon,
     choices,
     choose,
     clear,
