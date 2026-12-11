@@ -1,5 +1,29 @@
 # 当前验证记录
 
+## 2026-12-11 · 插件工作台与跨平台桌面测试
+
+源提交 [`42dee7d`](https://github.com/itsuki689/Teachshell/commit/42dee7de5349728d3f1ead56439cead2cc793cc5) 的 [GitHub Actions 运行 48765893766](https://github.com/itsuki689/Teachshell/actions/runs/48765893766) 在三个平台均成功。以下为该提交的记录。后续改动请核对各自的工作流结果。
+
+| 平台及日志 | 业务测试通过 | 跳过 | 失败 | 源码窗口套件 | 打包版窗口套件 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [macOS 15](https://github.com/itsuki689/Teachshell/actions/runs/48765893766/job/149917386185) | 474 | 0 | 0 | 49/49 | 45/45 |
+| [Windows](https://github.com/itsuki689/Teachshell/actions/runs/48765893766/job/149917386212) | 469 | 4 | 0 | 49/49 | 45/45 |
+| [Ubuntu](https://github.com/itsuki689/Teachshell/actions/runs/48765893766/job/149917385858) | 472 | 2 | 0 | 49/49 | 45/45 |
+
+业务测试按各平台 `npm test` 的首轮输出统计，跳过项单列。macOS 另行重复了 5 轮文件监听回归。三个平台均执行 `npm run build`、`npm run package -- --publish never`、`npm run test:e2e` 和 `npm run test:packaged`。Linux 窗口测试使用 Xvfb。macOS 和 Windows 另执行 `npm run verify:release`，Windows 还启动便携版验证数据持久化和目录迁移。完整步骤见[工作流](../../.github/workflows/desktop.yml)。
+
+### 本轮覆盖
+
+- **插件目录和快捷入口**。源码版和打包版都安装了仓库中的签名示例，验证三格与四格切换、最窄和最宽侧栏、搜索与返回、详情和独立设置、重载后保留图标及撤权。见[目录测试](../../desktop/tests/plugins.e2e.mjs)与[示例测试](../../desktop/tests/plugin-examples.e2e.mjs)。
+- **交互工作台**。[工作台测试](../../desktop/tests/plugin-workbench.e2e.mjs)在真实 Electron 窗口中覆盖键盘焦点、卡片自测、创建计划的确认和取消、窗口隐藏或资料库变化时取消写入，以及切库与恢复默认布局。
+- **跨平台回归**。Windows 启动 Electron 时使用无尾随分隔符的目录参数，签名示例的源码固定使用 LF。插件停用时立即撤权，等宿主完成当轮同步工作后再开始计算 750 毫秒的清理时限。[独立运行时测试](../../desktop/tests/external-runtime.e2e.mjs)分别覆盖主进程忙碌、清理挂起和渲染进程无响应。
+
+[源码套件列表](../../desktop/scripts/test-e2e.mjs)包含 45 组共用套件与 4 组单独构建测试宿主的套件。[打包版入口](../../desktop/scripts/test-packaged.mjs)指定可执行文件后重跑前 45 组。测试使用临时资料库、模拟学校页面和合成数据，未验证真实校园账号或人工安装向导。此工作流没有发布新版本。
+
+## 早期验证记录
+
+以下各段保留当时的实现范围、平台限制和测试数量。
+
 2026-11-28 内置学校适配器：基于 `73b9988` 抽取南京大学教学平台/本科课表定义，统一注册表、域名与解析器分派、公开元数据 IPC 和网站选项。旧 `teaching/timetable` 调用、会话分区、登录安全存储与 schema 9 保持兼容。范围和接入契约见[适配器说明](school-timetable-adapters.md)。
 
 本机 macOS ARM64 **370/370 业务测试通过**，包含新增 6 项注册表测试；`npm run build` 的类型检查与生产构建通过。真实 Electron 专项：`website-access` **8 项**、`website-login-ui` **9 项**通过，`website-login` 安全存储/会话专项和新增 `website-adapters` 第二学校分派、跨学校/资料库会话隔离、拒绝未注册来源、清理专项通过。第二学校仅为离线测试夹具，不进入生产列表。原有跨校 JSON、未知字段、停调课、旧资料与离线版本兼容业务测试全部通过。

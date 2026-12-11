@@ -7,6 +7,7 @@
     <a href="https://github.com/itsuki689/Teachshell/releases/latest"><strong>下载 / Download</strong></a> ·
     <a href="#english">English</a> ·
     <a href="docs/usage.md">使用指南</a> ·
+    <a href="docs/usage.md#插件操作">插件管理</a> ·
     <a href="desktop/plugin-sdk/">Plugin SDK</a>
   </p>
 </div>
@@ -39,7 +40,7 @@ macOS 当前使用 ad-hoc 签名、未公证；Windows 暂无发布者签名。m
 - **资料留在本机**：文件与 JSON 索引组成资料库，支持备份、恢复和迁移，离线即可使用核心功能。
 - **少一次重复整理**：导入南京大学本科课表，或使用通用 JSON 导入其他学校的课表，预览确认后再写入。
 - **按需接入 AI**：可配置 OpenAI 兼容服务与 MCP；模型服务由你选择，使用在线服务时会向所选服务发送相关内容。
-- **本地签名插件**可以适配学校课表、处理所选资料和计划，也能添加独立页面、主题、动效和工作台布局。[插件工作台与示例](docs/electron/plugin-workbench.md)
+- 在「设置 → 插件」安装**本地签名课表插件**，按学校分别授权网站访问、课表读取和导入。
 
 ### 课程资料，一目了然
 
@@ -52,25 +53,42 @@ macOS 当前使用 ad-hoc 签名、未公证；Windows 暂无发布者签名。m
 
 </details>
 
+## 插件与工作台
+
+公开版 **v0.3.24** 已支持本地签名插件。要试用新版插件目录、快捷入口、右键操作和工作台，请[从当前源码运行](desktop/README.md#开发)。
+
+从「设置 → 插件」按名称、标识或发布者搜索。点开插件，在「详情」核对来源和版本，在「设置」选择允许的操作。安装[插件设置快捷入口](docs/usage.md#添加插件设置快捷入口)后，可以从「计划」「提醒」「AI 助手」旁直接打开目录。
+
+![Teachshell 插件目录，侧栏显示四个快捷入口，列表按已安装和内置分组](docs/images/plugin-catalog.png)
+
+| 想做什么 | 可以试用 |
+| --- | --- |
+| 右键整理多份讲义或多条计划，复制为纯文本清单 | [所选条目清单](docs/electron/plugin-sdk.md#为所选资料和计划添加操作) |
+| 制作问答卡片，把下一次复习加入计划 | [复习卡片](desktop/plugin-sdk/examples/flashcards/) |
+| 并排查看课表、计划和卡片，单独选用主题或动效 | [学习工作台](docs/electron/plugin-workbench.md#可独立安装的示例) |
+
+[安装与授权](docs/usage.md#插件操作) · [示例打包与验签](docs/electron/plugin-workbench.md#从源码打包并离线核验) · [跨平台验证记录](docs/electron/validation.md)
+
 ## English
 
 Teachshell brings course files, timetables, assignments and personal plans into one desktop workspace. Organize materials with nested folders and tags, plan your week alongside deadlines, and keep your library on your own disk. Core features work offline without a Teachshell account.
 
-Use month, week, day or list views; back up and restore your library; import an NJU undergraduate timetable or a compatible JSON timetable. Optional AI and MCP integrations connect to services you configure. The standalone plugin SDK supports school adapters, selection actions, interactive pages, themes and workspace layouts.
+Switch between month, week, day and list views. Back up your library or import an NJU undergraduate timetable or a compatible JSON timetable. Optional AI and MCP integrations connect to services you configure. The v0.3.24 release supports signed local plugins for school timetables. [Run the current source](desktop/README.md#开发) to try the searchable plugin catalog, sidebar shortcut, selection actions, interactive pages, themes, motion and workspace layouts.
 
-Download macOS Apple Silicon or Windows x64 builds above. Windows also has a portable edition; Linux can be built from source. The [plugin SDK](desktop/plugin-sdk/) includes English API documentation and examples.
+Download macOS Apple Silicon or Windows x64 builds above. Windows also has a portable edition. Linux can be built from source. The [plugin SDK](desktop/plugin-sdk/) includes English API documentation and examples.
 
 ## 开发与贡献 / Development
 
-主实现位于 `desktop/`，使用 Electron、Vue 3 和 TypeScript。
+主实现位于 `desktop/`，使用 Electron、Vue 3 和 TypeScript。准备 Node.js 24 和 npm，macOS 还需要 Apple Silicon 与 Command Line Tools。
 
 ```sh
 cd desktop
 npm ci
+node node_modules/electron/install.js
 npm run dev
 ```
 
-[开发、测试与构建](desktop/README.md) · [使用指南](docs/usage.md) · [AI 助手](docs/AI.md) · [MCP 接入](docs/MCP.md) · [插件开发](docs/electron/plugin-sdk.md) · [Issues](https://github.com/itsuki689/Teachshell/issues)
+[源码导览](desktop/README.md#源码导览) · [开发、测试与构建](desktop/README.md) · [使用指南](docs/usage.md) · [AI 助手](docs/AI.md) · [MCP 接入](docs/MCP.md) · [插件开发](docs/electron/plugin-sdk.md) · [Issues](https://github.com/itsuki689/Teachshell/issues)
 
 界面与交互参考[课屿 Teachshelf](https://github.com/itsuki689/Teachshelf-mac)。Teachshell 独立维护，原版 Swift 项目不纳入本仓库；可选兼容性验证读取外部只读参考项目。开发过程与原生版历史说明见[文档目录](docs/README.md)和[旧首页归档](docs/archive/homepage-before-2026-12.md)。
 

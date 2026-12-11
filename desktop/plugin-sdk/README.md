@@ -11,17 +11,39 @@ Standalone TypeScript contracts, manifest validation and examples under the [MIT
 | `index.ts`     | 声明校验及随包插件定义 / Manifest validation and bundled-plugin helpers |
 | `examples/`    | MIT 许可示例 / MIT-licensed examples                                    |
 
-学校示例只需网站和课表权限即可导入。另授予 `storage` 后才记录激活次数。实现解析器时可用 `ExternalTimetableData` 和 `ExternalTimetableCourse` 检查学期、课程、周次及节次字段。
+## 选择示例 / Examples
 
-[所选条目清单](examples/selection-summary/) 演示 SDK 1.1 的 `manifest.actions` 与 `runAction(input)`。启用插件并按需授予资料或计划选择读取权限后，在相应列表右键选择「插件操作…」即可生成清单。两个操作可以独立使用。
+SDK 2.1.0 支持 API v1 与 v2。包格式保持 `formatVersion: 1`。公开版 v0.3.24 支持早期 v1 学校适配器。要试用选择操作或 v2 示例，请[从当前源码启动应用](../README.md#开发)。
 
-Selection actions are declared in the signed manifest. The host calls `runAction` with an `ExternalActionInput` containing only the selected items’ metadata, then displays the returned plain text. See the [example manifest](examples/selection-summary/manifest.json) and [script](examples/selection-summary/plugin.js).
+SDK 2.1.0 accepts v1 and v2 manifests. The package format stays at version 1. Use a build from this branch for selection actions and v2 examples. The v0.3.24 release supports the earlier v1 school adapter contract.
 
-API v2 增加独立交互页面、可选主题、动效、工作台布局及确认后创建计划。旧 v1 包的签名仍按原声明验证。参考[复习卡片](examples/flashcards/)、[学习工作台](examples/study-workbench/)及[兼容与打包指南](../../docs/electron/plugin-workbench.md)。
+| 示例 / Example                                                                    | API | 接口 / Interface                     | 用途 / Behavior                                                                                                                 |
+| --------------------------------------------------------------------------------- | --- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| [示例学校课表 / School timetable](examples/external-school/)                      | v1  | `parseTimetable`                     | 解析已授权的网页快照，私有存储可选。<br>Parse a page snapshot with optional private storage.                                    |
+| [所选条目清单 / Selection summary](examples/selection-summary/)                   | v1  | `actions`, `runAction`               | 将所选资料或计划的基本信息转成纯文本。<br>Turn selected file or plan metadata into plain text.                                  |
+| [复习卡片 / Flashcards](examples/flashcards/)                                     | v2  | `renderPage`, `ui.pages`             | 保存卡片和确认后创建计划需分别授权。<br>Saving cards and creating plans require separate grants.                                |
+| [学习工作台 / Study workbench](examples/study-workbench/)                         | v2  | `ui.theme`, `ui.motion`, `ui.layout` | 独立选用主题、动效和布局。第三栏可引用卡片页面。<br>Choose each contribution separately and show flashcards in the third panel. |
+| [插件设置快捷入口 / Plugin settings shortcut](examples/plugin-settings-shortcut/) | v2  | `ui.navigation`                      | 宿主显示插件管理入口，按资料库记住图标。<br>The host shows a settings shortcut and stores its icon per library.                 |
 
-API v2 adds interactive pages and opt-in themes, motion and layouts. A page can request permission to create a study plan with user confirmation. Keep `apiVersion: 1` for v1 features; use `apiVersion: 2` for workbench contributions. The application supports both versions. Run `node --experimental-strip-types scripts/package-plugin.mjs verify --input YOUR.teachshell-plugin` from the desktop directory to verify a signed package offline.
+课表数据类型见 [`ExternalTimetableData` 和 `ExternalTimetableCourse`](external.ts)。选择操作按资料和计划分别授权，具体字段见[操作接口](../../docs/electron/plugin-sdk.md#为所选资料和计划添加操作)。
 
-SDK 2.1 的[插件设置快捷入口](examples/plugin-settings-shortcut/)用 `navigation: { target: 'plugin-settings' }` 和独立权限 `ui.navigation` 为快捷导航添加宿主插件管理入口。The host renders the shortcut when an enabled plugin has the navigation grant. Plugin management stays in the host settings tab.
+See [`external.ts`](external.ts) for timetable types and the selection metadata passed to `runAction`. The host checks the file and plan permissions independently.
+
+## 离线验签 / Verify a signed example
+
+在 `desktop/` 目录下运行以下命令即可核验[已签名的快捷入口](examples/plugin-settings-shortcut/plugin-settings-shortcut-1.0.0.teachshell-plugin)。其他示例提供源码，需先[自行打包](../../docs/electron/plugin-workbench.md#从源码打包并离线核验)。
+
+Run this command from `desktop/` with Node.js 24. It verifies the bundled sample without executing the plugin.
+
+```sh
+node --experimental-strip-types scripts/package-plugin.mjs verify --input plugin-sdk/examples/plugin-settings-shortcut/plugin-settings-shortcut-1.0.0.teachshell-plugin
+```
+
+核对[发布者指纹](../../docs/electron/plugin-workbench.md#核验快捷入口示例)后，从「设置 → 插件」安装，在该插件的「设置」勾选「添加快捷导航入口」并启用。自己签名时请使用新的插件 ID 或单独的测试资料库。
+
+Compare the fingerprint before installing. Choose **设置 → 插件 → 安装或更新插件…**, select the package, grant **添加快捷导航入口** in the plugin's **设置** tab and click **启用**. The library pins the signing key to the plugin ID even after uninstall. Use a new ID or a separate test library for your own key.
+
+## 运行环境与许可 / Runtime and license
 
 第三方插件通过 `globalThis.teachshellPlugin` 暴露实现，应用不加载插件的 Node/npm 依赖。SDK 的 MIT 许可不改变主程序的 MPL-2.0，也不决定独立插件作者对其作品选择的许可证。插件宿主、沙箱和管理界面仍属于主程序。
 
