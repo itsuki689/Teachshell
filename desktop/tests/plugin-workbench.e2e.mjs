@@ -214,31 +214,47 @@ async function nativeCardState() {
           visible: view.getVisible(),
           focused: view.webContents.isFocused(),
           hostFocused: owner.webContents.isFocused(),
+          windowFocused: owner.isFocused(),
         };
     }
-    return { visible: false, focused: false, hostFocused: false };
+    return { visible: false, focused: false, hostFocused: false, windowFocused: false };
   });
 }
 async function focusCard() {
   const button = main.getByRole('button', { name: '进入插件内容' });
-  await button.scrollIntoViewIfNeeded();
-  const box = await button.boundingBox();
-  assert.ok(box);
-  const point = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
-  await app.evaluate(async ({ app, BrowserWindow }, point) => {
-    const win = BrowserWindow.getAllWindows().find(
-      (w) => w.isVisible() && w.contentView.children.length,
+  // The plugin can render its heading before the host finishes attaching the view
+  // and enables the keyboard entry. Wait for both parts of that handoff.
+  await until(
+    async () => (await button.isEnabled()) && (await nativeCardState()).visible,
+    '插件键盘入口尚未就绪',
+  );
+  await main.bringToFront();
+  const host = await app.browserWindow(main);
+  try {
+    await app.evaluate(({ app }) => app.focus({ steal: true }));
+    await host.evaluate((win) => {
+      win.focus();
+      win.webContents.focus();
+    });
+    await until(async () => {
+      const state = await nativeCardState();
+      return state.windowFocused && state.hostFocused;
+    }, '原生宿主窗口未获得输入焦点').catch(async (cause) => {
+      const state = await app.evaluate(({ powerMonitor }) => powerMonitor.getSystemIdleState(60));
+      throw new Error('原生宿主窗口未获得输入焦点，系统状态为 ' + state, { cause });
+    });
+    await button.focus();
+    assert.ok(
+      await button.evaluate((el) => document.activeElement === el),
+      '键盘入口未获得 DOM 焦点',
     );
-    if (!win) throw Error('卡片页面未显示');
-    app.focus({ steal: true });
-    win.focus();
-    win.webContents.focus();
-    for (let i = 0; i < 25 && !win.webContents.isFocused(); i++)
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    win.webContents.sendInputEvent({ ...point, type: 'mouseMove' });
-    win.webContents.sendInputEvent({ ...point, type: 'mouseDown', button: 'left', clickCount: 1 });
-    win.webContents.sendInputEvent({ ...point, type: 'mouseUp', button: 'left', clickCount: 1 });
-  }, point);
+    await host.evaluate((win) => {
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Space' });
+      win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Space' });
+    });
+  } finally {
+    await host.dispose();
+  }
   await until(async () => (await nativeCardState()).focused, '宿主的键盘入口未聚焦卡片');
 }
 // Click in the actual focused child view. CDP alone also targets inactive renderers.
@@ -384,26 +400,42 @@ try {
     assert.ok((await app.evaluate(() => globalThis.workbenchPlanPrompt)).includes(sample.question));
     assert.equal(await planCount(), before + response);
   }
-  // Simulate time spent deciding in the native confirmation sheet. An unrelated
-  // course edit changes the workspace revision while this specific draft is pending.
+  // Hold the native reply so the library or the page can change while it is pending.
   await app.evaluate(({ dialog }) => {
-    dialog.showMessageBox = () =>
+    dialog.showMessageBox = (_owner, options) =>
       new Promise((resolve) => {
-        globalThis.confirmPendingPlan = () => resolve({ response: 1, checkboxChecked: false });
+        globalThis.pendingPlan = {
+          signal: options.signal,
+          accept: () => resolve({ response: 1, checkboxChecked: false }),
+        };
       });
   });
-  await clickPlan(view);
-  await until(
-    () => app.evaluate(() => typeof globalThis.confirmPendingPlan === 'function'),
-    '计划确认未打开',
-  );
-  await main.evaluate(() => window.teachshelf.createCourse({ name: '确认计划期间创建的课程' }));
-  await app.evaluate(() => {
-    globalThis.confirmPendingPlan();
-    delete globalThis.confirmPendingPlan;
-  });
-  await view.getByText('资料库已变化，请重新确认计划', { exact: true }).waitFor();
-  assert.equal(await planCount(), before + 1);
+  for (const reason of ['revision', 'hidden']) {
+    await clickPlan(view);
+    await until(() => app.evaluate(() => !!globalThis.pendingPlan), '计划确认未打开');
+    if (reason === 'revision') {
+      await main.evaluate(() => window.teachshelf.createCourse({ name: '确认计划期间创建的课程' }));
+    } else {
+      const host = await app.browserWindow(main);
+      try {
+        await host.evaluate((win) => win.hide());
+        await until(
+          () => app.evaluate(() => globalThis.pendingPlan.signal.aborted),
+          '隐藏后仍在等待确认',
+        );
+      } finally {
+        await host.evaluate((win) => win.show());
+        await host.dispose();
+      }
+    }
+    await app.evaluate(() => {
+      globalThis.pendingPlan.accept();
+      delete globalThis.pendingPlan;
+    });
+    const message = reason === 'revision' ? '资料库已变化，请重新确认计划' : '插件页面已隐藏或关闭';
+    await view.getByText(message, { exact: true }).waitFor();
+    assert.equal(await planCount(), before + 1);
+  }
   await app.close();
   await start();
   const persisted = await main.evaluate(
@@ -414,7 +446,7 @@ try {
     [sample.answer],
   );
   console.log(
-    'PASS signed update, confirmed/cancelled plans and revision changes during confirmation survive restart correctly',
+    'PASS signed update, confirmed/cancelled plans and invalidation on edits or hiding survive restart correctly',
   );
 
   await settings();
