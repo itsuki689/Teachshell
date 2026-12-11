@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Repository } from '../electron/services/storage/repository.ts';
 
-const desktop = fileURLToPath(new URL('../', import.meta.url));
+const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const examples = path.join(desktop, 'plugin-sdk/examples');
 const fixtures = path.join(desktop, 'tests/fixtures');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-workbench-')));

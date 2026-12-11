@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Repository } from '../electron/services/storage/repository.ts';
 
-const desktop = fileURLToPath(new URL('../', import.meta.url));
+const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-examples-')));
 const key = path.join(root, 'author.key');
 const pack = (args) =>

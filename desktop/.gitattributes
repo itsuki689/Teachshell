@@ -1,0 +1,2 @@
+# Keep the example source byte-identical to the code in its signed package on Windows.
+/plugin-sdk/examples/plugin-settings-shortcut/plugin.js text eol=lf
