@@ -254,6 +254,8 @@ onUnmounted(() => {
   flex: 0 0 auto;
   height: 36px;
   border-radius: 18px;
+  /* Swift's toolbar supplies the shared surface separately from the light-only outline. */
+  background: light-dark(transparent, var(--toolbar-dark-surface));
   -webkit-app-region: no-drag;
 }
 .workspace-shortcuts::before {
@@ -288,6 +290,9 @@ onUnmounted(() => {
   padding: 0;
   border-radius: 50%;
   -webkit-app-region: no-drag;
+}
+.workspace-shortcuts > button:hover:not(:disabled) {
+  background: light-dark(var(--surface-hover), color-mix(in srgb, var(--text) 10%, transparent));
 }
 .workspace-shortcuts > button:active:not(:disabled) {
   transform: none;

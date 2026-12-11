@@ -77,6 +77,35 @@ async function settledCreate() {
         .some((a) => a.playState === 'running'),
   );
 }
+async function checkDarkCapsule(mode) {
+  await page.waitForFunction(
+    () => !document.querySelector('[data-toolbar-action=create]').disabled,
+  );
+  await page.mouse.move(10, 40);
+  const box = await page.locator('.workspace-shortcuts').boundingBox();
+  assert.equal(box.width, 4 * 36);
+  assert.equal(box.height, 36);
+  const png = await page.screenshot({
+    path: path.join(evidence, 'toolbar-capsule-' + mode + '.png'),
+    scale: 'css',
+    clip: { x: box.x - 8, y: box.y - 6, width: box.width + 16, height: box.height + 12 },
+  });
+  // Sample the actual surface between icons. Individual hover circles must not pass.
+  const [outside, corner, ...inside] = await app.evaluate(({ nativeImage }, encoded) => {
+    const image = nativeImage.createFromBuffer(Buffer.from(encoded, 'base64'));
+    const pixels = image.toBitmap();
+    const brightness = (x, y) => {
+      const offset = (y * image.getSize().width + x) * 4;
+      return (pixels[offset] + pixels[offset + 1] + pixels[offset + 2]) / 3;
+    };
+    return [brightness(3, 24), brightness(9, 7), ...[44, 80, 116].map((x) => brightness(x, 24))];
+  }, png.toString('base64'));
+  assert.ok(Math.abs(corner - outside) < 5, 'The ends of the toolbar must remain rounded');
+  assert.ok(
+    inside.every((value) => value > outside + 8),
+    mode + ' needs a visible shared surface',
+  );
+}
 try {
   app = await _electron.launch({
     executablePath: process.env.TEACHSHELF_EXECUTABLE || electron,
@@ -416,9 +445,7 @@ try {
       await app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()[0].setBounds({ width: 1020, height: 680 }),
       );
-      await page.waitForFunction(
-        () => !document.querySelector('[data-toolbar-action=create]').disabled,
-      );
+      await checkDarkCapsule('dark');
       for (const action of ['settings', 'import', 'create']) {
         const box = await button(action).boundingBox();
         assert.ok(box.x >= 0 && box.x + box.width <= 1020);
@@ -438,6 +465,22 @@ try {
         await page.locator('vite-error-overlay, #webpack-dev-server-client-overlay').count(),
         0,
       );
+    },
+  );
+  await check(
+    'Following a dark system retains the shared capsule and light mode restores its outline',
+    async () => {
+      await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+      await page.locator('.day-night-toggle').click({ button: 'right' });
+      await page.getByRole('menuitemradio', { name: '跟随系统', exact: true }).click();
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'system');
+      await checkDarkCapsule('system-dark');
+      await page.emulateMedia({ colorScheme: 'light' });
+      const outline = await page.locator('.workspace-shortcuts').evaluate((el) => {
+        const style = getComputedStyle(el, '::before');
+        return [getComputedStyle(el).colorScheme, style.display, style.borderStyle];
+      });
+      assert.deepEqual(outline, ['light', 'block', 'solid']);
     },
   );
   assert.deepEqual(errors, []);
