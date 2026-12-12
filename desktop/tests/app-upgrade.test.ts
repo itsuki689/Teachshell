@@ -298,10 +298,14 @@ test('read-only materials are backed up, restored and flushed without changing p
   const state = JSON.parse(await fs.readFile(path.join(library, 'library.json'), 'utf8'));
   const relative = state.materials[0].storedPath;
   const source = path.join(library, relative);
+  const homework = path.join(path.dirname(path.dirname(relative)), '作业', '已提交.txt');
+  await fs.copyFile(source, path.join(library, homework));
+  await fs.chmod(path.join(library, homework), 0o444);
   await fs.chmod(source, 0o444);
   const mode = (await fs.stat(source)).mode;
   const bytes = await fs.readFile(source);
   const service = new DataUpgradeService(userData, '0.3.13');
+  const downloaded = await service.backup(library, '0.3.12', '0.3.13');
   const repo = await open(service, library);
   t.after(() => repo.close());
   const backup = path.join(service.view()!.backupPath!, 'Library');
@@ -309,10 +313,16 @@ test('read-only materials are backed up, restored and flushed without changing p
     assert.equal((await fs.stat(file)).mode, mode);
     assert.deepEqual(await fs.readFile(file), bytes);
   };
-  await check(source);
-  await check(path.join(backup, relative));
+  for (const root of [library, backup, path.join(downloaded, 'Library')]) {
+    await check(path.join(root, relative));
+    await check(path.join(root, homework));
+  }
   await repo.restoreBackup(backup);
+  await repo.close();
+  const reopened = await Repository.open(library);
+  t.after(() => reopened.close());
   await check(source);
+  await check(path.join(library, homework));
   await check(path.join(backup, relative));
 });
 

@@ -38,8 +38,8 @@ test('a freshly created course remains revision-stable for the next guarded oper
     const created = await repo.createCourse({ name: '新建后立即操作' });
     assert.equal(created.state.courses[0].materialRootName, '资料');
     assert.equal((await repo.sync()).revision, created.revision);
-    await repo.withMutationGuard(
-      () => assert.equal(repo.snapshot().revision, created.revision),
+    await repo.withRevisionGuard(
+      () => assert.equal(repo.revision, created.revision),
       () => repo.savePlan({ title: '首次 guarded 操作', courseID: created.state.courses[0].id }),
     );
     assert.equal(repo.state.tasks.length, 1);
@@ -63,8 +63,8 @@ test('fresh timetable imports keep their revision when saving the initial semest
     assert.ok(
       imported.snapshot.state.courses.every((course) => course.materialRootName === '资料'),
     );
-    const saved = await repo.withMutationGuard(
-      () => assert.equal(repo.snapshot().revision, imported.snapshot.revision),
+    const saved = await repo.withRevisionGuard(
+      () => assert.equal(repo.revision, imported.snapshot.revision),
       () =>
         repo.saveTimetableSettings(imported.summary.termID, {
           weekOneMonday: '2026-09-07T00:00:00+08:00',

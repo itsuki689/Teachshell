@@ -32,7 +32,7 @@ export function registerSettingsIPC(
     return {
       ...value,
       mcp: { ...value.mcp, running: value.mcp.enabled && mcpPort() === value.mcp.port },
-      theme: getRepository().snapshot().state.appearance,
+      theme: getRepository().appearance,
     };
   }
   handle(

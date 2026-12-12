@@ -56,13 +56,13 @@ export function createIPCContext(
     latestPreference = false,
   ) => {
     const active = getRepository();
-    return active.withMutationGuard(
+    return active.withRevisionGuard(
       () => {
         if (
           active !== getRepository() ||
           (guard &&
             (active.root !== guard.root ||
-              (!latestPreference && active.snapshot().revision !== guard.revision)))
+              (!latestPreference && active.revision !== guard.revision)))
         )
           throw new Error('资料库或日程已变化，请重新选择发生项');
       },

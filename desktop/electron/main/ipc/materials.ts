@@ -65,7 +65,7 @@ export function registerMaterialIPC(ctx: IPCContext) {
         if (!canOpenDocument(file)) throw new Error('该格式无法快速查看');
         if (repo !== getRepository()) throw new Error('资料库已切换，请重试');
         if (isUnavailable()) throw new Error('资料库正在切换或关闭');
-        mainWindow.previewFile(file, repo.state.materials.find((m) => m.id === id)?.originalName);
+        mainWindow.previewFile(file, repo.materialOriginalName(id));
         return true;
       }),
     );
@@ -169,13 +169,15 @@ export function registerMaterialIPC(ctx: IPCContext) {
     if (!mime) throw new Error('该格式请使用系统应用打开');
     await validatePreviewFile(file, mime);
     if (repo !== getRepository()) throw new Error('资料库已切换，请重试');
+    const name = repo.materialOriginalName(id);
+    if (name === undefined) throw new Error('资料不存在');
     const token = randomUUID();
     if (previews.size > 100) previews.clear();
     previews.set(token, { id, root: repo.root, mime });
     return {
       url: 'shelf-preview://' + token + '/content',
       mime,
-      name: repo.state.materials.find((m) => m.id === id)!.originalName,
+      name,
     };
   });
   let exportingZip = false;
@@ -204,7 +206,7 @@ export function registerMaterialIPC(ctx: IPCContext) {
   handle('exportMaterialZip', z.tuple([schemas.ids, workspaceGuard]), async (ids, guard) => {
     if (exportingZip) throw new Error('ZIP 导出正在进行，请稍候');
     const active = getRepository();
-    if (active.root !== guard.root || active.snapshot().revision !== guard.revision)
+    if (active.root !== guard.root || active.revision !== guard.revision)
       throw new Error('资料库已变化，请重新选择资料');
     exportingZip = true;
     try {
@@ -250,10 +252,7 @@ export function registerMaterialIPC(ctx: IPCContext) {
       headers.set(
         'Content-Disposition',
         "inline; filename*=UTF-8''" +
-          encodeURIComponent(
-            repo.state.materials.find((material) => material.id === item.id)?.originalName ??
-              path.basename(file),
-          ),
+          encodeURIComponent(repo.materialOriginalName(item.id) ?? path.basename(file)),
       );
       return new Response(response.body, { status: response.status, headers });
     } catch {

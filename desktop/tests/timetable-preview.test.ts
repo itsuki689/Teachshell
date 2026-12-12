@@ -7,6 +7,7 @@ import path from 'node:path';
 import type { BrowserWindow, MessageBoxOptions } from 'electron';
 import { emptyLibrary } from '../shared/model.ts';
 import { Repository } from '../electron/services/storage/repository.ts';
+import { courseDirectory } from '../electron/services/filesystem/paths.ts';
 import {
   cancelTimetableOccurrence,
   importUndergraduateTimetable,
@@ -89,16 +90,16 @@ test('undoing a replacement restores the exact term, retains new course data and
   // while the repository is staging a change. A denied commit must retain it.
   async function denyCommit(action: () => Promise<unknown>) {
     let checked = false;
-    const prior = repo.snapshot();
+    const prior = repo.revision;
     await assert.rejects(
-      repo.withMutationGuard(() => {
+      repo.withRevisionGuard(() => {
         assert.equal(repo.snapshot().canUndoTimetable, true);
         if (checked) throw new Error('commit cancelled');
         checked = true;
       }, action),
       /commit cancelled/,
     );
-    assert.equal(repo.snapshot().revision, prior.revision);
+    assert.equal(repo.revision, prior);
     assert.equal(repo.snapshot().canUndoTimetable, true);
   }
   await denyCommit(() => repo.importTimetable(replacement));
@@ -189,12 +190,22 @@ test('local timetable IPC commits only confirmed preview data in the same worksp
   const pending = invoke();
   await shown.promise;
   await repo.createCourse({ name: '其他课程' });
+  const snapshots = t.mock.method(repo, 'snapshot');
   answer.resolve({ response: 1 });
   await assert.rejects(pending, /资料库已变化/);
+  assert.equal(snapshots.mock.callCount(), 0, 'revision checks should not materialize a snapshot');
+  snapshots.mock.restore();
   assert.equal(repo.state.timetableTerms.length, 0);
   assert.equal(repo.state.courses.length, 1);
 
+  // A move *before* preview is part of its baseline, not a concurrent change.
+  const course = repo.state.courses[0];
+  await fs.rename(
+    path.join(repo.root, courseDirectory(course)),
+    path.join(repo.root, 'files', '已改名 [' + course.id + ']'),
+  );
   dialog.showMessageBox = async () => {
+    assert.equal(repo.state.courses[0].name, '已改名');
     await fs.writeFile(file, JSON.stringify({ ...sample, courses: sample.courses.slice(0, 1) }));
     return { response: 1 };
   };

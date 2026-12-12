@@ -69,18 +69,20 @@ try {
     if (m.type() === 'error') errors.push(m.text());
   });
   await page.waitForSelector('.app-body');
+  const filenames = ['测试图片.png', '测试音频.wav', '测试文档.pdf'];
   await app.evaluate(
     ({ dialog }, paths) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: paths });
     },
-    ['测试图片.png', '测试音频.wav', '测试文档.pdf'].map((n) => path.join(root, n)),
+    filenames.map((n) => path.join(root, n)),
   );
   await page.evaluate(() => window.teachshelf.importFiles({ copy: true }));
   const results = [];
-  for (const name of ['测试图片', '测试音频', '测试文档']) {
+  for (const filename of filenames) {
+    const name = path.parse(filename).name;
     await page.getByRole('table').getByText(name, { exact: true }).click();
     await page.locator('.inspector').getByRole('button', { name: '预览', exact: true }).click();
-    const dialog = page.getByRole('dialog');
+    const dialog = page.getByRole('dialog', { name: filename, exact: true });
     await dialog.waitFor();
     if (name === '测试图片')
       await page.waitForFunction(

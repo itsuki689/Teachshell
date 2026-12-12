@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { renameSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Repository, copyLibrary } from '../electron/services/storage/repository.ts';
+import { digest } from '../electron/services/storage/atomic.ts';
 import {
   courseDirectory,
   folderDirectory,
@@ -246,6 +248,131 @@ test('sync reuses the safe scan instead of repeatedly stating every indexed file
     mock.mock.restore();
   }
   assert.equal(reads, 1, 'each indexed file should need only its safe directory-scan stat');
+});
+
+test('title and preference edits preserve pending external moves without walking the library', async (t) => {
+  const dir = await scratch(t),
+    repo = await start(t, path.join(dir, 'Library'));
+  const { material } = await addFile(repo, dir);
+  await repo.updateMaterial(material.id, { notes: '保留批注' });
+  const plan = (await repo.savePlan({ title: '草稿', materialIDs: [material.id] })).state.tasks[0];
+  const original = await repo.resolveMaterial(material.id);
+  const moved = path.join(path.dirname(original), '外部改名.txt');
+  const observations = path.join(repo.root, '.desktop-observations.json');
+  const oldIdentity = await fs.readFile(observations);
+
+  const lstat = t.mock.method(fs, 'lstat');
+  const readdir = t.mock.method(fs, 'readdir');
+  let checks = 0;
+  const revision = repo.revision;
+  const saved = await repo.withRevisionGuard(
+    () => {
+      checks++;
+      assert.equal(repo.revision, revision);
+      if (checks === 2) {
+        // Simulate a Finder move after journal creation, before the index is replaced.
+        renameSync(original, moved);
+        writeFileSync(original, 'new unrelated file', { flag: 'wx' });
+      }
+    },
+    () => repo.savePlan({ id: plan.id, title: '正式版' }),
+  );
+  assert.equal(checks, 2);
+  assert.notEqual(repo.revision, revision);
+  assert.equal(saved.revision, digest(JSON.stringify(saved.state)));
+  await repo.saveQuickPlanCreation(false);
+  await repo.saveAppearance({ appearance: 'dark' }, repo.revision);
+  await repo.saveReminders({ enabled: false, rules: [] });
+  const files = path.join(repo.root, 'files');
+  for (const mock of [lstat, readdir]) {
+    const paths = mock.mock.calls.map((c) => String(c.arguments[0]));
+    mock.mock.restore();
+    assert.ok(!paths.some((p) => p === files || p.startsWith(files + path.sep)));
+  }
+  assert.deepEqual(await fs.readFile(observations), oldIdentity);
+  assert.equal(repo.appearance, 'dark');
+  const reminderState = repo.reminderState;
+  assert.deepEqual(reminderState.materials, []);
+  reminderState.tasks[0].title = '不影响资料库';
+  const beforeSync = repo.revision;
+  const synchronized = await repo.sync();
+  assert.notEqual(repo.revision, beforeSync);
+  assert.equal(repo.revision, digest(JSON.stringify(synchronized.state)));
+  assert.equal(await repo.resolveMaterial(material.id), moved);
+  assert.equal(repo.materialOriginalName(material.id), '外部改名.txt');
+  assert.equal(repo.state.materials[0].notes, '保留批注');
+  assert.equal(repo.state.tasks[0].title, '正式版');
+  assert.deepEqual(repo.state.tasks[0].materialIDs, [material.id]);
+});
+
+test('metadata writes reject external edits and keep cached versions isolated across failed guards', async (t) => {
+  const dir = await scratch(t),
+    repo = await start(t, path.join(dir, 'Library'));
+  const file = path.join(repo.root, 'library.json');
+  const prior = repo.revision;
+  const original = await fs.readFile(file);
+  let checks = 0;
+  await assert.rejects(
+    repo.withRevisionGuard(
+      () => {
+        if (++checks === 2) throw new Error('revoked');
+      },
+      () => repo.savePlan({ title: '禁止提交' }),
+    ),
+    /revoked/,
+  );
+  assert.equal(repo.revision, prior);
+  assert.deepEqual(await fs.readFile(file), original);
+  const reformatted = JSON.stringify(repo.state);
+  await fs.writeFile(file, reformatted);
+  const saved = await repo.savePlan({ title: '允许仅改排版' });
+  const expected = saved.revision;
+  saved.state.tasks[0].title = '改动返回副本';
+  assert.equal(repo.revision, expected);
+  assert.equal(digest(JSON.stringify(repo.state)), expected);
+  const altered = JSON.stringify({ ...repo.state, futureField: 'external change' });
+  await fs.writeFile(file, altered);
+  await assert.rejects(repo.savePlan({ title: '拒绝覆盖' }), /另一程序修改/);
+  assert.equal(repo.revision, expected);
+  assert.equal(await fs.readFile(file, 'utf8'), altered);
+});
+
+test('a state-based guard reconciles moved files before deciding whether a plan write is current', async (t) => {
+  const dir = await scratch(t),
+    repo = await start(t, path.join(dir, 'Library'));
+  const { material } = await addFile(repo, dir);
+  const file = await repo.resolveMaterial(material.id);
+  await fs.rename(file, path.join(path.dirname(file), '已移动.txt'));
+  await assert.rejects(
+    repo.withMutationGuard(
+      (state) => {
+        if (state.materials[0].storedPath !== material.storedPath)
+          throw new Error('guard detected move');
+      },
+      () => repo.savePlan({ title: 'stale' }),
+    ),
+    /guard detected move/,
+  );
+  assert.equal(repo.state.tasks.length, 0);
+  assert.equal(repo.materialOriginalName(material.id), '已移动.txt');
+});
+
+test('metadata changes reconcile files after recovery and reject an unfinished restore', async (t) => {
+  const repo = await start(t, path.join(await scratch(t), 'Library'));
+  const journal = path.join(repo.root, '.desktop-transaction.json');
+  const before = digest(await fs.readFile(path.join(repo.root, 'library.json')));
+  await fs.writeFile(
+    journal,
+    JSON.stringify({ version: 1, before, after: digest('interrupted'), ops: [] }),
+  );
+  const scan = t.mock.method(repo as unknown as { scan: () => Promise<unknown> }, 'scan');
+  await repo.savePlan({ title: '恢复后' });
+  assert.equal(scan.mock.callCount(), 1);
+  await assert.rejects(fs.access(journal), { code: 'ENOENT' });
+  const revision = repo.revision;
+  await fs.writeFile(path.join(repo.root, '.desktop-restore.json'), '{}');
+  await assert.rejects(repo.savePlan({ title: '禁止修改' }), /备份恢复尚未完成/);
+  assert.equal(repo.revision, revision);
 });
 
 test('sync identity lookup stays linear in scanned entries', async (t) => {

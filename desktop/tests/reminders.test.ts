@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { emptyLibrary, dateMs } from '../shared/model.ts';
+import { emptyLibrary, dateMs, type LibraryState } from '../shared/model.ts';
 import {
   defaultReminderRule,
   readReminderSettings,
@@ -17,7 +18,6 @@ import {
   evaluateReminderPython,
   reminderScriptIdentity,
 } from '../electron/services/reminders.ts';
-import type { Repository } from '../electron/services/storage/repository.ts';
 const id = 'A4F32200-97BA-4DD7-A1CB-000000000001';
 const now = Date.parse('2026-11-30T10:00:00+08:00');
 const pythonExecutable = execFileSync(
@@ -175,22 +175,134 @@ test('delayed start reminders can include already started plans', () => {
   state.reminders = { enabled: true, rules: [{ ...defaultReminderRule(id), minutesBefore: -30 }] };
   assert.equal(dateMs(upcomingReminders(state, now)[0].fireAt), now + 15 * 60000);
 });
+function reminderRepository(root: string, state: LibraryState) {
+  let reads = 0;
+  return {
+    root,
+    workspaceID: randomUUID(),
+    revision: 'first',
+    get reminderState() {
+      reads++;
+      return structuredClone(state);
+    },
+    get reads() {
+      return reads;
+    },
+  };
+}
+test('rescheduling a deadline after reopening delivers once at the new time across restarts', async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'reminder-deadline-'));
+  const state = deadlineLibrary();
+  const repo = reminderRepository(directory, state);
+  const delivered: string[] = [];
+  const start = () =>
+    new ReminderRuntime({
+      directory: path.join(directory, 'runtime'),
+      repository: () => repo,
+      supported: () => true,
+      deliver: async (item) => {
+        delivered.push(item.id);
+      },
+    });
+  let runtime = start();
+  t.after(async () => {
+    await runtime.stop();
+    await fs.rm(directory, { recursive: true, force: true });
+  });
+  const first = Date.parse('2026-11-30T19:30:00+08:00');
+  await runtime.tick(first - 10000);
+  state.tasks[0].completedAt = new Date(first - 5000).toISOString();
+  repo.revision = 'complete';
+  await runtime.tick(first);
+  assert.deepEqual(delivered, []);
+  delete state.tasks[0].completedAt;
+  state.tasks[0].deadline = new Date(first + 31 * 60000).toISOString();
+  repo.revision = 'reopened';
+  await runtime.tick(first + 1000);
+  await runtime.tick(first + 60000);
+  assert.equal(delivered.length, 1);
+  await runtime.stop();
+  runtime = start();
+  await runtime.tick(first + 59000);
+  await runtime.tick(first + 60001);
+  assert.equal(delivered.length, 1);
+});
+
+test('idle ticks and status reuse one reminder projection per revision, even while paused', async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'reminder-idle-'));
+  const state = emptyLibrary();
+  const repo = reminderRepository(directory, state);
+  const runtime = new ReminderRuntime({
+    directory: path.join(directory, 'runtime'),
+    repository: () => repo,
+    supported: () => true,
+    deliver: async () => {},
+  });
+  t.after(async () => {
+    await runtime.stop();
+    await fs.rm(directory, { recursive: true, force: true });
+  });
+  // The mock deliberately has neither snapshot() nor the full state getter.
+  for (let i = 0; i < 60; i++) await runtime.tick(now + i * 1000);
+  assert.match(runtime.status().status, /持续检查/);
+  assert.equal(repo.reads, 1);
+  state.reminders = { enabled: false, rules: [] };
+  repo.revision = 'paused';
+  assert.match(runtime.status().status, /暂停/);
+  for (let i = 60; i < 80; i++) await runtime.tick(now + i * 1000);
+  assert.equal(repo.reads, 2);
+  assert.match(runtime.status().status, /暂停/);
+});
+test('restores and library switches invalidate pending work even for identical revisions', async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'reminder-switch-'));
+  const state = emptyLibrary();
+  state.reminders = {
+    enabled: true,
+    rules: [5, 10, 15].map((seconds, i) => ({
+      ...defaultReminderRule(id.slice(0, -1) + (i + 1)),
+      kind: 'date',
+      fireAt: new Date(now + seconds * 1000).toISOString(),
+    })),
+  };
+  let repo = reminderRepository(path.join(directory, 'first'), state);
+  const delivered: number[] = [];
+  const runtime = new ReminderRuntime({
+    directory: path.join(directory, 'runtime'),
+    repository: () => repo,
+    supported: () => true,
+    deliver: async (item) => {
+      delivered.push(dateMs(item.fireAt));
+    },
+  });
+  t.after(async () => {
+    await runtime.stop();
+    await fs.rm(directory, { recursive: true, force: true });
+  });
+  await runtime.tick(now);
+  const due = runtime.tick(now + 5001);
+  repo.workspaceID = randomUUID();
+  await due;
+  await runtime.tick(now + 5002);
+  assert.equal(repo.reads, 2);
+  assert.deepEqual(delivered, []);
+  repo = reminderRepository(path.join(directory, 'second'), state);
+  await runtime.tick(now + 10001);
+  assert.deepEqual(delivered, []);
+  await runtime.tick(now + 15001);
+  assert.deepEqual(delivered, [now + 15000]);
+  assert.equal(repo.reads, 1);
+});
 test('runtime delivers each due notification once and cancels edited rules', async (t) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'reminder-runtime-'));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   const state = emptyLibrary();
-  let revision = 'first';
   state.reminders = {
     enabled: true,
     rules: [
       { ...defaultReminderRule(id), kind: 'date', fireAt: new Date(now + 5000).toISOString() },
     ],
   };
-  const repo = {
-    root: directory,
-    state,
-    snapshot: () => ({ state, revision }),
-  } as unknown as Repository;
+  const repo = reminderRepository(directory, state);
   const delivered: string[] = [];
   const runtime = new ReminderRuntime({
     directory: path.join(directory, 'runtime'),
@@ -211,10 +323,10 @@ test('runtime delivers each due notification once and cancels edited rules', asy
       { ...defaultReminderRule(id), kind: 'date', fireAt: new Date(now + 15000).toISOString() },
     ],
   };
-  revision = 'second';
+  repo.revision = 'second';
   await runtime.tick(now + 10000);
   state.reminders = { enabled: false, rules: [] };
-  revision = 'third';
+  repo.revision = 'third';
   await runtime.tick(now + 16000);
   assert.equal(delivered.length, 1);
 });
@@ -255,11 +367,7 @@ test('imported Python rules are never executed without local trust', async (t) =
       },
     ],
   };
-  const repo = {
-    root: directory,
-    state,
-    snapshot: () => ({ state, revision: 'same' }),
-  } as unknown as Repository;
+  const repo = reminderRepository(directory, state);
   const runtime = new ReminderRuntime({
     directory: path.join(directory, 'runtime'),
     repository: () => repo,
@@ -310,18 +418,13 @@ function reminderProcessExists(pid: number) {
 test('an unrelated library revision at the due instant does not drop a pending reminder', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'reminder-revision-'));
   const state = emptyLibrary();
-  let revision = 'before';
   state.reminders = {
     enabled: true,
     rules: [
       { ...defaultReminderRule(id), kind: 'date', fireAt: new Date(now + 5000).toISOString() },
     ],
   };
-  const repo = {
-    root: directory,
-    state,
-    snapshot: () => ({ state, revision }),
-  } as unknown as Repository;
+  const repo = reminderRepository(directory, state);
   const delivered: string[] = [];
   const runtime = new ReminderRuntime({
     directory: path.join(directory, 'runtime'),
@@ -334,7 +437,7 @@ test('an unrelated library revision at the due instant does not drop a pending r
   try {
     await runtime.tick(now);
     state.accentColor = '#123456';
-    revision = 'unrelated-appearance-edit';
+    repo.revision = 'unrelated-appearance-edit';
     await runtime.tick(now + 5001);
     await runtime.tick(now + 5500);
     assert.equal(
@@ -369,11 +472,7 @@ test('a slow Python rule does not block timed delivery or trust queries', async 
       },
     ],
   };
-  const repo = {
-    root: directory,
-    state,
-    snapshot: () => ({ state, revision: 'same' }),
-  } as unknown as Repository;
+  const repo = reminderRepository(directory, state);
   const delivered: string[] = [];
   const runtime = new ReminderRuntime({
     directory: path.join(directory, 'runtime'),

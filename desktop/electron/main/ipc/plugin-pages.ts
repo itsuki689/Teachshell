@@ -103,8 +103,7 @@ async function confirmPlan(
       checkPage();
       if (confirmation.signal.aborted || !visibleBounds(mainWindow, page.bounds))
         throw new Error('插件页面已隐藏或关闭');
-      if (repo.snapshot().revision !== snapshot.revision)
-        throw new Error('资料库已变化，请重新确认计划');
+      if (repo.revision !== snapshot.revision) throw new Error('资料库已变化，请重新确认计划');
     }
     guard();
     const answer = await dialog.showMessageBox(mainWindow, {

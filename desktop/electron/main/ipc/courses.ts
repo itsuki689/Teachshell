@@ -40,7 +40,10 @@ export function registerCourseIPC(
     if ((await fs.stat(p)).size > 2 * 1024 * 1024) throw new Error('课表JSON过大');
     const data = JSON.parse(await fs.readFile(p, 'utf8'));
     checkWorkspace();
-    const snapshot = repo.snapshot();
+    // Preview the same reconciled data the write queue will use, including any
+    // earlier preference saves and folder renames still waiting for the watcher.
+    const snapshot = await repo.sync();
+    checkWorkspace();
     const preview = previewTimetableImport(snapshot.state, data);
     const { response } = await dialog.showMessageBox(mainWindow, {
       type: preview.replacing ? 'warning' : 'question',
@@ -55,11 +58,10 @@ export function registerCourseIPC(
     if (response !== 1) return null;
     // Commit only the bytes we previewed. Recheck after queueing and before
     // publishing the transaction, even if another edit raced the confirmation.
-    return repo.withMutationGuard(
+    return repo.withRevisionGuard(
       () => {
         checkWorkspace();
-        if (repo.snapshot().revision !== snapshot.revision)
-          throw new Error('资料库已变化，请重新预览课表');
+        if (repo.revision !== snapshot.revision) throw new Error('资料库已变化，请重新预览课表');
       },
       () => repo.importTimetable(data),
     );

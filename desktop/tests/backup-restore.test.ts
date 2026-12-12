@@ -64,6 +64,8 @@ test('restore replaces active data in place, archives old files and chat, preser
     before = await index(backup);
   await live.savePlan({ title: '待撤销计划' });
   const result = await live.restoreBackup(backup);
+  assert.equal(live.revision, digest(JSON.stringify(result.state)));
+  assert.equal(live.revision, result.revision);
   assert.equal(result.root, live.root);
   assert.notEqual(result.workspaceID, oldWorkspace);
   assert.equal(result.canUndoPlan, false);

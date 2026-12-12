@@ -46,7 +46,7 @@ export function registerPlanIPC({ handle, guarded, getRepository, mainWindow }: 
     if (
       getRepository() !== active ||
       active.root !== guard.root ||
-      active.snapshot().revision !== guard.revision
+      active.revision !== guard.revision
     )
       throw new Error('资料库已变化，请重新打开设置');
     const file = chosen.filePaths[0];
@@ -145,9 +145,9 @@ export function registerPlanIPC({ handle, guarded, getRepository, mainWindow }: 
         .optional(),
     ]),
     (input, scope, date, expectedRevision) =>
-      getRepository().withMutationGuard(
+      getRepository().withRevisionGuard(
         () => {
-          if (expectedRevision && getRepository().snapshot().revision !== expectedRevision)
+          if (expectedRevision && getRepository().revision !== expectedRevision)
             throw new Error('编辑期间资料库已更新，请关闭编辑器后重新打开，避免覆盖其他修改');
         },
         () => getRepository().savePlan(input, scope, date),

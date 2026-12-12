@@ -76,7 +76,7 @@ export function startReminders(
     handle('saveReminders', z.tuple([z.unknown(), workspaceGuard]), async (input, guard) => {
       const active = getRepository();
       const value = readReminderSettings(input);
-      if (active.root !== guard.root || active.snapshot().revision !== guard.revision)
+      if (active.root !== guard.root || active.revision !== guard.revision)
         throw new Error('资料库已变化，请重新打开规则');
       // Imported libraries do not confer permission to execute their embedded scripts.
       for (const rule of value.rules.filter(
@@ -101,16 +101,16 @@ export function startReminders(
     handle('testReminderPython', z.tuple([z.unknown(), workspaceGuard]), async (input, guard) => {
       const active = getRepository(),
         rule = validateReminderRule(input);
-      if (active.root !== guard.root || active.snapshot().revision !== guard.revision)
+      if (active.root !== guard.root || active.revision !== guard.revision)
         throw new Error('资料库已变化，请重新打开规则');
       await authorizeReminderScript(rule);
-      if (active !== getRepository() || active.snapshot().revision !== guard.revision)
+      if (active !== getRepository() || active.revision !== guard.revision)
         throw new Error('资料库已变化，请重新打开规则');
       if (isUnavailable()) throw new Error('资料库正在切换或关闭');
       const controller = new AbortController();
       const task = evaluateReminderPython(
         rule,
-        reminderPythonContext(active.state, Date.now()),
+        reminderPythonContext(active.reminderState, Date.now()),
         controller.signal,
       );
       reminderTests.set(controller, task);

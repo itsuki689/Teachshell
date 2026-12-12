@@ -20,6 +20,28 @@ async function fixture(t: { after: (f: () => Promise<void>) => void }) {
   return root;
 }
 const next = { value: 'after' };
+test('a stale index digest rejects the transaction before creating the journal or moving a file', async (t) => {
+  const root = await fixture(t);
+  const expected = digest(await fs.readFile(path.join(root, 'library.json')));
+  await atomicWrite(root, 'library.json', '{"value":"concurrent"}');
+  await assert.rejects(
+    commitTransaction(
+      root,
+      next,
+      [{ kind: 'move', from: 'files/before.bin', to: 'files/after.bin' }],
+      undefined,
+      undefined,
+      expected,
+    ),
+    /另一程序修改/,
+  );
+  assert.deepEqual(await fs.readdir(path.join(root, 'files')), ['before.bin']);
+  assert.equal(
+    await fs.readFile(path.join(root, 'library.json'), 'utf8'),
+    '{"value":"concurrent"}',
+  );
+  assert.deepEqual((await fs.readdir(root)).sort(), ['files', 'library.json']);
+});
 for (const staging of ['../outside', '.desktop-copy-symlink'])
   test(`invalid cleanup path ${staging} is rejected before rollback moves a file`, async (t) => {
     const root = await fixture(t);

@@ -11,6 +11,7 @@ import {
 import type {
   ReminderRule,
   ReminderPythonResult,
+  ReminderSettings,
   ReminderStatus,
   ScheduledReminder,
 } from '../../shared/reminders.ts';
@@ -33,6 +34,13 @@ interface Runtime {
   trusted: string[];
   rules: Record<string, History>;
   sent: Record<string, number>;
+}
+type ReminderRepository = Pick<Repository, 'root' | 'workspaceID' | 'revision' | 'reminderState'>;
+interface ReminderInput {
+  workspaceID: string;
+  revision: string;
+  state: LibraryState;
+  settings: ReminderSettings;
 }
 export function reminderPythonContext(state: LibraryState, now: number, lastSent?: number) {
   return {
@@ -155,7 +163,8 @@ export async function evaluateReminderPython(
 export class ReminderRuntime {
   private runtime: Runtime = { trusted: [], rules: {}, sent: {} };
   private identity = '';
-  private revision = '';
+  private input?: ReminderInput;
+  private plannedRevision?: string;
   private plannedAt = 0;
   private pending: ScheduledReminder[] = [];
   private statuses: Record<string, string> = {};
@@ -167,7 +176,7 @@ export class ReminderRuntime {
   private writes: Promise<void> = Promise.resolve();
   private loading?: Promise<void>;
   private options: {
-    repository: () => Repository;
+    repository: () => ReminderRepository;
     directory: string;
     supported: () => boolean;
     canRun?: () => boolean;
@@ -178,6 +187,23 @@ export class ReminderRuntime {
   }
   private file(root: string) {
     return path.join(this.options.directory, hash(root) + '.json');
+  }
+  private resetSchedule() {
+    this.scriptController?.abort();
+    this.plannedRevision = undefined;
+    this.pending = [];
+    this.statuses = {};
+    this.failure = '';
+  }
+  private reminderInput(repo: ReminderRepository) {
+    const { workspaceID, revision } = repo;
+    if (this.input?.workspaceID === workspaceID && this.input.revision === revision)
+      return this.input;
+    // Restoring a backup can change the workspace without changing the path or revision.
+    if (this.input?.workspaceID !== workspaceID) this.resetSchedule();
+    const state = repo.reminderState;
+    this.input = { workspaceID, revision, state, settings: readReminderSettings(state.reminders) };
+    return this.input;
   }
   private async load(root: string) {
     while (this.loading) await this.loading.catch(() => {});
@@ -192,11 +218,8 @@ export class ReminderRuntime {
     }
   }
   private async readRuntime(root: string) {
-    this.scriptController?.abort();
+    this.resetSchedule();
     this.identity = '';
-    this.revision = '';
-    this.pending = [];
-    this.statuses = {};
     let runtime: Runtime = { trusted: [], rules: {}, sent: {} };
     try {
       const raw = JSON.parse(await fs.readFile(this.file(root), 'utf8'));
@@ -237,7 +260,7 @@ export class ReminderRuntime {
     }
   }
   status(): ReminderStatus {
-    const settings = readReminderSettings(this.options.repository().state.reminders);
+    const { settings, state } = this.reminderInput(this.options.repository());
     return {
       supported: this.options.supported(),
       status:
@@ -247,7 +270,7 @@ export class ReminderRuntime {
           : this.options.supported()
             ? '应用运行时持续检查；通知显示受系统设置与专注模式影响'
             : '当前系统不支持桌面通知'),
-      upcoming: upcomingReminders(this.options.repository().state),
+      upcoming: upcomingReminders(state),
       ruleStatus: { ...this.statuses },
     };
   }
@@ -264,30 +287,30 @@ export class ReminderRuntime {
   }
   private async check(now: number) {
     const repo = this.options.repository(),
-      snapshot = repo.snapshot();
+      { workspaceID, revision, state, settings } = this.reminderInput(repo);
     await this.load(repo.root);
     const current = () =>
       !this.controller.signal.aborted &&
       this.options.canRun?.() !== false &&
       repo === this.options.repository() &&
-      repo.snapshot().revision === snapshot.revision;
+      repo.workspaceID === workspaceID &&
+      repo.revision === revision;
     if (!current()) return;
-    const settings = readReminderSettings(snapshot.state.reminders);
     if (!settings.enabled || !this.options.supported()) {
       this.scriptController?.abort();
       this.pending = [];
-      this.revision = '';
+      this.plannedRevision = undefined;
       this.failure = '';
       return;
     }
     // On edits/library switches discard old work before delivering anything.
-    if (this.revision !== snapshot.revision) {
+    if (this.plannedRevision !== revision) {
       const previous = new Set(this.pending.map((item) => item.id));
-      this.pending = upcomingReminders(snapshot.state, now - 60000).filter(
+      this.pending = upcomingReminders(state, now - 60000).filter(
         (item) => dateMs(item.fireAt) > now || previous.has(item.id),
       );
       this.plannedAt = now;
-      this.revision = snapshot.revision;
+      this.plannedRevision = revision;
     }
     for (const item of this.pending) {
       const due = dateMs(item.fireAt);
@@ -297,9 +320,10 @@ export class ReminderRuntime {
       await this.persist();
       if (!current()) return;
       await this.options.deliver(item);
+      if (!current()) return;
     }
     if (now - this.plannedAt >= 15000) {
-      this.pending = upcomingReminders(snapshot.state, now);
+      this.pending = upcomingReminders(state, now);
       this.plannedAt = now;
     }
     let changed = false;
@@ -328,7 +352,7 @@ export class ReminderRuntime {
         this.scriptController = new AbortController();
         this.pythonWork = this.checkScript(
           rule,
-          snapshot.state,
+          state,
           now,
           current,
           this.scriptController.signal,

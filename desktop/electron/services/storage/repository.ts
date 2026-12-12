@@ -1,3 +1,5 @@
+import { scanLibraryFiles, type Entry, type Observation } from '../filesystem/library-scan.ts';
+import { collectObservations, reconcileIndex } from './file-index.ts';
 import { quickPlanValues } from '../../../shared/schedule-quick-add.ts';
 import type { QuickPlanInput } from '../../../shared/schedule-quick-add.ts';
 import { validateAppearancePatch } from '../../../shared/appearance.ts';
@@ -36,7 +38,6 @@ import {
   safeExternal,
   exists,
   fileName,
-  identity,
 } from '../filesystem/paths.ts';
 import {
   atomicWrite,
@@ -88,14 +89,6 @@ import { reorderCourses } from '../../../shared/course-order.ts';
 import { compareMaterials } from '../../../shared/ordering.ts';
 import { readReminderSettings } from '../../../shared/reminders.ts';
 const id = () => randomUUID().toUpperCase();
-interface Observation {
-  path: string;
-  identity: string;
-  size: number;
-}
-interface Entry extends Observation {
-  directory: boolean;
-}
 const marker = '.teachshelf-electron.json';
 interface PlanChange {
   before: StudyTask[];
@@ -124,7 +117,36 @@ export class Repository {
   get workspaceID() {
     return this.workspaceIdentity;
   }
-  private stateValue: LibraryState = emptyLibrary();
+  // The public revision hashes the canonical model. The on-disk digest also
+  // detects changes in the interval between validation and starting a transaction.
+  private stateValue!: LibraryState;
+  private stateRevision!: string;
+  private indexDigest!: string;
+  private publish(state: LibraryState, indexDigest: string) {
+    this.stateValue = state;
+    this.stateRevision = digest(JSON.stringify(state));
+    this.indexDigest = indexDigest;
+  }
+  private async loadIndex() {
+    const bytes = await fs.readFile(await safePath(this.root, 'library.json', true));
+    this.publish(decodeLibrary(JSON.parse(bytes.toString('utf8'))), digest(bytes));
+  }
+  get revision() {
+    return this.stateRevision;
+  }
+  get appearance() {
+    return this.stateValue.appearance;
+  }
+  materialOriginalName(id: string) {
+    return this.stateValue.materials.find((m) => m.id === id)?.originalName;
+  }
+  get reminderState(): LibraryState {
+    const { courses, tasks, timetableTerms, accentColor, reminders } = this.stateValue;
+    return {
+      ...emptyLibrary(),
+      ...structuredClone({ courses, tasks, timetableTerms, accentColor, reminders }),
+    };
+  }
   private planUndo?: PlanChange;
   private canUndoPlan() {
     return !!this.planUndo && planChangeMatches(this.stateValue.tasks, this.planUndo);
@@ -146,14 +168,17 @@ export class Repository {
   withRequestWorkspace<T>(action: () => Promise<T>): Promise<T> {
     return this.requestWorkspace.run(this.workspaceID, action);
   }
-  private mutationGuard = new AsyncLocalStorage<(state: LibraryState) => void>();
+  private mutationGuard = new AsyncLocalStorage<{ check: () => void; requireFiles: boolean }>();
+  withRevisionGuard<T>(guard: () => void, action: () => Promise<T>): Promise<T> {
+    return this.mutationGuard.run({ check: guard, requireFiles: false }, action);
+  }
   withMutationGuard<T>(guard: (state: LibraryState) => void, action: () => Promise<T>): Promise<T> {
-    return this.mutationGuard.run(guard, action);
+    return this.mutationGuard.run({ check: () => guard(this.state), requireFiles: true }, action);
   }
   withWorkspace<T>(action: (state: LibraryState) => Promise<T>): Promise<T> {
     return this.serial(async () => {
       await this.synchronize();
-      this.mutationGuard.getStore()?.(this.state);
+      this.mutationGuard.getStore()?.check();
       return action(this.state);
     });
   }
@@ -177,8 +202,8 @@ export class Repository {
   }
   saveAppearance(input: AppearancePatch, expected?: string) {
     const patch = validateAppearancePatch(input);
-    return this.mutate((state) => {
-      if (expected !== undefined && digest(JSON.stringify(state)) !== expected)
+    return this.mutateMetadata((state) => {
+      if (expected !== undefined && this.revision !== expected)
         throw new Error('资料库已变化，请重新调整外观');
       const transition = patch.appearanceTransition;
       const previous = state.appearanceTransition as Record<string, unknown> | undefined;
@@ -188,13 +213,13 @@ export class Repository {
   }
   saveReminders(input: unknown) {
     const value = readReminderSettings(input);
-    return this.mutate((state) => {
+    return this.mutateMetadata((state) => {
       state.reminders = value;
     });
   }
   saveQuickPlanCreation(enabled: boolean) {
     if (typeof enabled !== 'boolean') throw new Error('无效快捷添加设置');
-    return this.mutate((state) => {
+    return this.mutateMetadata((state) => {
       state.allowQuickPlans = enabled;
     });
   }
@@ -206,8 +231,8 @@ export class Repository {
     });
   }
   saveToolbarSettings(actions: string[], expected?: string) {
-    return this.mutate((state) => {
-      if (expected !== undefined && digest(JSON.stringify(state)) !== expected)
+    return this.mutateMetadata((state) => {
+      if (expected !== undefined && this.revision !== expected)
         throw new Error('资料库已变化，请重新调整顶栏');
       state.toolbarSettings = {
         ...(state.toolbarSettings as Record<string, unknown> | undefined),
@@ -219,14 +244,14 @@ export class Repository {
     return this.withWorkspace((state) =>
       Promise.resolve({
         ...teachingMaterials.materialVersions(state, materialID),
-        revision: digest(JSON.stringify(state)),
+        revision: this.revision,
       }),
     );
   }
   async restoreMaterialVersion(currentID: string, versionID: string, expectedRevision?: string) {
     let result!: { materialID: string; message: string };
     const snapshot = await this.mutate(async (state, ops) => {
-      if (expectedRevision !== undefined && digest(JSON.stringify(state)) !== expectedRevision)
+      if (expectedRevision !== undefined && this.revision !== expectedRevision)
         throw new Error('资料库已变化，请重新读取版本列表');
       result = await teachingMaterials.prepareRestoreMaterialVersion(
         this.root,
@@ -291,7 +316,7 @@ export class Repository {
       }
       await recoverBackupRestore(root);
       await recoverTransaction(root);
-      repo.stateValue = decodeLibrary(JSON.parse(await fs.readFile(index, 'utf8')));
+      await repo.loadIndex();
       await beforeLoad?.(root, existing);
       await fs.mkdir(await safePath(root, 'files', true), { recursive: true });
       const obs = await safePath(root, '.desktop-observations.json', true);
@@ -327,8 +352,15 @@ export class Repository {
       if (homework.sourceRoots.length)
         next.desktopLegacyHomeworkMigration = { version: 1, sourceRoots: homework.sourceRoots };
       if (upgrading || homework.sourceRoots.length) {
-        await commitTransaction(root, next, ops);
-        repo.stateValue = next;
+        const hash = await commitTransaction(
+          root,
+          next,
+          ops,
+          undefined,
+          undefined,
+          repo.indexDigest,
+        );
+        repo.publish(next, hash);
       }
       if (upgrading)
         repo.warnings.push('已在副本中升级旧版课件目录到 schema 9；原资料库保留不变。');
@@ -364,7 +396,7 @@ export class Repository {
       workspaceID: this.workspaceID,
       sequence: ++snapshotSequence,
       state: this.state,
-      revision: digest(JSON.stringify(this.stateValue)),
+      revision: this.revision,
       warnings: [...this.warnings],
       canUndoTimetable: this.canUndoTimetable(),
       canUndoPlan: this.canUndoPlan(),
@@ -395,26 +427,46 @@ export class Repository {
       }
     }
   }
-  private async write(next: LibraryState, ops: FileOp[] = [], didCommit?: () => void) {
-    decodeLibrary(next);
-    const disk = decodeLibrary(
-      JSON.parse(await fs.readFile(await safePath(this.root, 'library.json', true), 'utf8')),
-    );
-    if (digest(JSON.stringify(disk)) !== digest(JSON.stringify(this.stateValue)))
+  private async verifyIndex() {
+    const bytes = await fs.readFile(await safePath(this.root, 'library.json', true));
+    const hash = digest(bytes);
+    if (hash === this.indexDigest) return;
+    // Accept formatting-only changes and legacy normalization, never an external edit.
+    const current = decodeLibrary(JSON.parse(bytes.toString('utf8')));
+    if (digest(JSON.stringify(current)) !== this.revision)
       throw new Error('索引被另一程序修改，请重新打开资料库，防止覆盖');
+    this.indexDigest = hash;
+  }
+  // A title or preference edit does not resolve files. Leave observations intact
+  // for the watcher/next sync, including identities of files moved during this edit.
+  private async prepareMetadataChange(requireFiles = false) {
     const guard = this.mutationGuard.getStore();
-    await commitTransaction(
+    await this.synchronize(requireFiles || guard?.requireFiles === true);
+    guard?.check();
+    return this.state;
+  }
+  private mutateMetadata(change: (state: LibraryState) => void) {
+    return this.serial(async () => {
+      const next = await this.prepareMetadataChange();
+      change(next);
+      return this.write(next);
+    });
+  }
+  private async write(next: LibraryState, ops?: FileOp[], didCommit?: () => void) {
+    const validated = decodeLibrary(next);
+    const hash = await commitTransaction(
       this.root,
-      next,
-      ops,
+      validated,
+      ops ?? [],
       undefined,
-      guard ? () => guard(this.state) : undefined,
+      this.mutationGuard.getStore()?.check,
+      this.indexDigest,
     );
-    this.stateValue = next;
+    this.publish(validated, hash);
     // Publish session metadata in the same turn as the committed state. Read-only
     // snapshots may arrive while a write is waiting for filesystem operations.
     didCommit?.();
-    await this.refreshObservations();
+    if (ops) await this.refreshObservations();
     this.onChanged?.(this.snapshot());
     return this.snapshot();
   }
@@ -434,7 +486,7 @@ export class Repository {
   private async mutate(change: (next: LibraryState, ops: FileOp[]) => Promise<void> | void) {
     return this.serial(async () => {
       await this.synchronize();
-      this.mutationGuard.getStore()?.(this.state);
+      this.mutationGuard.getStore()?.check();
       const next = this.state;
       const ops: FileOp[] = [];
       await change(next, ops);
@@ -870,7 +922,7 @@ export class Repository {
   ) {
     return this.serial(async () => {
       await this.synchronize();
-      this.mutationGuard.getStore()?.(this.state);
+      this.mutationGuard.getStore()?.check();
       const next = this.state;
       const before = structuredClone(next.timetableTerms);
       const ops: FileOp[] = [];
@@ -923,14 +975,14 @@ export class Repository {
   async undoTimetableChange() {
     return this.serial(async () => {
       await this.synchronize();
-      this.mutationGuard.getStore()?.(this.state);
+      this.mutationGuard.getStore()?.check();
       if (!this.canUndoTimetable()) throw new Error('课表后来已变化，无法撤销');
       // Courses created by an import may already have files or plans attached.
       // Restore only the prior timetable, including exceptions and settings.
       const next = this.state;
       next.timetableTerms = structuredClone(this.timetableUndo!.before);
       validateTimetables(next);
-      return this.write(next, [], () => {
+      return this.write(next, undefined, () => {
         this.timetableUndo = undefined;
       });
     });
@@ -940,7 +992,10 @@ export class Repository {
     scope: PlanEditScope = 'all',
     originalDate?: SwiftDate,
   ) {
-    return this.changePlans((s) => saveAdvancedPlan(s, input, scope, originalDate));
+    return this.changePlans(
+      (s) => saveAdvancedPlan(s, input, scope, originalDate),
+      input.archivedAt != null,
+    );
   }
   async setPlanOccurrenceTime(
     id: string,
@@ -956,25 +1011,26 @@ export class Repository {
     scope: PlanEditScope = 'all',
     originalDate?: SwiftDate,
   ) {
-    return this.changePlans((s) => changePlanStatus(s, planID, status, scope, originalDate));
+    return this.changePlans(
+      (s) => changePlanStatus(s, planID, status, scope, originalDate),
+      status === 'archive' || status === 'unarchive',
+    );
   }
   async deletePlan(planID: string, scope: PlanEditScope = 'all', originalDate?: SwiftDate) {
     return this.changePlans((s) => removeAdvancedPlan(s, planID, scope, originalDate));
   }
   /** Keep only the latest actual plan edit, including every ID in a future-series split. */
-  private changePlans(change: (state: LibraryState) => unknown) {
+  private changePlans(change: (state: LibraryState) => unknown, requireFiles = false) {
     return this.serial(async () => {
-      await this.synchronize();
-      this.mutationGuard.getStore()?.(this.state);
-      const next = this.state;
-      const before = structuredClone(next.tasks);
+      const next = await this.prepareMetadataChange(requireFiles);
+      const before = this.stateValue.tasks;
       change(next);
-      const ids = new Set([...before, ...next.tasks].map((p) => p.id));
+      const oldPlans = new Map(before.map((t) => [t.id, t]));
+      const newPlans = new Map(next.tasks.map((t) => [t.id, t]));
+      const ids = new Set([...oldPlans.keys(), ...newPlans.keys()]);
       const changed = new Set(
         [...ids].filter(
-          (id) =>
-            planFingerprint(before.find((p) => p.id === id)) !==
-            planFingerprint(next.tasks.find((p) => p.id === id)),
+          (id) => planFingerprint(oldPlans.get(id)) !== planFingerprint(newPlans.get(id)),
         ),
       );
       if (!changed.size) return this.snapshot();
@@ -982,7 +1038,7 @@ export class Repository {
         before: before.filter((p) => changed.has(p.id)),
         after: structuredClone(next.tasks.filter((p) => changed.has(p.id))),
       };
-      return this.write(next, [], () => {
+      return this.write(next, undefined, () => {
         this.planUndo = record;
       });
     });
@@ -990,7 +1046,7 @@ export class Repository {
   async undoPlanChange() {
     return this.serial(async () => {
       await this.synchronize();
-      this.mutationGuard.getStore()?.(this.state);
+      this.mutationGuard.getStore()?.check();
       if (!this.canUndoPlan()) throw new Error('这些计划后来已被修改或撤销记录已失效，无法撤销');
       const record = this.planUndo!,
         next = this.state;
@@ -998,7 +1054,7 @@ export class Repository {
       next.tasks = next.tasks.filter((p) => !ids.has(p.id.toUpperCase()));
       next.tasks.push(...structuredClone(record.before));
       validatePlans(next);
-      return this.write(next, [], () => {
+      return this.write(next, undefined, () => {
         this.planUndo = undefined;
       });
     });
@@ -1043,7 +1099,7 @@ export class Repository {
       }
       if (existing) s.tasks[s.tasks.findIndex((v) => v.id === t.id)] = t;
       else s.tasks.push(t);
-    });
+    }, input.archivedAt != null);
   }
   async deleteTasks(ids: string[]) {
     return this.changePlans((s) => {
@@ -1060,69 +1116,14 @@ export class Repository {
     if (!(await fs.stat(p)).isFile()) throw new Error('不是普通文件');
     return p;
   }
-  private tracked(s = this.stateValue) {
-    const result: Record<string, string> = {};
-    for (const c of s.courses) {
-      result['course:' + c.id] = courseDirectory(c);
-      result['root:' + c.id] = materialRoot(s, c.id);
-    }
-    for (const f of s.materialFolders) result['folder:' + f.id] = folderDirectory(s, f);
-    for (const m of s.materials) if (m.isManaged) result['file:' + m.id] = m.storedPath;
-    return result;
-  }
-  private async scan(): Promise<Map<string, Entry>> {
-    const entries = new Map<string, Entry>();
-    const walk = async (rel: string) => {
-      const p = await safePath(this.root, rel, true);
-      for (const e of await fs.readdir(p, { withFileTypes: true })) {
-        if (e.name.startsWith('.') || e.isSymbolicLink()) continue;
-        const relative = rel + '/' + e.name;
-        const stat = await fs.lstat(path.join(p, e.name));
-        if (!stat.isDirectory() && !stat.isFile()) continue;
-        entries.set(relative, {
-          path: relative,
-          identity: identity(stat),
-          size: stat.size,
-          directory: stat.isDirectory(),
-        });
-        if (stat.isDirectory()) await walk(relative);
-      }
-    };
-    await walk('files');
-    return entries;
+  private scan() {
+    return scanLibraryFiles(this.root);
   }
   private async refreshObservations(entries?: ReadonlyMap<string, Entry>) {
-    const next: Record<string, Observation> = {};
-    const missing = new Set<string>();
-    for (const c of this.stateValue.courses)
-      if (c.isMissing) {
-        missing.add('course:' + c.id);
-        missing.add('root:' + c.id);
-      }
-    for (const f of this.stateValue.materialFolders) if (f.isMissing) missing.add('folder:' + f.id);
-    for (const m of this.stateValue.materials) if (m.isMissing) missing.add('file:' + m.id);
-    for (const [key, relative] of Object.entries(this.tracked())) {
-      if (missing.has(key)) {
-        if (this.observations[key]) next[key] = this.observations[key];
-        continue;
-      }
-      if (entries) {
-        // synchronize() has already safely walked this tree. Keep that scan's
-        // path/identity pairing rather than restating every tracked file.
-        const entry = entries.get(relative);
-        if (entry) next[key] = { path: relative, identity: entry.identity, size: entry.size };
-        else if (this.observations[key]) next[key] = this.observations[key];
-      } else {
-        // Writes may have moved or imported files since the preceding scan.
-        // Recheck their paths and identities before publishing observations.
-        const p = await safePath(this.root, relative);
-        if (await exists(p)) {
-          const st = await fs.lstat(p);
-          next[key] = { path: relative, identity: identity(st), size: st.size };
-        } else if (this.observations[key]) next[key] = this.observations[key];
-      }
-    }
-    await atomicWrite(this.root, '.desktop-observations.json', JSON.stringify(next));
+    const next = await collectObservations(this.root, this.stateValue, this.observations, entries);
+    const data = JSON.stringify(next);
+    if (data === JSON.stringify(this.observations)) return;
+    await atomicWrite(this.root, '.desktop-observations.json', data);
     this.observations = next;
   }
   async sync() {
@@ -1135,163 +1136,21 @@ export class Repository {
     if (await exists(await safePath(this.root, '.desktop-restore.json', true)))
       throw new Error('备份恢复尚未完成，已暂停资料库写入，请退出后重新打开');
   }
-  private async synchronize() {
+  private async synchronize(requireFiles = true) {
     await this.assertRestoreSettled();
-    await recoverTransaction(this.root);
-    const diskIndex = decodeLibrary(
-      JSON.parse(await fs.readFile(await safePath(this.root, 'library.json', true), 'utf8')),
-    );
-    if (digest(JSON.stringify(diskIndex)) !== digest(JSON.stringify(this.stateValue)))
-      throw new Error('索引被另一程序修改，请重新打开资料库，防止覆盖');
+    const recovered = await recoverTransaction(this.root);
+    await this.verifyIndex();
+    // Recovery can move files even if the caller only asked to edit a title.
+    if (!requireFiles && !recovered) return;
     const entries = await this.scan();
-    const identities = new Map<string, Entry[]>();
-    for (const entry of entries.values()) {
-      const entryIdentity = entry.identity;
-      const matches = identities.get(entryIdentity);
-      if (matches) matches.push(entry);
-      else identities.set(entryIdentity, [entry]);
-    }
     const s = this.state;
-    const tracked = this.tracked();
-    const locate = (key: string, missing?: boolean) => {
-      const ob = this.observations[key];
-      const matches = ob ? (identities.get(ob.identity) ?? []) : [];
-      const exact = entries.get(tracked[key]);
-      return (
-        (ob && exact?.identity === ob.identity ? exact : undefined) ??
-        (matches.length === 1 ? matches[0] : undefined) ??
-        (!missing ? exact : undefined)
-      );
-    };
-    for (const c of s.courses) {
-      const e = locate('course:' + c.id, c.isMissing);
-      if (e?.directory) {
-        delete c.isMissing;
-        if (e.path !== tracked['course:' + c.id]) {
-          c.storageDirectory = e.path;
-          c.name = path.posix.basename(e.path).replace(new RegExp(' \\[' + c.id + '\\]$'), '');
-        }
-        const r = locate('root:' + c.id);
-        if (r && path.posix.dirname(r.path) === e.path)
-          c.materialRootName = path.posix.basename(r.path);
-      } else c.isMissing = true;
-    }
-    const anchors = new Map<string, { courseID?: string; folderID?: string }>([
-      ['files', {}],
-      ['files/未分类', {}],
-      ['files/未分类/资料', {}],
-    ]);
-    for (const c of s.courses)
-      if (!c.isMissing) {
-        anchors.set(courseDirectory(c), { courseID: c.id });
-        anchors.set(materialRoot(s, c.id), { courseID: c.id });
-      }
-    const locatedFolders = new Map<string, MaterialFolder>();
-    for (const f of s.materialFolders) {
-      const e = locate('folder:' + f.id, f.isMissing);
-      if (e?.directory && !anchors.has(e.path)) {
-        locatedFolders.set(e.path, f);
-        delete f.isMissing;
-      } else f.isMissing = true;
-    }
-    const ensureFolder = (rel: string): { courseID?: string; folderID?: string } => {
-      const anchor = anchors.get(rel);
-      if (anchor) return anchor;
-      const entry = entries.get(rel);
-      if (!entry?.directory) throw new Error('文件夹不存在：' + rel);
-      const parent = ensureFolder(path.posix.dirname(rel));
-      let f = locatedFolders.get(rel);
-      if (!f) {
-        f = {
-          id: id(),
-          name: path.posix.basename(rel),
-          ...parent,
-          parentID: parent.folderID,
-          createdAt: swiftNow(),
-        };
-        delete (f as any).folderID;
-        s.materialFolders.push(f);
-        locatedFolders.set(rel, f);
-      }
-      f.courseID = parent.courseID;
-      f.parentID = parent.folderID;
-      f.name = path.posix.basename(rel);
-      f.storageDirectory = rel;
-      delete f.isMissing;
-      const result = { courseID: f.courseID, folderID: f.id };
-      anchors.set(rel, result);
-      return result;
-    };
-    for (const p of [...locatedFolders.keys()].sort()) ensureFolder(p);
-    for (let pass = 0; pass < s.materialFolders.length; pass++) {
-      let changed = false;
-      for (const f of s.materialFolders)
-        if (f.isMissing && f.parentID) {
-          const parent = s.materialFolders.find((p) => p.id === f.parentID);
-          if (parent && f.courseID !== parent.courseID) {
-            f.courseID = parent.courseID;
-            changed = true;
-          }
-        }
-      if (!changed) break;
-    }
-    for (const m of s.materials) {
-      if (m.folderID) {
-        const folder = s.materialFolders.find((f) => f.id === m.folderID);
-        if (folder) m.courseID = folder.courseID;
-      }
-      if (!m.isManaged) {
-        try {
-          const external = await safeExternal(m.storedPath);
-          const stat = await fs.stat(external);
-          if (!stat.isFile()) throw new Error('引用不是文件');
-          m.size = stat.size;
-          delete m.isMissing;
-        } catch {
-          m.isMissing = true;
-        }
-        continue;
-      }
-      const e = locate('file:' + m.id, m.isMissing);
-      if (!e || e.directory) {
-        m.isMissing = true;
-        continue;
-      }
-      const place = ensureFolder(path.posix.dirname(e.path));
-      m.courseID = place.courseID;
-      m.folderID = place.folderID;
-      if (e.path !== m.storedPath) {
-        const newName = path.posix.basename(e.path);
-        if (newName !== path.posix.basename(m.storedPath)) {
-          const original = newName.startsWith(m.id + '-')
-            ? newName.slice(m.id.length + 1)
-            : newName;
-          if (m.title === path.parse(m.originalName).name) m.title = path.parse(original).name;
-          m.originalName = original;
-          m.storageName = newName;
-        }
-        m.storedPath = e.path;
-        m.storageDirectory = path.posix.dirname(e.path);
-        delete m.customOrder;
-      }
-      m.size = e.size;
-      delete m.isMissing;
-    }
-    // Like Swift, synchronize only indexed materials; arbitrary unindexed files are retained.
-    for (const t of s.tasks)
-      if (!t.archivedAt) {
-        const c = s.courses.find((c) => c.id === t.courseID);
-        if (c) t.courseNameSnapshot = c.name;
-        for (const e of t.exceptions ?? []) {
-          const d = e.details as Record<string, unknown> | undefined;
-          const course = s.courses.find((c) => c.id === d?.courseID);
-          if (course && d) d.courseNameSnapshot = course.name;
-        }
-      }
-    if (JSON.stringify(s) !== JSON.stringify(this.stateValue)) {
-      decodeLibrary(s);
-      await atomicWrite(this.root, 'library.json', JSON.stringify(s, null, 2) + '\n', true);
-      this.stateValue = s;
+    await reconcileIndex(s, entries, this.observations);
+    if (digest(JSON.stringify(s)) !== this.revision) {
+      const validated = decodeLibrary(s);
+      const data = JSON.stringify(validated, null, 2) + '\n';
+      await this.verifyIndex();
+      await atomicWrite(this.root, 'library.json', data, true);
+      this.publish(validated, digest(data));
       this.onChanged?.(this.snapshot());
     }
     await this.refreshObservations(entries);
@@ -1306,8 +1165,8 @@ export class Repository {
   async restoreBackup(source: string | RestoreSource) {
     return this.serial(async () => {
       await this.synchronize();
-      this.mutationGuard.getStore()?.(this.state);
-      const expected = digest(JSON.stringify(this.stateValue));
+      this.mutationGuard.getStore()?.check();
+      const expected = this.revision;
       const confirmed = typeof source === 'string' ? await inspectRestoreSource(source) : source;
       await restoreBackupTransaction(this.root, confirmed.path, {
         prepare: async (from, stage) => {
@@ -1317,7 +1176,7 @@ export class Repository {
           await prepared.close();
         },
         guard: async () => {
-          this.mutationGuard.getStore()?.(this.state);
+          this.mutationGuard.getStore()?.check();
           const disk = decodeLibrary(
             JSON.parse(await fs.readFile(path.join(this.root, 'library.json'), 'utf8')),
           );
@@ -1325,9 +1184,7 @@ export class Repository {
             throw new Error('资料库在恢复期间发生变化，请重新确认');
         },
       });
-      this.stateValue = decodeLibrary(
-        JSON.parse(await fs.readFile(path.join(this.root, 'library.json'), 'utf8')),
-      );
+      await this.loadIndex();
       this.workspaceIdentity = randomUUID();
       this.planUndo = undefined;
       this.timetableUndo = undefined;

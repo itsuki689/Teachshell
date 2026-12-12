@@ -148,7 +148,7 @@ async function rollback(root: string, j: Journal) {
 }
 export async function recoverTransaction(root: string) {
   const file = await safePath(root, journalName, true);
-  if (!(await exists(file))) return;
+  if (!(await exists(file))) return false;
   const j = JSON.parse(await fs.readFile(file, 'utf8')) as Journal;
   if (
     j.version !== 1 ||
@@ -182,6 +182,7 @@ export async function recoverTransaction(root: string) {
       if ((await exists(p)) && identity(await fs.lstat(p)) === op.identity) await fs.unlink(p);
     }
   await fs.unlink(file);
+  return true;
 }
 export async function commitTransaction(
   root: string,
@@ -189,11 +190,15 @@ export async function commitTransaction(
   operations: FileOp[],
   fault?: (point: string) => void,
   beforeCommit?: () => void | Promise<void>,
+  expectedIndexDigest?: string,
 ) {
   if (operations.length > 100000) throw new Error('文件操作超过事务恢复支持的数量，请分批处理');
   const index = await safePath(root, 'library.json', true);
-  const before = await fs.readFile(index);
+  const before = digest(await fs.readFile(index));
+  if (expectedIndexDigest !== undefined && before !== expectedIndexDigest)
+    throw new Error('索引被另一程序修改，请重新打开资料库，防止覆盖');
   const data = JSON.stringify(next, null, 2) + '\n';
+  const after = digest(data);
   const ops: FileOp[] = [];
   const staged: FileOp[] = [];
   const cleanStaged = async () => {
@@ -246,7 +251,7 @@ export async function commitTransaction(
       ops.push(op);
     }
     if (ops.length > 100000) throw new Error('文件操作超过事务恢复支持的数量，请分批处理');
-    const j: Journal = { version: 1, before: digest(before), after: digest(data), ops };
+    const j: Journal = { version: 1, before, after, ops };
     await atomicWrite(root, journalName, JSON.stringify(j));
   } catch (error) {
     await cleanStaged();
@@ -290,7 +295,7 @@ export async function commitTransaction(
           throw new Error('提交前原文件已变化，原文件与旧索引保留，请重新确认');
       }
     await beforeCommit?.();
-    if (digest(await fs.readFile(index)) !== digest(before))
+    if (digest(await fs.readFile(index)) !== before)
       throw new Error('提交期间索引被另一程序修改，保留文件和事务日志等待核对');
     await atomicWrite(root, 'library.json', data, true);
     fault?.('index');
@@ -303,4 +308,5 @@ export async function commitTransaction(
     throw error;
   }
   await recoverTransaction(root);
+  return after;
 }

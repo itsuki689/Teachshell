@@ -298,8 +298,7 @@ export function createPluginWorkspace({
       )
         throw new Error('课表预览已过期，请重新读取');
       host.assertLease(proposal.lease, 'timetable.import', proposal.result.url);
-      if (repo.snapshot().revision !== proposal.revision)
-        throw new Error('资料库已变化，请重新读取课表预览');
+      if (repo.revision !== proposal.revision) throw new Error('资料库已变化，请重新读取课表预览');
     };
     guard();
     return host.run(
@@ -528,7 +527,7 @@ export function createPluginWorkspace({
           result,
           root: repo.root,
           workspaceID,
-          revision: repo.snapshot().revision,
+          revision: repo.revision,
           created: Date.now(),
           host,
           lease,

@@ -205,7 +205,7 @@ async function switchLibrary(root: string) {
       nativeTheme.themeSource = snapshot.state.appearance as Appearance;
       post('changed', snapshot);
     };
-    nativeTheme.themeSource = repository.snapshot().state.appearance as Appearance;
+    nativeTheme.themeSource = repository.appearance as Appearance;
     setupChat();
     try {
       await watch();
@@ -453,7 +453,7 @@ async function start() {
     nativeTheme.themeSource = snapshot.state.appearance as Appearance;
     post('changed', snapshot);
   };
-  nativeTheme.themeSource = repository.snapshot().state.appearance as Appearance;
+  nativeTheme.themeSource = repository.appearance as Appearance;
   if (settings.warning) repository.warnings.push(settings.warning);
   await plugins.setup();
   setupChat();
