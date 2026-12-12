@@ -33,8 +33,13 @@ const cursor = useScheduleCursor(),
   { today } = cursor;
 const projection = useWeekTimeline(calendar);
 const { sections, timelineDays } = projection;
-const planListOpen = ref(false),
+const planListOpen = ref(store.planOrigin?.kind === 'list' && store.planOrigin.embedded),
   createMenu = ref(false);
+if (store.planOrigin?.kind === 'week') {
+  calendar.selectedDay.value = store.planOrigin.selectedDay;
+  calendar.selectedEventID.value = store.planOrigin.eventID;
+  store.planOrigin = undefined;
+}
 type PlanPreset = 'timed' | 'unscheduled' | 'linked' | 'empty' | 'allDay';
 const creatingPlan = ref<{
   preset: PlanPreset;

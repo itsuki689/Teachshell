@@ -6,6 +6,7 @@ import { scheduleClock as clock } from '../../../shared/schedule';
 import { Minus, Plus, X, ChevronLeft, ChevronRight, ArrowUp, ArrowDown } from 'lucide-vue-next';
 import { shanghaiDayKey, type TimetableOccurrence } from '../../../shared/timetable';
 import type { PlanOccurrence } from '../../../shared/plans';
+import PlanMaterials from '../PlanMaterials.vue';
 const props = defineProps<{ calendar: ScheduleCalendar; pointer: WeekPointer }>();
 const emit = defineEmits<{
   editPlan: [plan: PlanOccurrence];
@@ -14,7 +15,7 @@ const emit = defineEmits<{
   restore: [id: string];
 }>();
 const { chosen, fixedEditing, canNudge, nudgeChosen } = props.pointer;
-const { term, clearSelection } = props.calendar;
+const { term, clearSelection, selectedDay } = props.calendar;
 const store = useLibrary();
 const api = window.teachshelf;
 async function cancel(item: TimetableOccurrence) {
@@ -131,6 +132,12 @@ async function setMonthVisible(item: TimetableOccurrence, event: Event) {
       </div>
     </template>
     <button v-if="chosen.plan" @click="emit('editPlan', chosen.plan)">编辑详情</button>
+    <PlanMaterials
+      v-if="chosen.plan?.task.materialIDs.length"
+      :key="chosen.id"
+      :ids="chosen.plan.task.materialIDs"
+      :origin="{ kind: 'week', eventID: chosen.id, selectedDay }"
+    />
     <template v-if="chosen.course">
       <label class="meeting-month-toggle"
         ><input

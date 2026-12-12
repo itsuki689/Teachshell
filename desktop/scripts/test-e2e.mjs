@@ -7,6 +7,8 @@ const tests = [
   'schedule-drag.e2e.mjs',
   'media-preview.e2e.mjs',
   'plan-undo.e2e.mjs',
+  'plan-draft.e2e.mjs',
+  'plan-materials.e2e.mjs',
   'plan-selection.e2e.mjs',
   'homework-native-sync.e2e.mjs',
   'backup-restore.e2e.mjs',

@@ -359,6 +359,15 @@ try {
       );
       await page.getByRole('button', { name: '关闭错误提示', exact: true }).click();
       await editor.getByRole('button', { name: '取消', exact: true }).click();
+      const discard = page.getByRole('dialog', { name: '丢弃未保存的计划修改？', exact: true });
+      await discard.getByRole('button', { name: '取消', exact: true }).click();
+      assert.equal(
+        await editor.getByLabel('内容', { exact: true }).inputValue(),
+        '未提交的旧表单草稿',
+      );
+      await editor.getByRole('button', { name: '取消', exact: true }).click();
+      await discard.getByRole('button', { name: '丢弃修改', exact: true }).click();
+      await editor.waitFor({ state: 'hidden' });
       await page.getByRole('button', { name: '编辑计划 后台已提交计划', exact: true }).click();
       const reopened = page.getByRole('dialog', { name: '编辑计划' });
       assert.equal(
@@ -675,6 +684,7 @@ try {
       .click();
     await page.getByRole('tab', { name: '外观', exact: true }).click();
     await page.getByRole('button', { name: '跟随系统显示模式', exact: true }).click();
+    await until((state) => state.appearance === 'system');
     await page.setViewportSize({ width: 1260, height: 800 });
   });
   await check(

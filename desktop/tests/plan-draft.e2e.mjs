@@ -1,0 +1,127 @@
+/** Exercise the full plan editor and stacked discard dialog in a temporary library. */
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { _electron } from 'playwright';
+import electron from 'electron';
+import { Repository } from '../electron/services/storage/repository.ts';
+import { jumpScheduleDate } from './schedule-ui.mjs';
+
+const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-plan-draft-')));
+let app;
+try {
+  const repo = await Repository.open(path.join(root, 'library'), { create: true });
+  try {
+    await repo.savePlan({
+      title: '每周复习',
+      startsAt: '2026-11-16T09:00:00+08:00',
+      endsAt: '2026-11-16T10:00:00+08:00',
+      hasExecutionTime: true,
+      isAllDay: false,
+      repeatRule: { frequency: 'weekly', interval: 1 },
+    });
+  } finally {
+    await repo.close();
+  }
+  app = await _electron.launch({
+    executablePath: process.env.TEACHSHELF_EXECUTABLE || electron,
+    args: process.env.TEACHSHELF_EXECUTABLE ? [] : [desktop],
+    cwd: desktop,
+    env: { ...process.env, TEACHSHELF_TEST_ROOT: root },
+  });
+  const page = await app.firstWindow();
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForSelector('.app-body');
+  const button = (name, parent = page) => parent.getByRole('button', { name, exact: true });
+  const dialog = (name) => page.getByRole('dialog', { name, exact: true });
+  const discard = dialog('丢弃未保存的计划修改？');
+  const revision = () => page.evaluate(async () => (await window.teachshelf.snapshot()).revision);
+  const before = await revision();
+  await button('计划', page.locator('.sidebar')).click();
+  await button('计划日程视图').click();
+  await jumpScheduleDate(page, '2026-11-23');
+
+  const create = dialog('新建计划');
+  const title = create.getByLabel('计划名称', { exact: true });
+  await button('新建计划').click();
+  await title.fill('临时标题');
+  await title.fill('');
+  await page.keyboard.press('Escape');
+  await create.waitFor({ state: 'hidden' });
+  assert.equal(await discard.count(), 0);
+
+  await button('新建计划').click();
+  await title.fill('不应消失');
+  const end = create.getByLabel('结束时间', { exact: true });
+  await end.fill('');
+  assert.ok(await button('保存', create).isDisabled());
+  await title.press('Escape');
+  await discard.waitFor();
+  await page.keyboard.press('Escape');
+  await discard.waitFor({ state: 'detached' });
+  assert.equal(await title.inputValue(), '不应消失');
+  assert.equal(await end.inputValue(), '');
+  await page.mouse.click(8, 250);
+  await button('取消', discard).click();
+  await button('关闭', create).click();
+  await discard.waitFor();
+  await page.keyboard.press('Enter');
+  await discard.waitFor({ state: 'detached' });
+  assert.equal(await title.inputValue(), '不应消失');
+  await button('取消', create).click();
+  await button('丢弃修改', discard).click();
+  await create.waitFor({ state: 'detached' });
+  console.log(
+    'PASS Unchanged forms close directly and incomplete drafts survive accidental dismissal',
+  );
+
+  await button('编辑计划 每周复习', page.locator('.schedule-day-view')).click();
+  const edit = dialog('编辑计划');
+  const scope = edit.getByLabel('修改范围', { exact: true });
+  const name = edit.getByLabel('计划名称', { exact: true });
+  const start = edit.getByLabel(/开始时间/);
+  assert.equal(await scope.inputValue(), 'thisOccurrence');
+  await name.fill('仅本次草稿');
+  await scope.selectOption('all');
+  await button('取消', discard).click();
+  assert.equal(await scope.inputValue(), 'thisOccurrence');
+  assert.equal(await name.inputValue(), '仅本次草稿');
+  assert.equal(await start.inputValue(), '2026-11-23T09:00');
+  await scope.selectOption('all');
+  await button('丢弃修改', discard).click();
+  assert.equal(await scope.inputValue(), 'all');
+  assert.equal(await start.inputValue(), '2026-11-16T09:00');
+  assert.equal(await name.inputValue(), '每周复习');
+  await start.fill('');
+  await scope.selectOption('thisAndFuture');
+  await button('取消', discard).click();
+  assert.equal(await scope.inputValue(), 'all');
+  assert.equal(await start.inputValue(), '');
+  await scope.selectOption('thisAndFuture');
+  await button('丢弃修改', discard).click();
+  assert.equal(await scope.inputValue(), 'thisAndFuture');
+  assert.equal(await start.inputValue(), '2026-11-23T09:00');
+  await button('取消', edit).click();
+  await edit.waitFor({ state: 'detached' });
+  assert.equal(await revision(), before);
+  assert.deepEqual(errors, []);
+  console.log(
+    'PASS Recurrence scope resets only after consent and never writes the discarded draft',
+  );
+} finally {
+  if (app) {
+    await app
+      .evaluate(({ dialog }) => {
+        dialog.showMessageBoxSync = () => 1;
+      })
+      .catch(() => {});
+    await app.close().catch(() => {});
+  }
+  await fs.rm(root, { recursive: true, force: true });
+}

@@ -2,9 +2,22 @@ import { defineStore } from 'pinia';
 import { computed, ref, type Ref } from 'vue';
 import { emptyLibrary } from '../../shared/model.ts';
 import type { Snapshot, Settings, WorkspaceGuard } from '../../shared/api';
+import type { PlanFilter } from '../composables/plan-filter';
+export type PlanOrigin =
+  | {
+      kind: 'list';
+      embedded: boolean;
+      query: string;
+      courseID: string;
+      filter: PlanFilter;
+      selectedKey: string;
+      historyID: string | null;
+    }
+  | { kind: 'week'; eventID: string; selectedDay?: string };
 interface WorkspaceLocation {
   route: string;
   folderID?: string;
+  planOrigin?: PlanOrigin;
 }
 export const useLibrary = defineStore('library', () => {
   const snapshot = ref<Snapshot | null>(null),
@@ -18,11 +31,13 @@ export const useLibrary = defineStore('library', () => {
     selected = ref<string[]>([]);
   const backHistory = ref<WorkspaceLocation[]>([]),
     forwardHistory = ref<WorkspaceLocation[]>([]),
+    planOrigin = ref<PlanOrigin>(),
     searchNavigationID = ref(0);
   let leaveGuard: (() => Promise<boolean>) | undefined;
   const confirmRequest = ref<{ title: string; detail: string; action: string } | null>(null);
   let confirmResolve: ((v: boolean) => void) | undefined;
   const state = computed(() => snapshot.value?.state ?? emptyLibrary());
+  const materialsByID = computed(() => new Map(state.value.materials.map((m) => [m.id, m])));
   const workspaceID = computed(() => snapshot.value?.workspaceID ?? snapshot.value?.root);
   const courseID = computed(() =>
     route.value.startsWith('course:') ? route.value.slice(7) : undefined,
@@ -68,6 +83,7 @@ export const useLibrary = defineStore('library', () => {
   function applyLocation(value: WorkspaceLocation) {
     route.value = value.route;
     folderID.value = value.folderID;
+    planOrigin.value = value.planOrigin;
     selected.value = [];
   }
   function setPluginLocations(locations: { route: string; title: string }[]) {
@@ -101,11 +117,11 @@ export const useLibrary = defineStore('library', () => {
     const approved = leaveGuard ? await leaveGuard() : true;
     return approved && context === workspaceID.value;
   }
-  async function navigate(to: string, folder?: string) {
+  async function navigate(to: string, folder?: string, origin?: PlanOrigin) {
     const destination = { route: to, folderID: folder };
     if (!validLocation(destination) || !(await requestLeave()) || !validLocation(destination))
       return false;
-    const previous = location();
+    const previous = { ...location(), planOrigin: origin };
     if (!sameLocation(previous, destination)) {
       if (!backHistory.value.length || !sameLocation(backHistory.value.at(-1)!, previous))
         backHistory.value.push(previous);
@@ -129,10 +145,16 @@ export const useLibrary = defineStore('library', () => {
     if (target.value.length > 60) target.value.shift();
     applyLocation(destination);
   }
-  async function revealMaterial(id: string) {
-    const item = state.value.materials.find((m) => m.id === id);
+  async function revealMaterial(id: string, origin?: PlanOrigin) {
+    const item = materialsByID.value.get(id);
     if (!item) return false;
-    if (!(await navigate(item.courseID ? 'course:' + item.courseID : 'unassigned', item.folderID)))
+    if (
+      !(await navigate(
+        item.courseID ? 'course:' + item.courseID : 'unassigned',
+        item.folderID,
+        origin,
+      ))
+    )
       return false;
     searchNavigationID.value++;
     selected.value = [item.id];
@@ -246,6 +268,8 @@ export const useLibrary = defineStore('library', () => {
     folderID,
     selected,
     state,
+    materialsByID,
+    planOrigin,
     workspaceID,
     setPluginLocations,
     workspaceGuard,

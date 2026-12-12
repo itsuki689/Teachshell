@@ -31,21 +31,31 @@ import { dateMs } from '../../shared/model';
 import type { StudyTask, SwiftDate } from '../../shared/model';
 import { planAnchor, planSnapshot, readPlan, swiftSeconds } from '../../shared/plans';
 import type { PlanEditScope, PlanOccurrence, PlanStatus } from '../../shared/plans';
-import { useLibrary } from '../stores/library';
+import { useLibrary, type PlanOrigin } from '../stores/library';
 import { useWorkspaceUI } from '../stores/workspace-ui';
 import TaskEditor from '../components/TaskEditor.vue';
 import Modal from '../components/Modal.vue';
 import PlanActions from '../components/PlanActions.vue';
+import PlanMaterials from '../components/PlanMaterials.vue';
 import PluginSelectionActions from '../components/PluginSelectionActions.vue';
 import { matchesPlanStatus, planVariants } from '../composables/plan-filter';
 import type { PlanFilter } from '../composables/plan-filter';
 const store = useLibrary(),
-  filter = ref<PlanFilter>(store.route === 'pending' ? 'pending' : 'active'),
-  query = ref(''),
-  courseID = ref('');
+  restored =
+    store.planOrigin?.kind === 'list' && store.planOrigin.embedded === !!props.embedded
+      ? store.planOrigin
+      : undefined,
+  filter = ref<PlanFilter>(restored?.filter ?? (store.route === 'pending' ? 'pending' : 'active')),
+  query = ref(restored?.query ?? ''),
+  courseID = ref(
+    restored && store.state.courses.some((c) => c.id === restored.courseID)
+      ? restored.courseID
+      : '',
+  );
+if (restored) store.planOrigin = undefined;
 const ui = useWorkspaceUI();
 const editing = ref<{ task?: StudyTask; occurrence?: PlanOccurrence } | null>(null),
-  historyID = ref<string | null>(null);
+  historyID = ref<string | null>(restored?.historyID ?? null);
 type Action = PlanStatus | 'delete';
 interface Row {
   key: string;
@@ -61,6 +71,15 @@ const selectedKey = ref('');
 const selection = ref<string[]>([]),
   anchor = ref('');
 const context = ref<{ x: number; y: number } | null>(null);
+const origin = computed<PlanOrigin>(() => ({
+  kind: 'list',
+  embedded: !!props.embedded,
+  query: query.value,
+  filter: filter.value,
+  courseID: courseID.value,
+  selectedKey: selectedKey.value,
+  historyID: historyID.value,
+}));
 const selectedIDs = computed(() =>
   rows.value.filter((row) => selection.value.includes(row.key)).map((row) => row.key),
 );
@@ -227,6 +246,10 @@ const rows = computed<Row[]>(() => {
     )
     .map((task) => ({ key: task.id, task }));
 });
+if (restored && rows.value.some((row) => row.key === restored.selectedKey)) {
+  selectedKey.value = anchor.value = restored.selectedKey;
+  selection.value = [restored.selectedKey];
+}
 watch(
   () => rows.value.map((row) => row.key),
   (ids) => {
@@ -485,53 +508,66 @@ defineExpose({
               <Check v-if="row.task.completedAt != null" :size="15" />
             </button>
           </div>
-          <button
-            class="plan-content"
-            :aria-label="'编辑计划 ' + row.task.title"
-            @click="
-              $event.metaKey || $event.ctrlKey || $event.shiftKey ? select(row, $event) : edit(row)
-            "
-          >
-            <div class="plan-title">
-              <strong>{{ row.task.title }}</strong
-              ><span class="tag">{{ row.occurrence?.isDeadline ? '截止 DDL' : row.task.kind }}</span
-              ><span v-if="row.task.repeatRule" class="repeat-tag"
-                ><Repeat2 :size="13" />{{ repeatLabel(row.task) }}</span
-              ><span v-if="row.task.archivedAt != null" class="tag">已归档</span
-              ><span v-if="row.task.cancelledAt != null" class="tag">已取消</span>
-              <span v-if="!row.occurrence && hasMatchingException(row.task)" class="tag"
-                >匹配单次安排</span
-              >
-            </div>
-            <p v-if="row.task.content" class="plan-description">{{ row.task.content }}</p>
-            <div class="plan-meta">
-              <span v-if="row.task.courseID"
-                ><span
-                  class="inline-dot"
-                  :style="{
-                    background: store.state.courses.find((c) => c.id === row.task.courseID)
-                      ?.colorHex,
-                  }"
-                />{{
-                  store.state.courses.find((c) => c.id === row.task.courseID)?.name ??
-                  row.task.courseNameSnapshot
+          <div class="plan-summary">
+            <button
+              class="plan-content"
+              :aria-label="'编辑计划 ' + row.task.title"
+              @click="
+                $event.metaKey || $event.ctrlKey || $event.shiftKey
+                  ? select(row, $event)
+                  : edit(row)
+              "
+            >
+              <div class="plan-title">
+                <strong>{{ row.task.title }}</strong
+                ><span class="tag">{{
+                  row.occurrence?.isDeadline ? '截止 DDL' : row.task.kind
                 }}</span
-              ><span
-                ><Clock3 :size="12" />{{
-                  row.occurrence
-                    ? row.occurrence.isAllDay
-                      ? '全天 · '
-                      : ''
-                    : row.task.deadline
-                      ? '截止：'
-                      : '执行：'
-                }}{{ label(row.occurrence?.date ?? row.task.deadline ?? row.task.startsAt) }}</span
-              ><span v-if="row.task.location">{{ row.task.location }}</span
-              ><span v-if="row.task.materialIDs.length"
-                >{{ row.task.materialIDs.length }} 份关联资料</span
-              >
-            </div>
-          </button>
+                ><span v-if="row.task.repeatRule" class="repeat-tag"
+                  ><Repeat2 :size="13" />{{ repeatLabel(row.task) }}</span
+                ><span v-if="row.task.archivedAt != null" class="tag">已归档</span
+                ><span v-if="row.task.cancelledAt != null" class="tag">已取消</span>
+                <span v-if="!row.occurrence && hasMatchingException(row.task)" class="tag"
+                  >匹配单次安排</span
+                >
+              </div>
+              <p v-if="row.task.content" class="plan-description">{{ row.task.content }}</p>
+              <div class="plan-meta">
+                <span v-if="row.task.courseID"
+                  ><span
+                    class="inline-dot"
+                    :style="{
+                      background: store.state.courses.find((c) => c.id === row.task.courseID)
+                        ?.colorHex,
+                    }"
+                  />{{
+                    store.state.courses.find((c) => c.id === row.task.courseID)?.name ??
+                    row.task.courseNameSnapshot
+                  }}</span
+                ><span
+                  ><Clock3 :size="12" />{{
+                    row.occurrence
+                      ? row.occurrence.isAllDay
+                        ? '全天 · '
+                        : ''
+                      : row.task.deadline
+                        ? '截止：'
+                        : '执行：'
+                  }}{{
+                    label(row.occurrence?.date ?? row.task.deadline ?? row.task.startsAt)
+                  }}</span
+                ><span v-if="row.task.location">{{ row.task.location }}</span>
+              </div>
+            </button>
+            <button
+              v-if="row.task.materialIDs.length"
+              class="material-count"
+              :aria-label="'查看关联资料 ' + row.task.title"
+              @click="select(row, $event)"
+            >
+              {{ row.task.materialIDs.length }} 份关联资料
+            </button>
+          </div>
           <span class="plan-date" :title="label(row.task.startsAt)">{{
             planExecutionLabel(toRaw(row.task))
           }}</span>
@@ -612,6 +648,11 @@ defineExpose({
             {{ selectedRow.task.kind }} ·
             {{ readPlan(toRaw(selectedRow.task)).origin === 'fixed' ? '固定计划' : '活动计划' }}
           </p>
+          <PlanMaterials
+            :key="selectedRow.key"
+            :ids="selectedRow.task.materialIDs"
+            :origin="origin"
+          />
           <dl>
             <dt>执行时间</dt>
             <dd>
@@ -708,6 +749,7 @@ defineExpose({
         >
           <strong>{{ label(entry.change.originalDate) }}</strong>
           <p>{{ entry.occurrence.task.title }}</p>
+          <PlanMaterials :ids="entry.occurrence.task.materialIDs" :origin="origin" />
           <div class="exception-tags">
             <span v-if="entry.change.cancelledAt != null" class="tag">已取消本次</span
             ><span v-if="entry.occurrence.task.completedAt != null" class="tag">已完成</span
@@ -848,6 +890,20 @@ defineExpose({
 }
 .plan-title strong {
   overflow-wrap: anywhere;
+}
+.plan-summary {
+  min-width: 0;
+}
+.plan-content {
+  width: 100%;
+}
+.material-count {
+  color: var(--accent);
+  min-height: 24px;
+  font-size: 12px;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
 }
 .plan-selection-bar {
   display: flex;

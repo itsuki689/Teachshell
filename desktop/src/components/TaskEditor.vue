@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const api = window.teachshelf;
-import { computed, reactive, ref, toRaw, watch } from 'vue';
+import { computed, reactive, ref, toRaw } from 'vue';
 import { dateMs, SWIFT_EPOCH_MS, swiftNow } from '../../shared/model';
 import type { StudyTask, SwiftDate } from '../../shared/model';
 import { addPlanDays, planSnapshot, readPlan } from '../../shared/plans';
@@ -141,8 +141,8 @@ function values() {
     kind: form.kind,
     courseID: form.courseID || null,
     materialIDs: [...form.materialIDs],
-    startsAt: seconds(form.startsAt),
-    endsAt: form.hasEnd ? seconds(form.endsAt) : null,
+    startsAt: seconds(form.hasExecutionTime ? form.startsAt : lastValidStart),
+    endsAt: form.hasEnd && (form.hasExecutionTime || form.endsAt) ? seconds(form.endsAt) : null,
     hasExecutionTime: form.hasExecutionTime,
     deadline: form.hasDeadline ? seconds(form.deadline) : null,
     isAllDay: form.isAllDay,
@@ -163,14 +163,41 @@ function values() {
   };
 }
 const initial = ref(values());
-useUnsavedCloseGuard(() => JSON.stringify(values()) !== JSON.stringify(initial.value));
+// Compare raw input, including partially entered dates that cannot be serialized for save.
+const initialDraft = ref(JSON.stringify(form));
+const dirty = computed(() => JSON.stringify(form) !== initialDraft.value);
+const saving = ref(false);
+useUnsavedCloseGuard(() => dirty.value || saving.value);
 const expectedRevision = ref(store.snapshot?.revision);
-watch(scope, () => {
+async function mayDiscard(changingScope = false) {
+  if (saving.value || store.confirmRequest) return false;
+  return (
+    !dirty.value ||
+    (await store.confirm(
+      '丢弃未保存的计划修改？',
+      changingScope
+        ? '切换修改范围会重新载入计划。选择取消可继续编辑当前内容。'
+        : '选择取消可继续编辑。',
+      '丢弃修改',
+    ))
+  );
+}
+async function close() {
+  if (await mayDiscard()) emit('close');
+}
+async function changeScope(event: Event) {
+  const control = event.currentTarget as HTMLSelectElement;
+  const next = control.value as PlanEditScope;
+  // Keep the old scope and draft in place until the user explicitly discards them.
+  control.value = scope.value;
+  if (next === scope.value || !(await mayDiscard(true)) || !control.isConnected) return;
+  scope.value = next;
   Object.assign(form, makeForm(effective()));
   lastValidStart = form.startsAt;
   initial.value = values();
+  initialDraft.value = JSON.stringify(form);
   expectedRevision.value = store.snapshot?.revision;
-});
+}
 const single = computed(
   () => !!props.occurrence && !!props.task?.repeatRule && scope.value === 'thisOccurrence',
 );
@@ -191,7 +218,8 @@ const validation = computed(() => {
   try {
     if (!normalizeHex(form.colorHex ?? inheritedColor.value)) return '计划颜色须为六位 HEX 颜色。';
     if (currentParent.value?.archivedAt != null) return '归档计划为只读，请先恢复归档。';
-    if (form.hasExecutionTime && form.hasEnd && seconds(form.endsAt) < seconds(form.startsAt))
+    const next = values();
+    if (form.hasExecutionTime && next.endsAt != null && next.endsAt < next.startsAt)
       return '结束时间不能早于开始时间。';
     if (form.repeats && !form.hasExecutionTime && !form.hasDeadline)
       return '重复计划需要执行时间或截止时间。';
@@ -215,6 +243,7 @@ const validation = computed(() => {
   }
 });
 async function save() {
+  if (saving.value || store.confirmRequest) return;
   if (validation.value) {
     store.error = validation.value;
     return;
@@ -233,25 +262,30 @@ async function save() {
     )
       payload[key] = value;
   }
-  const result = await store.change(
-    () =>
-      api.savePlan(
-        payload as Parameters<typeof api.savePlan>[0],
-        scope.value,
-        props.occurrence?.originalDate,
-        props.task ? expectedRevision.value : undefined,
-      ),
-    '计划已保存',
-  );
-  if (result) emit('close');
+  saving.value = true;
+  try {
+    const result = await store.change(
+      () =>
+        api.savePlan(
+          payload as Parameters<typeof api.savePlan>[0],
+          scope.value,
+          props.occurrence?.originalDate,
+          props.task ? expectedRevision.value : undefined,
+        ),
+      '计划已保存',
+    );
+    if (result) emit('close');
+  } finally {
+    saving.value = false;
+  }
 }
 </script>
 <template>
-  <Modal :width="650" :title="task ? '编辑计划' : '新建计划'" @close="emit('close')"
-    ><form class="form-stack" @submit.prevent="save">
+  <Modal :width="650" :title="task ? '编辑计划' : '新建计划'" @close="close"
+    ><form class="form-stack" :inert="saving" @submit.prevent="save">
       <div v-if="occurrence && task?.repeatRule" class="scope-editor">
         <label
-          >修改范围<select v-choice v-model="scope" aria-label="修改范围">
+          >修改范围<select v-choice :value="scope" @change="changeScope" aria-label="修改范围">
             <option value="thisOccurrence">仅本次</option>
             <option value="thisAndFuture">本次及以后</option>
             <option value="all">整组计划</option>
@@ -383,7 +417,7 @@ async function save() {
       >
       <p v-if="validation" class="warning-banner">{{ validation }}</p>
       <div class="dialog-actions">
-        <span class="spacer" /><button type="button" @click="emit('close')">取消</button
+        <span class="spacer" /><button type="button" @click="close">取消</button
         ><button class="primary" :disabled="!form.title.trim() || !!store.busy || !!validation">
           保存
         </button>
