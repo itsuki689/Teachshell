@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { jumpScheduleDate, selectedScheduleMonth } from './schedule-ui.mjs';
+import { jumpScheduleDate, selectedScheduleMonth, selectTimetableJSON } from './schedule-ui.mjs';
 import { Repository } from '../electron/services/storage/repository.ts';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const executable = process.env.TEACHSHELF_EXECUTABLE;
@@ -399,7 +399,10 @@ try {
       await assertActive('计划月历视图');
       assert.equal(await selectedScheduleMonth(page), '2026-09');
       assert.match(await page.getByLabel('选中日期安排', { exact: true }).innerText(), /9月16日/);
-      await dialogFiles([path.join(desktop, '../Resources/Timetable/Sample-undergraduate.json')]);
+      await selectTimetableJSON(
+        app,
+        path.join(desktop, '../Resources/Timetable/Sample-undergraduate.json'),
+      );
       const imported = await page.evaluate(() => window.teachshelf.importTimetable());
       await page.evaluate(
         (termID) =>

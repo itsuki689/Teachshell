@@ -1,4 +1,23 @@
 /** Public calendar controls shared by UI regressions. */
+export async function selectTimetableJSON(app, file, response = 1) {
+  await app.evaluate(
+    ({ dialog }, { file, response }) => {
+      const open = dialog.showOpenDialog;
+      const confirm = dialog.showMessageBox;
+      dialog.showOpenDialog = async () => {
+        dialog.showOpenDialog = open;
+        return { canceled: false, filePaths: [file] };
+      };
+      dialog.showMessageBox = async (owner, options) => {
+        dialog.showMessageBox = confirm;
+        if (options?.title !== '课表导入预览' || options.defaultId !== 0 || options.cancelId !== 0)
+          throw new Error('Expected a cancellable timetable import preview');
+        return { response, checkboxChecked: false };
+      };
+    },
+    { file, response },
+  );
+}
 export async function jumpScheduleDate(page, day) {
   await page.getByRole('button', { name: '跳转到日期', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '跳转到日期', exact: true });

@@ -28,6 +28,7 @@ import {
   applicationDataDirectory,
 } from '../services/storage/application-identity.ts';
 import { DataUpgradeService, startupLibraryPath } from '../services/update/data-upgrade.ts';
+import type { RestoreSource } from '../services/storage/upgrade-backup.ts';
 import { ChatService } from '../services/ai/chat.ts';
 import { AIConnectionTest } from '../services/ai/connection.ts';
 import { MCPServer } from '../services/mcp/server.ts';
@@ -240,7 +241,7 @@ async function switchLibrary(root: string) {
 
 async function restoreLibrary(
   repo: Repository,
-  source: string,
+  source: RestoreSource,
   guard: WorkspaceGuard,
   guarded: IPCContext['guarded'],
 ) {

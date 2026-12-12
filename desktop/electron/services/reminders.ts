@@ -43,7 +43,7 @@ export function reminderPythonContext(state: LibraryState, now: number, lastSent
       plan_id: item.planID,
       course_id: item.courseID,
       title: item.title,
-      starts_at: new Date(item.startsAt).toISOString(),
+      starts_at: new Date(item.at).toISOString(),
       location: item.location,
     })),
   };

@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { swiftSeconds } from '../shared/plans.ts';
+import { selectTimetableJSON } from './schedule-ui.mjs';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const executable = process.env.TEACHSHELF_EXECUTABLE;
 if (executable && !path.isAbsolute(executable))
@@ -118,10 +119,8 @@ try {
     async () => {
       assert.match(page.url(), /^file:/);
       assert.match(await page.title(), /Teachshell|课屿/);
-      await app.evaluate(
-        ({ dialog }, file) => {
-          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
-        },
+      await selectTimetableJSON(
+        app,
         path.join(desktop, '../Resources/Timetable/Sample-undergraduate.json'),
       );
       await page.locator('.paired-nav').getByRole('button', { name: '计划', exact: true }).click();

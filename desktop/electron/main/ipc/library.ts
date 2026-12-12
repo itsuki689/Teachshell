@@ -3,12 +3,17 @@ import { app, dialog, shell } from 'electron';
 import { z } from 'zod';
 import type { Snapshot, WorkspaceGuard } from '../../../shared/api.ts';
 import { copyLibrary, type Repository } from '../../services/storage/repository.ts';
+import { inspectRestoreSource, type RestoreSource } from '../../services/storage/upgrade-backup.ts';
 import { none, workspaceGuard, type IPCContext } from './context.ts';
 
 export function registerLibraryIPC(
   { handle, getRepository, mainWindow, chooseDirectory, isUnavailable }: IPCContext,
   switchLibrary: (root: string) => Promise<Snapshot>,
-  restoreLibrary: (repo: Repository, source: string, guard: WorkspaceGuard) => Promise<Snapshot>,
+  restoreLibrary: (
+    repo: Repository,
+    source: RestoreSource,
+    guard: WorkspaceGuard,
+  ) => Promise<Snapshot>,
 ) {
   handle('snapshot', none, () => getRepository().snapshot());
   handle('revealLibrary', none, async () => {
@@ -40,11 +45,16 @@ export function registerLibraryIPC(
     });
     const source = chosen.filePaths[0];
     if (chosen.canceled || !source) return null;
+    const confirmed = await inspectRestoreSource(source);
+    const missing = confirmed.integrity?.missingMaterialIDs.length;
+    const warning = missing
+      ? `\n备份时已有 ${missing} 份库内资料缺失。还原会保留这些资料的记录和关联，无法恢复缺失的文件。`
+      : '';
     const decision = await dialog.showMessageBox(mainWindow, {
       type: 'warning',
       title: '还原备份',
       message: '用此备份还原当前资料库？',
-      detail: `备份：${source}\n当前资料库：${repo.root}\n当前索引、资料及聊天将保留在 History 中；外部引用文件保持原位。`,
+      detail: `备份：${source}\n当前资料库：${repo.root}${warning}\n当前索引、资料及聊天将保留在 History 中。外部引用文件保持原位。`,
       buttons: ['取消', '还原备份'],
       defaultId: 0,
       cancelId: 0,
@@ -53,7 +63,7 @@ export function registerLibraryIPC(
     if (decision.response !== 1) return null;
     if (repo !== getRepository() || workspace !== repo.workspaceID || isUnavailable())
       throw new Error('资料库已切换，请重试');
-    return restoreLibrary(repo, source, guard);
+    return restoreLibrary(repo, confirmed, guard);
   });
   handle('backupLibrary', none, async () => {
     const repo = getRepository();

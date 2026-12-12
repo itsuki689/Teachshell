@@ -48,6 +48,11 @@ import {
 import type { FileOp } from './atomic.ts';
 import { assertNativeLibrarySettled } from './native-transactions.ts';
 import { recoverBackupRestore, restoreBackupTransaction } from './backup-restore.ts';
+import {
+  inspectRestoreSource,
+  prepareUpgradeRestore,
+  type RestoreSource,
+} from './upgrade-backup.ts';
 import { prepareLegacyHomework } from './legacy-homework.ts';
 import * as teachingMaterials from '../resource/versions.ts';
 import {
@@ -838,7 +843,7 @@ export class Repository {
     schedule: unknown,
   ): Promise<{ snapshot: Snapshot; summary: TimetableImportSummary }> {
     let summary!: TimetableImportSummary;
-    const snapshot = await this.mutate(async (s, ops) => {
+    const snapshot = await this.changeTimetable(async (s, ops) => {
       const previous = new Set(s.courses.map((c) => c.id));
       summary = importUndergraduateTimetable(s, schedule);
       await this.directories(
@@ -860,22 +865,26 @@ export class Repository {
       s.timetableTerms = s.timetableTerms.filter((term) => term.id !== termID);
     });
   }
-  private async changeTimetable(change: (state: LibraryState) => boolean | void) {
+  private async changeTimetable(
+    change: (state: LibraryState, ops: FileOp[]) => boolean | void | Promise<boolean | void>,
+  ) {
     return this.serial(async () => {
       await this.synchronize();
       this.mutationGuard.getStore()?.(this.state);
-      const next = this.state,
-        before = structuredClone(next.timetableTerms);
-      if (change(next) === false || JSON.stringify(next.timetableTerms) === JSON.stringify(before))
+      const next = this.state;
+      const before = structuredClone(next.timetableTerms);
+      const ops: FileOp[] = [];
+      if ((await change(next, ops)) === false) return this.snapshot();
+      const after = JSON.stringify(next.timetableTerms);
+      if (after === JSON.stringify(before)) {
+        // Course creation is independent of the undoable timetable projection.
+        if (next.courses.length !== this.stateValue.courses.length || ops.length)
+          return this.write(next, ops);
         return this.snapshot();
-      const previous = this.timetableUndo;
-      this.timetableUndo = { before, after: JSON.stringify(next.timetableTerms) };
-      try {
-        return await this.write(next);
-      } catch (error) {
-        this.timetableUndo = previous;
-        throw error;
       }
+      return this.write(next, ops, () => {
+        this.timetableUndo = { before, after };
+      });
     });
   }
   async cancelTimetableClass(termID: string, meetingID: string, date: SwiftDate, reason = '') {
@@ -916,17 +925,14 @@ export class Repository {
       await this.synchronize();
       this.mutationGuard.getStore()?.(this.state);
       if (!this.canUndoTimetable()) throw new Error('课表后来已变化，无法撤销');
-      const record = this.timetableUndo!,
-        next = this.state;
-      next.timetableTerms = structuredClone(record.before);
+      // Courses created by an import may already have files or plans attached.
+      // Restore only the prior timetable, including exceptions and settings.
+      const next = this.state;
+      next.timetableTerms = structuredClone(this.timetableUndo!.before);
       validateTimetables(next);
-      this.timetableUndo = undefined;
-      try {
-        return await this.write(next);
-      } catch (error) {
-        this.timetableUndo = record;
-        throw error;
-      }
+      return this.write(next, [], () => {
+        this.timetableUndo = undefined;
+      });
     });
   }
   async savePlan(
@@ -1297,14 +1303,16 @@ export class Repository {
       return destination;
     });
   }
-  async restoreBackup(source: string) {
+  async restoreBackup(source: string | RestoreSource) {
     return this.serial(async () => {
       await this.synchronize();
       this.mutationGuard.getStore()?.(this.state);
       const expected = digest(JSON.stringify(this.stateValue));
-      await restoreBackupTransaction(this.root, source, {
+      const confirmed = typeof source === 'string' ? await inspectRestoreSource(source) : source;
+      await restoreBackupTransaction(this.root, confirmed.path, {
         prepare: async (from, stage) => {
-          await copyLibrary(from, stage);
+          if (from !== confirmed.path) throw new Error('备份路径已变化，请重新选择');
+          await copyLibrary(confirmed, stage);
           const prepared = await Repository.open(stage);
           await prepared.close();
         },
@@ -1336,11 +1344,12 @@ export class Repository {
 }
 /** Copies all managed/orphan files and history. The source is never opened for writing. */
 export async function copyLibrary(
-  source: string,
+  source: string | RestoreSource,
   destination: string,
   owned = false,
 ): Promise<void> {
-  const from = await fs.realpath(source);
+  const from = await fs.realpath(typeof source === 'string' ? source : source.path);
+  const confirmed = typeof source === 'string' ? undefined : source;
   let to = await safeExternal(path.resolve(destination), true);
   // Resolve existing ancestors before checking containment: filesystem casing
   // must not turn an apparently external destination into part of the source.
@@ -1357,8 +1366,15 @@ export async function copyLibrary(
     for (const name of ['.desktop-transaction.json', '.desktop-restore.json'])
       if (await exists(await safePath(from, name, true)))
         throw new Error('原库有未完成事务，请先用原版打开恢复');
+    if (confirmed) {
+      const current = await inspectRestoreSource(from);
+      if (current.path !== confirmed.path || current.manifestSHA256 !== confirmed.manifestSHA256)
+        throw new Error('升级备份已变化，请重新确认');
+      return current.integrity;
+    }
   };
-  await assertSourceSettled();
+  const integrity = await assertSourceSettled();
+  const verified = integrity ? new Map<string, string>() : undefined;
   await fs.mkdir(to, { recursive: true });
   const before = await fs.readFile(await safePath(from, 'library.json', true), 'utf8');
   const state = decodeLibrary(JSON.parse(before));
@@ -1375,12 +1391,14 @@ export async function copyLibrary(
       } else if (st.isFile()) {
         await fs.copyFile(src, dst, fs.constants.COPYFILE_EXCL);
         const after = await fs.stat(src);
+        const hash = await digestFile(dst);
         if (
           st.size !== after.size ||
           st.mtimeMs !== after.mtimeMs ||
-          (await digestFile(src)) !== (await digestFile(dst))
+          (await digestFile(src)) !== hash
         )
           throw new Error('复制时原文件发生变化，请关闭原版再试');
+        verified?.set(dst, hash);
       } else throw new Error('不支持特殊文件：' + src);
     };
     for (const name of await fs.readdir(from)) {
@@ -1403,9 +1421,12 @@ export async function copyLibrary(
     await assertSourceSettled();
     if ((await fs.readFile(path.join(from, 'library.json'), 'utf8')) !== before)
       throw new Error('复制期间原索引已变化，请关闭原版再试');
-    for (const m of state.materials)
-      if (m.isManaged && !m.isMissing && !(await exists(await safePath(stage, m.storedPath))))
-        throw new Error('原索引引用文件缺失：' + m.originalName);
+    if (integrity && verified) await prepareUpgradeRestore(stage, verified, integrity);
+    else {
+      for (const m of state.materials)
+        if (m.isManaged && !m.isMissing && !(await exists(await safePath(stage, m.storedPath))))
+          throw new Error('原索引引用文件缺失：' + m.originalName);
+    }
     await atomicWrite(
       stage,
       marker,

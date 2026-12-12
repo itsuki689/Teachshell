@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Repository } from '../electron/services/storage/repository.ts';
+import { DataUpgradeService } from '../electron/services/update/data-upgrade.ts';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-restore-ui-')));
 const evidence = process.env.TEACHSHELF_SCREENSHOT_DIR || root;
@@ -33,6 +34,12 @@ await fs.writeFile(
 );
 await source.backup(backup);
 await source.close();
+// A managed file disappeared while the application was closed, before the next upgrade.
+await fs.unlink(path.join(source.root, source.state.materials[0].storedPath));
+const upgradeSettings = path.join(root, 'upgrade-settings');
+await fs.mkdir(upgradeSettings);
+const upgrades = new DataUpgradeService(upgradeSettings, '0.3.24');
+const upgradeBackup = path.join(await upgrades.backup(source.root), 'Library');
 await live.close();
 const backupIndex = await fs.readFile(path.join(backup, 'library.json'), 'utf8');
 let app, page;
@@ -67,7 +74,11 @@ async function dialogs(response = 1, file = backup, canceled = false) {
         globalThis.restoreDialogCount++;
         return { canceled, filePaths: canceled ? [] : [file] };
       };
-      dialog.showMessageBox = async () => ({ response, checkboxChecked: false });
+      globalThis.restoreDetail = '';
+      dialog.showMessageBox = async (_window, options) => {
+        globalThis.restoreDetail = options.detail;
+        return { response, checkboxChecked: false };
+      };
     },
     { response, file, canceled },
   );
@@ -132,6 +143,21 @@ try {
     assert.equal(rejected, true);
     assert.equal((await snapshot()).state.courses.length, 2);
   });
+  await check(
+    'Upgrade restore warns about pre-existing omissions before replacing anything',
+    async () => {
+      const before = await snapshot();
+      await dialogs(0, upgradeBackup);
+      await restore().click();
+      await page.waitForFunction(() => !document.querySelector('.statusbar .spinning'));
+      assert.match(
+        await app.evaluate(() => globalThis.restoreDetail),
+        /备份时已有 1 份库内资料缺失/,
+      );
+      assert.equal((await snapshot()).revision, before.revision);
+      assert.match(await page.locator('.statusbar').innerText(), /已取消还原备份/);
+    },
+  );
   await check(
     'Restore updates visible courses, real files and chat while retaining old content in History',
     async () => {

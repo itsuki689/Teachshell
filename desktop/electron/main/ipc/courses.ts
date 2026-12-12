@@ -2,11 +2,12 @@ import fs from 'node:fs/promises';
 import { dialog } from 'electron';
 import { z } from 'zod';
 import type { DesktopAPI } from '../../../shared/api.ts';
+import { previewTimetableImport } from '../../services/course/timetable-preview.ts';
 import { courseInput, coursePatch, schemas } from '../validation.ts';
 import { oneID, optionalID, scheduleDate, workspaceGuard, type IPCContext } from './context.ts';
 
 export function registerCourseIPC(
-  { handle, guarded, getRepository, mainWindow }: IPCContext,
+  { handle, guarded, getRepository, mainWindow, isUnavailable }: IPCContext,
   importProposal: (id: string) => ReturnType<DesktopAPI['importTimetable']>,
 ) {
   handle('createCourse', z.tuple([courseInput]), (input) => getRepository().createCourse(input));
@@ -21,9 +22,14 @@ export function registerCourseIPC(
       guarded(guard, (repo) => repo.reorderCourse(id, beforeID, visibleIDs)),
   );
   handle('importTimetable', z.tuple([z.string().uuid().optional()]), async (proposalID) => {
-    const repo = getRepository();
     if (proposalID) return importProposal(proposalID);
     // User-selected offline JSON imports remain a core feature, independent of plugins.
+    const repo = getRepository();
+    const workspace = repo.workspaceID;
+    function checkWorkspace() {
+      if (isUnavailable() || repo !== getRepository() || workspace !== repo.workspaceID)
+        throw new Error('资料库已切换或正在关闭，请重新选择课表');
+    }
     const chosen = await dialog.showOpenDialog(mainWindow, {
       title: '导入本科课表 JSON',
       properties: ['openFile'],
@@ -33,8 +39,30 @@ export function registerCourseIPC(
     const p = chosen.filePaths[0];
     if ((await fs.stat(p)).size > 2 * 1024 * 1024) throw new Error('课表JSON过大');
     const data = JSON.parse(await fs.readFile(p, 'utf8'));
-    if (repo !== getRepository()) throw new Error('资料库已切换，请重试');
-    return repo.importTimetable(data);
+    checkWorkspace();
+    const snapshot = repo.snapshot();
+    const preview = previewTimetableImport(snapshot.state, data);
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: preview.replacing ? 'warning' : 'question',
+      title: '课表导入预览',
+      message: preview.message,
+      detail: preview.detail,
+      buttons: ['取消', preview.replacing ? '替换时段' : '导入课表'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    if (response !== 1) return null;
+    // Commit only the bytes we previewed. Recheck after queueing and before
+    // publishing the transaction, even if another edit raced the confirmation.
+    return repo.withMutationGuard(
+      () => {
+        checkWorkspace();
+        if (repo.snapshot().revision !== snapshot.revision)
+          throw new Error('资料库已变化，请重新预览课表');
+      },
+      () => repo.importTimetable(data),
+    );
   });
   handle(
     'saveTimetableSettings',

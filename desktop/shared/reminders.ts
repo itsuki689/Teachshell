@@ -7,7 +7,7 @@ export interface ReminderRule {
   id: string;
   name: string;
   enabled: boolean;
-  kind: 'planStart' | 'date' | 'python';
+  kind: 'planStart' | 'planDeadline' | 'date' | 'python';
   minutesBefore: number;
   courseID?: string;
   planID?: string;
@@ -70,7 +70,7 @@ export function validateReminderRule(value: unknown): ReminderRule {
   assertID(rule.id);
   rule.id = rule.id.toUpperCase();
   rule.name = textValue(rule.name, 200).trim();
-  if (!rule.name || !['planStart', 'date', 'python'].includes(rule.kind))
+  if (!rule.name || !['planStart', 'planDeadline', 'date', 'python'].includes(rule.kind))
     throw new Error('请填写规则名称和触发条件');
   textValue(rule.title, 500);
   textValue(rule.body, 4000);
@@ -113,6 +113,10 @@ export function readReminderSettings(value: unknown): ReminderSettings {
           ...defaultReminderRule('A4F32200-97BA-4DD7-A1CB-000000000000', '开始时'),
           minutesBefore: 0,
         },
+        {
+          ...defaultReminderRule('A4F32200-97BA-4DD7-A1CB-00000000DD30', '截止前 30 分钟'),
+          kind: 'planDeadline',
+        },
       ],
     };
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('无效提醒设置');
@@ -136,14 +140,28 @@ export function reminderSummary(rule: ReminderRule): string {
             hour12: false,
           })) + (rule.repeatMinutes ? ` · 每 ${rule.repeatMinutes} 分钟` : ' · 仅一次')
     );
+  const deadline = rule.kind === 'planDeadline';
+  const label = deadline ? '截止' : '开始';
   return (
-    (rule.planID ? '指定计划' : rule.courseID ? '指定课程的计划' : '所有计划与课表') +
+    (rule.planID
+      ? '指定计划'
+      : rule.courseID
+        ? '指定课程的计划'
+        : deadline
+          ? '所有计划'
+          : '所有计划与课表') +
     (rule.minutesBefore === 0
-      ? ' · 开始时'
-      : ` · ${rule.minutesBefore > 0 ? '提前' : '开始后'} ${Math.abs(rule.minutesBefore)} 分钟`)
+      ? ` · ${label}时`
+      : ` · ${label}${rule.minutesBefore > 0 ? '前' : '后'} ${Math.abs(rule.minutesBefore)} 分钟`)
   );
 }
-export function reminderOccurrences(state: LibraryState, from: number, through: number) {
+// Python conditions retain their start-only input, even when deadline rules are enabled.
+export function reminderOccurrences(
+  state: LibraryState,
+  from: number,
+  through: number,
+  includeDeadlines = false,
+) {
   const values = new Map<
     string,
     {
@@ -151,7 +169,8 @@ export function reminderOccurrences(state: LibraryState, from: number, through: 
       planID?: string;
       courseID?: string;
       title: string;
-      startsAt: number;
+      at: number;
+      deadline: boolean;
       location: string;
     }
   >();
@@ -180,27 +199,31 @@ export function reminderOccurrences(state: LibraryState, from: number, through: 
       if (event.meeting && !meetingTimeRange(event.meeting.meeting, event.term!.sectionTimes))
         continue;
       if (
-        event.deadline ||
+        (event.deadline && !includeDeadlines) ||
         event.completed ||
         event.plan?.task.cancelledAt != null ||
         event.plan?.task.archivedAt != null
       )
         continue;
-      const instant = event.plan ? event.plan.task.startsAt : event.date;
-      let startsAt = dateMs(instant);
-      if (event.allDay) startsAt = Date.parse(shanghaiDayKey(instant) + 'T00:00:00+08:00');
-      if (startsAt < from || startsAt > through) continue;
+      const instant = event.plan && !event.deadline ? event.plan.task.startsAt : event.date;
+      const at = event.allDay
+        ? Date.parse(
+            shanghaiDayKey(instant) + (event.deadline ? 'T23:59:00+08:00' : 'T00:00:00+08:00'),
+          )
+        : dateMs(instant);
+      if (at < from || at > through) continue;
       values.set(event.id, {
         id: event.id,
         planID: event.plan?.task.id,
         courseID: event.plan?.task.courseID ?? event.meeting?.meeting.courseID,
         title: event.title,
-        startsAt,
+        at,
+        deadline: event.deadline,
         location: event.location,
       });
     }
   }
-  return [...values.values()].sort((a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id));
+  return [...values.values()].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
 }
 export function upcomingReminders(
   state: LibraryState,
@@ -211,9 +234,16 @@ export function upcomingReminders(
   if (!settings.enabled) return [];
   const rules = settings.rules.filter((rule) => rule.enabled && rule.kind !== 'python');
   const end = now + 30 * 86400000;
-  const offsets = rules.filter((r) => r.kind === 'planStart').map((r) => r.minutesBefore * 60000);
+  const offsets = rules
+    .filter((r) => r.kind === 'planStart' || r.kind === 'planDeadline')
+    .map((r) => r.minutesBefore * 60000);
   const events = offsets.length
-    ? reminderOccurrences(state, now + Math.min(0, ...offsets), end + Math.max(0, ...offsets))
+    ? reminderOccurrences(
+        state,
+        now + Math.min(0, ...offsets),
+        end + Math.max(0, ...offsets),
+        rules.some((r) => r.kind === 'planDeadline'),
+      )
     : [];
   const values: ScheduledReminder[] = [];
   for (const rule of rules) {
@@ -228,21 +258,23 @@ export function upcomingReminders(
         sound: rule.sound,
       });
     }
-    if (rule.kind === 'planStart')
+    if (rule.kind === 'planStart' || rule.kind === 'planDeadline')
       for (const event of events) {
         if (
+          (rule.kind === 'planDeadline') !== event.deadline ||
           (rule.courseID && rule.courseID !== event.courseID) ||
           (rule.planID && rule.planID !== event.planID)
         )
           continue;
-        const at = event.startsAt - rule.minutesBefore * 60000;
+        const at = event.at - rule.minutesBefore * 60000;
         if (at > end) continue;
+        const action = event.deadline ? '截止' : '开始';
         const timing =
           rule.minutesBefore === 0
-            ? '现在开始'
+            ? `现在${action}`
             : rule.minutesBefore > 0
-              ? `将在 ${rule.minutesBefore} 分钟后开始`
-              : `已开始 ${-rule.minutesBefore} 分钟`;
+              ? `将在 ${rule.minutesBefore} 分钟后${action}`
+              : `已${action} ${-rule.minutesBefore} 分钟`;
         append(at, event.id, event.title, timing + (event.location ? ' · ' + event.location : ''));
       }
     else if (rule.kind === 'date' && rule.fireAt != null) {

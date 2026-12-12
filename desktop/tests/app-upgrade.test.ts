@@ -15,6 +15,7 @@ import {
   releaseBase,
 } from '../electron/services/update/releases.ts';
 import { Repository } from '../electron/services/storage/repository.ts';
+import { inspectRestoreSource } from '../electron/services/storage/upgrade-backup.ts';
 
 function release(version = '0.3.13') {
   return {
@@ -268,17 +269,127 @@ test('failed backup and malformed ledger leave index unchanged and release write
 
 test('missing managed files and orphan files are preserved as-is in an upgrade snapshot', async (t) => {
   const { userData, library } = await fixture(t);
-  const state = JSON.parse(await fs.readFile(path.join(library, 'library.json'), 'utf8'));
+  const original = await fs.readFile(path.join(library, 'library.json'), 'utf8');
+  const state = JSON.parse(original);
   await fs.unlink(path.join(library, state.materials[0].storedPath));
   await fs.writeFile(path.join(library, 'orphan.bin'), 'retain');
   const service = new DataUpgradeService(userData, '0.3.13');
   const repo = await open(service, library);
   assert.equal(repo.state.materials[0].isMissing, true);
-  assert.equal(
-    await fs.readFile(path.join(service.view()!.backupPath!, 'Library/orphan.bin'), 'utf8'),
-    'retain',
-  );
+  const backup = path.join(service.view()!.backupPath!, 'Library');
+  assert.equal(await fs.readFile(path.join(backup, 'orphan.bin'), 'utf8'), 'retain');
+  assert.equal(await fs.readFile(path.join(backup, 'library.json'), 'utf8'), original);
+  const confirmed = await inspectRestoreSource(backup);
+  assert.deepEqual(confirmed.integrity?.missingMaterialIDs, [state.materials[0].id]);
+  await repo.createCourse({ name: '后来课程' });
+  const restored = await repo.restoreBackup(confirmed);
+  assert.equal(restored.state.courses.length, 1);
+  assert.equal(restored.state.materials[0].id, state.materials[0].id);
+  assert.equal(restored.state.materials[0].isMissing, true);
+  assert.equal(await fs.readFile(path.join(backup, 'library.json'), 'utf8'), original);
   await repo.close();
+  const reopened = await Repository.open(library);
+  t.after(() => reopened.close());
+  assert.equal(reopened.state.materials[0].isMissing, true);
+});
+
+test('read-only materials are backed up, restored and flushed without changing permissions', async (t) => {
+  const { userData, library } = await fixture(t);
+  const state = JSON.parse(await fs.readFile(path.join(library, 'library.json'), 'utf8'));
+  const relative = state.materials[0].storedPath;
+  const source = path.join(library, relative);
+  await fs.chmod(source, 0o444);
+  const mode = (await fs.stat(source)).mode;
+  const bytes = await fs.readFile(source);
+  const service = new DataUpgradeService(userData, '0.3.13');
+  const repo = await open(service, library);
+  t.after(() => repo.close());
+  const backup = path.join(service.view()!.backupPath!, 'Library');
+  const check = async (file: string) => {
+    assert.equal((await fs.stat(file)).mode, mode);
+    assert.deepEqual(await fs.readFile(file), bytes);
+  };
+  await check(source);
+  await check(path.join(backup, relative));
+  await repo.restoreBackup(backup);
+  await check(source);
+  await check(path.join(backup, relative));
+});
+
+test('upgrade restore distinguishes prior missing records from later loss, replacement or index damage', async (t) => {
+  const { root, userData, library } = await fixture(t);
+  const other = path.join(root, '第二份.txt');
+  await fs.writeFile(other, 'retained');
+  const initial = await Repository.open(library);
+  await initial.importFiles([other]);
+  const [missing, kept] = initial.state.materials;
+  await initial.close();
+  await fs.unlink(path.join(library, missing.storedPath));
+  const service = new DataUpgradeService(userData, '0.3.13');
+  const repo = await open(service, library);
+  t.after(() => repo.close());
+  const backup = path.join(service.view()!.backupPath!, 'Library');
+  const prior = await inspectRestoreSource(backup);
+  assert.deepEqual(prior.integrity?.missingMaterialIDs, [missing.id]);
+  const live = await fs.readFile(path.join(library, 'library.json'));
+  const file = path.join(backup, kept.storedPath);
+  await fs.unlink(file);
+  await assert.rejects(repo.restoreBackup(backup), /缺失或损坏/);
+  await fs.writeFile(file, 'replaced');
+  await assert.rejects(repo.restoreBackup(backup), /缺失或损坏/);
+  await fs.writeFile(file, 'retained');
+  await fs.appendFile(path.join(backup, 'library.json'), ' ');
+  await assert.rejects(repo.restoreBackup(backup), /缺失或损坏/);
+  assert.deepEqual(await fs.readFile(path.join(library, 'library.json')), live);
+  assert.equal(await fs.readFile(path.join(library, kept.storedPath), 'utf8'), 'retained');
+  assert.ok(!(await fs.readdir(library)).includes('History'));
+});
+
+test('upgrade restore rejects a changed confirmation, damaged evidence and unverified legacy omissions', async (t) => {
+  const { userData, library } = await fixture(t);
+  const state = JSON.parse(await fs.readFile(path.join(library, 'library.json'), 'utf8'));
+  await fs.unlink(path.join(library, state.materials[0].storedPath));
+  const service = new DataUpgradeService(userData, '0.3.13');
+  const repo = await open(service, library);
+  t.after(() => repo.close());
+  const backup = path.join(service.view()!.backupPath!, 'Library');
+  const manifest = path.join(service.view()!.backupPath!, 'backup.json');
+  const approved = await inspectRestoreSource(backup);
+  const raw = JSON.parse(await fs.readFile(manifest, 'utf8'));
+  raw.integrity.missingMaterialIDs = [];
+  await fs.writeFile(manifest, JSON.stringify(raw));
+  await assert.rejects(repo.restoreBackup(approved), /重新确认/);
+  await assert.rejects(repo.restoreBackup(backup), /缺失或损坏/);
+  await fs.writeFile(manifest, JSON.stringify({ format: 2, complete: false }));
+  await assert.rejects(repo.restoreBackup(backup), /未完成或清单无效/);
+  await fs.writeFile(manifest, JSON.stringify({ format: 1, complete: true }));
+  await assert.rejects(repo.restoreBackup(backup), /引用文件缺失/);
+  await fs.unlink(manifest);
+  await assert.rejects(repo.restoreBackup(backup), /引用文件缺失/);
+  await repo.createCourse({ name: '还原失败仍可写入' });
+});
+
+test('a material disappearing during backup cannot be recorded as a prior omission', async (t) => {
+  const { userData, library } = await fixture(t);
+  const index = await fs.readFile(path.join(library, 'library.json'));
+  const material = JSON.parse(index.toString()).materials[0];
+  const file = path.join(library, material.storedPath);
+  const read = fs.readdir.bind(fs);
+  let injected = false;
+  const mock = t.mock.method(fs, 'readdir', async (dir, ...args) => {
+    if (!injected && dir === path.dirname(file)) {
+      injected = true;
+      await fs.unlink(file);
+    }
+    return read(dir, ...args);
+  });
+  const service = new DataUpgradeService(userData, '0.3.13');
+  await assert.rejects(open(service, library), /缺失文件发生变化/);
+  mock.mock.restore();
+  assert.ok(injected);
+  assert.deepEqual(await fs.readdir(path.join(userData, 'UpgradeBackups')), []);
+  assert.deepEqual(await fs.readFile(path.join(library, 'library.json')), index);
+  assert.ok(!(await fs.readdir(userData)).includes('data-upgrades.json'));
 });
 
 test('native libraries are never opened or backed up implicitly', async (t) => {

@@ -166,13 +166,18 @@ async function testPython() {
         <label
           >触发条件<select v-choice v-model="form.kind" aria-label="触发条件">
             <option value="planStart">计划开始</option>
+            <option value="planDeadline">计划截止</option>
             <option value="date">指定时间</option>
             <option value="python">Python 条件</option>
           </select></label
         >
-        <template v-if="form.kind === 'planStart'">
+        <template v-if="form.kind === 'planStart' || form.kind === 'planDeadline'">
           <label
-            >提前分钟（0 为开始时，负数为开始后）<input
+            >{{
+              form.kind === 'planDeadline'
+                ? '提前分钟（0 为截止时，负数为截止后）'
+                : '提前分钟（0 为开始时，负数为开始后）'
+            }}<input
               v-model.number="form.minutesBefore"
               type="number"
               aria-label="提前分钟"
@@ -198,7 +203,9 @@ async function testPython() {
             >
             <label
               >计划范围<select v-choice v-model="form.planID" aria-label="计划范围">
-                <option :value="undefined">所有计划与课表</option>
+                <option :value="undefined">
+                  {{ form.kind === 'planDeadline' ? '所有计划' : '所有计划与课表' }}
+                </option>
                 <option v-for="plan in store.state.tasks" :key="plan.id" :value="plan.id">
                   {{ plan.title }}
                 </option>
@@ -211,7 +218,11 @@ async function testPython() {
               </select></label
             >
           </div>
-          <p class="field-note">可提前或延后最多 7 天；全天计划以当天 00:00 为开始时间。</p>
+          <p class="field-note" v-if="form.kind === 'planDeadline'">
+            按每次计划的截止时间提醒，无需设置执行时间。全天截止按北京时间当天 23:59
+            计算，可提前或延后最多 7 天。
+          </p>
+          <p class="field-note" v-else>可提前或延后最多 7 天。全天计划以当天 00:00 为开始时间。</p>
         </template>
         <template v-else-if="form.kind === 'date'">
           <label

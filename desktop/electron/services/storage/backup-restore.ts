@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { atomicWrite, digest, digestFile } from './atomic.ts';
+import { atomicWrite, digest, digestFile, flushPrivateCopy } from './atomic.ts';
 import { exists, identity, safeExternal, safePath } from '../filesystem/paths.ts';
 import { assertNativeLibrarySettled } from './native-transactions.ts';
 import { decodeLibrary } from '../../../shared/model.ts';
@@ -77,15 +77,7 @@ async function flushTree(file: string): Promise<void> {
     await syncDirectory(file);
   } else {
     if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('恢复暂存文件不安全');
-    const readOnly = process.platform === 'win32' && !(stat.mode & 0o200);
-    if (readOnly) await fs.chmod(file, stat.mode | 0o200);
-    const handle = await fs.open(file, process.platform === 'win32' ? 'r+' : 'r');
-    try {
-      await handle.sync();
-    } finally {
-      await handle.close();
-      if (readOnly) await fs.chmod(file, stat.mode);
-    }
+    await flushPrivateCopy(file);
   }
 }
 async function move(root: string, from: string, to: string) {

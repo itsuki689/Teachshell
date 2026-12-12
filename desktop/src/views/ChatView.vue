@@ -109,7 +109,7 @@ async function reset() {
     messages.value.length &&
     !(await store.confirm(
       '开始新对话？',
-      '当前本地聊天记录将被清除。课程和资料不受影响。',
+      '将清除当前资料库中所有模型服务的本地聊天记录和对话上下文。课程和资料不受影响。',
       '清除并开始',
     ))
   )
@@ -225,7 +225,7 @@ onUnmounted(() => {
     </div>
     <form class="chat-composer" @submit.prevent="send">
       <div class="composer-note">
-        <span>对话和工具查询所得的元数据会发送到所选模型；文件正文不会自动发送。</span
+        <span>仅向当前 API 地址发送该地址的对话和工具结果。文件正文不会自动发送。</span
         ><span>⌘ / Ctrl Return 发送</span>
       </div>
       <div class="composer-input">
@@ -247,9 +247,7 @@ onUnmounted(() => {
           <ArrowUp :size="17" />发送
         </button>
       </div>
-      <p class="field-note">
-        聊天记录保存在本机。操作以工具返回的实际结果为准，请核对名称、日期和作用范围。
-      </p>
+      <p class="field-note">本机显示所有服务的聊天记录。请核对工具返回的名称、日期和作用范围。</p>
     </form>
   </section>
 </template>

@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { selectTimetableJSON } from './schedule-ui.mjs';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-layout-'));
 const evidence = process.env.TEACHSHELF_SCREENSHOT_DIR || path.join(root, 'screenshots');
@@ -196,10 +197,8 @@ try {
     'Week view has a 48px date bar and a separate right inspector; minimum dark pages stay reachable',
     async () => {
       await button('查看课表').click();
-      await app.evaluate(
-        ({ dialog }, source) => {
-          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [source] });
-        },
+      await selectTimetableJSON(
+        app,
         path.join(desktop, '../Resources/Timetable/Sample-undergraduate.json'),
       );
       await button('导入课表 JSON').first().click();

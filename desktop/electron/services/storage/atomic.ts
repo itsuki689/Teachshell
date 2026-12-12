@@ -9,6 +9,23 @@ export async function digestFile(file: string): Promise<string> {
   for await (const chunk of createReadStream(file)) hash.update(chunk);
   return hash.digest('hex');
 }
+/** Flush a private copy, preserving read-only permissions. Never chmod the source. */
+export async function flushPrivateCopy(file: string) {
+  // Windows FlushFileBuffers requires a writable handle. POSIX permits a read handle.
+  const mode = process.platform === 'win32' ? (await fs.lstat(file)).mode : undefined;
+  const readOnly = mode !== undefined && !(mode & 0o200);
+  if (readOnly) await fs.chmod(file, mode | 0o200);
+  try {
+    const handle = await fs.open(file, process.platform === 'win32' ? 'r+' : 'r');
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  } finally {
+    if (readOnly) await fs.chmod(file, mode);
+  }
+}
 export async function atomicWrite(
   root: string,
   name: string,
@@ -221,18 +238,7 @@ export async function commitTransaction(
         await fs.copyFile(source, p, fs.constants.COPYFILE_EXCL);
         op.identity = identity(await fs.lstat(p));
         staged.push(op);
-        // Windows FlushFileBuffers requires a writable handle. Change only the private
-        // staging copy, restoring a copied read-only attribute after flushing it.
-        const copiedMode = (await fs.stat(p)).mode;
-        const readOnlyCopy = process.platform === 'win32' && !(copiedMode & 0o200);
-        if (readOnlyCopy) await fs.chmod(p, copiedMode | 0o200);
-        const handle = await fs.open(p, process.platform === 'win32' ? 'r+' : 'r');
-        try {
-          await handle.sync();
-        } finally {
-          await handle.close();
-          if (readOnlyCopy) await fs.chmod(p, copiedMode);
-        }
+        await flushPrivateCopy(p);
         op.hash = await digestFile(p);
         if (op.sourceHash !== undefined && op.hash !== op.sourceHash)
           throw new Error('迁移期间原文件已变化，原文件和索引保留');

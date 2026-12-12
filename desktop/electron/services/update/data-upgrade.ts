@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { atomicWrite, digest, digestFile } from '../storage/atomic.ts';
+import { atomicWrite, digest, digestFile, flushPrivateCopy } from '../storage/atomic.ts';
+import { missingManagedIDs, upgradeIntegrity } from '../storage/upgrade-backup.ts';
 import { resolvePortablePath, storePortablePath } from '../storage/portable.ts';
 import { exists, safePath, safeExternal } from '../filesystem/paths.ts';
 import { compareVersions } from './releases.ts';
@@ -50,13 +51,19 @@ export async function startupLibraryPath(userData: string, configured?: string):
 }
 
 /** Copy raw bytes before schema migration. No symlink traversal, overwrite, or external mount copy. */
-async function copyTree(source: string, target: string, skipTransient = false): Promise<void> {
+async function copyTree(
+  source: string,
+  target: string,
+  skipTransient = false,
+  verified?: Map<string, string>,
+): Promise<void> {
   const before = await fs.lstat(source);
   if (before.isSymbolicLink()) throw new Error('升级备份不支持符号链接：' + source);
   if (before.isDirectory()) {
     await fs.mkdir(target, { mode: 0o700 });
     const names = (await fs.readdir(source)).filter((n) => !skipTransient || !transient(n)).sort();
-    for (const name of names) await copyTree(path.join(source, name), path.join(target, name));
+    for (const name of names)
+      await copyTree(path.join(source, name), path.join(target, name), false, verified);
     const after = (await fs.readdir(source)).filter((n) => !skipTransient || !transient(n)).sort();
     const directory = await fs.lstat(source);
     if (
@@ -68,22 +75,19 @@ async function copyTree(source: string, target: string, skipTransient = false): 
       throw new Error('备份期间目录发生变化，请重试');
   } else if (before.isFile()) {
     await fs.copyFile(source, target, fs.constants.COPYFILE_EXCL);
-    const handle = await fs.open(target, 'r+');
-    try {
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
+    await flushPrivateCopy(target);
     const after = await fs.lstat(source);
+    const hash = await digestFile(target);
     if (
       !after.isFile() ||
       before.dev !== after.dev ||
       before.ino !== after.ino ||
       before.size !== after.size ||
       before.mtimeMs !== after.mtimeMs ||
-      (await digestFile(source)) !== (await digestFile(target))
+      (await digestFile(source)) !== hash
     )
       throw new Error('备份期间文件发生变化，请重试：' + source);
+    verified?.set(target, hash);
   } else throw new Error('升级备份不支持特殊文件：' + source);
 }
 
@@ -191,8 +195,18 @@ export class DataUpgradeService {
     await fs.mkdir(destination, { mode: 0o700 });
     try {
       const index = await safePath(from, 'library.json', true);
-      const beforeIndex = await digestFile(index);
-      await copyTree(from, path.join(destination, 'Library'), true);
+      const before = await fs.readFile(index);
+      const beforeIndex = digest(before);
+      const missing = await missingManagedIDs(from, before);
+      const copy = path.join(destination, 'Library');
+      const verified = new Map<string, string>();
+      await copyTree(from, copy, true, verified);
+      const { integrity } = await upgradeIntegrity(copy, verified);
+      if (
+        integrity.indexSHA256 !== beforeIndex ||
+        JSON.stringify(integrity.missingMaterialIDs) !== JSON.stringify(missing)
+      )
+        throw new Error('备份期间资料索引或缺失文件发生变化，请重试');
       const config = path.join(destination, 'Settings');
       await fs.mkdir(config, { mode: 0o700 });
       for (const name of [
@@ -211,8 +225,9 @@ export class DataUpgradeService {
         'backup.json',
         JSON.stringify(
           {
-            format: 1,
+            format: 2,
             complete: true,
+            integrity,
             libraryPath: from,
             previousVersion,
             targetVersion,

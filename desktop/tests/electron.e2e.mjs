@@ -10,7 +10,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { jumpScheduleDate, selectedScheduleMonth } from './schedule-ui.mjs';
+import { jumpScheduleDate, selectedScheduleMonth, selectTimetableJSON } from './schedule-ui.mjs';
 async function closePlanList() {
   const list = page.getByRole('dialog', { name: '计划列表', exact: true });
   if (await list.isVisible()) {
@@ -678,17 +678,28 @@ try {
     await page.setViewportSize({ width: 1260, height: 800 });
   });
   await check(
-    'Import original undergraduate JSON, configure term and cancel/restore one class',
+    'Preview, undo and reimport undergraduate JSON, configure term and cancel/restore one class',
     async () => {
       const fixture = path.resolve(desktop, '../Resources/Timetable/Sample-undergraduate.json');
-      await app.evaluate(({ dialog }, file) => {
-        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
-      }, fixture);
+      await selectTimetableJSON(app, fixture, 0);
+      const before = await snapshot();
+      assert.equal(await page.evaluate(() => window.teachshelf.importTimetable()), null);
+      assert.equal((await snapshot()).revision, before.revision);
+      await selectTimetableJSON(app, fixture);
       await page.locator('.paired-nav').getByRole('button', { name: '计划', exact: true }).click();
       if (await page.getByRole('button', { name: '查看课表', exact: true }).isVisible())
         await page.getByRole('button', { name: '查看课表', exact: true }).click();
       await page.getByRole('button', { name: '导入课表 JSON', exact: true }).first().click();
       const settings = page.getByRole('dialog', { name: '学期设置' });
+      await settings.getByRole('button', { name: '取消', exact: true }).click();
+      const undoImport = page.getByRole('button', { name: '撤销上次课表修改', exact: true });
+      await undoImport.click();
+      await undoImport.waitFor({ state: 'hidden' });
+      const undone = await snapshot();
+      assert.equal(undone.state.timetableTerms.length, 0);
+      assert.equal(undone.state.courses.length, 7);
+      await selectTimetableJSON(app, fixture);
+      await page.getByRole('button', { name: '导入课表 JSON', exact: true }).first().click();
       await settings.waitFor();
       await settings.getByLabel('第一周周一（北京时间）', { exact: true }).fill('2026-09-07');
       await settings.getByLabel('学期周数', { exact: true }).fill('16');

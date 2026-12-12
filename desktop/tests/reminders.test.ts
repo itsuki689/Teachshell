@@ -8,6 +8,7 @@ import { emptyLibrary, dateMs } from '../shared/model.ts';
 import {
   defaultReminderRule,
   readReminderSettings,
+  reminderOccurrences,
   upcomingReminders,
   validateReminderRule,
 } from '../shared/reminders.ts';
@@ -25,7 +26,19 @@ const pythonExecutable = execFileSync(
   { encoding: 'utf8' },
 ).trim();
 test('reminder defaults preserve native IDs and validate bounded inputs', () => {
-  assert.equal(readReminderSettings(undefined).rules.length, 2);
+  const { rules } = readReminderSettings(undefined);
+  assert.deepEqual(
+    rules.map((r) => [r.kind, r.minutesBefore]),
+    [
+      ['planStart', 30],
+      ['planStart', 0],
+      ['planDeadline', 30],
+    ],
+  );
+  assert.deepEqual(
+    readReminderSettings({ enabled: true, rules: rules.slice(0, 2) }).rules,
+    rules.slice(0, 2),
+  );
   assert.throws(() => validateReminderRule({ ...defaultReminderRule(id), minutesBefore: 10081 }));
   assert.throws(() => validateReminderRule({ ...defaultReminderRule(id), kind: 'date' }));
   assert.throws(() =>
@@ -33,6 +46,68 @@ test('reminder defaults preserve native IDs and validate bounded inputs', () => 
       enabled: true,
       rules: [defaultReminderRule(id), defaultReminderRule(id)],
     }),
+  );
+});
+function deadlineLibrary() {
+  const state = emptyLibrary();
+  state.tasks = [
+    {
+      id,
+      title: '实验报告',
+      content: '',
+      kind: '作业',
+      materialIDs: [],
+      startsAt: '2026-11-30T11:00:00+08:00',
+      hasExecutionTime: false,
+      isAllDay: false,
+      deadline: '2026-11-30T20:00:00+08:00',
+      deadlineIsAllDay: false,
+      showOnCalendar: false,
+    },
+  ];
+  return state;
+}
+test('deadline-only plans notify independently of starts, calendar visibility and Python input', () => {
+  const state = deadlineLibrary(),
+    task = state.tasks[0];
+  const times = () => upcomingReminders(state, now).map((v) => dateMs(v.fireAt));
+  assert.deepEqual(times(), [Date.parse('2026-11-30T19:30:00+08:00')]);
+  assert.match(upcomingReminders(state, now)[0].body, /30 分钟后截止/);
+  assert.deepEqual(reminderOccurrences(state, now, now + 86400000), []);
+  for (const status of ['completedAt', 'cancelledAt', 'archivedAt']) {
+    task[status] = '2026-11-30T09:00:00+08:00';
+    assert.deepEqual(times(), []);
+    delete task[status];
+  }
+  task.hasExecutionTime = true;
+  assert.equal(times().length, 3);
+  const rule = {
+    ...defaultReminderRule(id),
+    kind: 'planDeadline' as const,
+    minutesBefore: -10,
+    planID: id,
+    courseID: id,
+  };
+  state.reminders = { enabled: true, rules: [rule] };
+  assert.deepEqual(times(), []);
+  task.courseID = id;
+  assert.deepEqual(times(), [Date.parse('2026-11-30T20:10:00+08:00')]);
+  task.deadlineIsAllDay = true;
+  assert.deepEqual(times(), [Date.parse('2026-12-01T00:09:00+08:00')]);
+  rule.planID = 'A4F32200-97BA-4DD7-A1CB-000000000002';
+  assert.deepEqual(times(), []);
+});
+test('weekly deadlines use each edited occurrence once and skip completed exceptions', () => {
+  const state = deadlineLibrary(),
+    task = state.tasks[0];
+  task.repeatRule = { frequency: 'weekly', interval: 1 };
+  task.exceptions = [
+    { originalDate: task.deadline, deadline: '2026-12-01T12:15:00+08:00' },
+    { originalDate: '2026-12-07T20:00:00+08:00', completedAt: '2026-12-07T10:00:00+08:00' },
+  ];
+  assert.deepEqual(
+    upcomingReminders(state, now, 2).map((v) => dateMs(v.fireAt)),
+    [Date.parse('2026-12-01T11:45:00+08:00'), Date.parse('2026-12-14T19:30:00+08:00')],
   );
 });
 test('date reminders skip missed repeats and include far future one-shot dates', () => {

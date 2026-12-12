@@ -69,7 +69,7 @@ try {
     () => !document.querySelector('.notification-status')?.textContent.includes('正在检查通知状态'),
   );
   await check('Default rules are live, global and individual switches persist', async () => {
-    assert.equal(await page.locator('.reminder-rule').count(), 2);
+    assert.equal(await page.locator('.reminder-rule').count(), 3);
     await page.getByLabel('启用提醒', { exact: true }).uncheck();
     await waitForState(
       page,
@@ -90,6 +90,40 @@ try {
         ).enabled,
     );
   });
+  await check(
+    'A deadline-only plan follows its own rule and disappears on completion',
+    async () => {
+      const title = '仅截止作业';
+      await page.evaluate(
+        async (title) =>
+          window.teachshelf.savePlan({
+            title,
+            hasExecutionTime: false,
+            deadline: new Date(Date.now() + 86400000).toISOString(),
+            deadlineIsAllDay: false,
+          }),
+        title,
+      );
+      const item = page.locator('.reminder-upcoming li').filter({ hasText: title });
+      await item.getByText('将在 30 分钟后截止', { exact: true }).waitFor();
+      await button('编辑截止前 30 分钟').click();
+      const dialog = page.getByRole('dialog', { name: '编辑提醒规则', exact: true });
+      await dialog.getByLabel('规则名称', { exact: true }).fill('截止前 60 分钟');
+      await dialog.getByLabel('提前分钟', { exact: true }).fill('60');
+      await save(dialog);
+      await item.getByText('将在 60 分钟后截止', { exact: true }).waitFor();
+      const state = (await snapshot()).state;
+      assert.equal(
+        state.reminders.rules.find((r) => r.name === '截止前 60 分钟').kind,
+        'planDeadline',
+      );
+      await page.evaluate(
+        (id) => window.teachshelf.setPlanStatus(id, 'complete'),
+        state.tasks.find((t) => t.title === title).id,
+      );
+      await item.waitFor({ state: 'detached' });
+    },
+  );
   await check(
     'Date rule saves, lists its real upcoming notification and edits without losing other rules',
     async () => {
@@ -116,7 +150,7 @@ try {
       const rule = (await snapshot()).state.reminders.rules.find((r) => r.name === '课程复习提醒');
       assert.equal(rule.kind, 'date');
       assert.equal(rule.repeatMinutes, 0);
-      assert.equal(await page.locator('.reminder-rule').count(), 3);
+      assert.equal(await page.locator('.reminder-rule').count(), 4);
       await button('编辑课程复习提醒').click();
       const edit = page.getByRole('dialog', { name: '编辑提醒规则', exact: true });
       assert.equal(await edit.getByLabel('首次提醒', { exact: true }).inputValue(), future);

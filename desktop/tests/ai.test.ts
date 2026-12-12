@@ -114,6 +114,7 @@ test('closing chat waits for an accepted tool and its durable receipt before rel
       ),
     );
     assert.deepEqual(persisted.wire, []);
+    assert.deepEqual(persisted.contexts, {});
     assert.equal(closed, true);
     await service.close();
   } finally {
@@ -139,6 +140,159 @@ test('completion endpoint rejects credentials and normalizes paths', () => {
     'not-url',
   ])
     assert.throws(() => completionURL(url));
+});
+test('chat isolates completed exchanges by normalized endpoint across switches and restarts', async (t) => {
+  const root = await temp();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const current = config(),
+    local = current.baseURL,
+    remote = 'https://provider.example/tenant-a/v1';
+  const requests: { url: string; messages: { role: string; content: string | null }[] }[] = [];
+  const errors: ChatEvent[] = [];
+  const open = () =>
+    new ChatService({
+      root,
+      config: () => current,
+      tools: {
+        definitions: selectTools(['teachshelf_context']),
+        execute: () => ({ course: '本机课程回执' }),
+      },
+      onEvent: (e) => {
+        if (e.type === 'error') errors.push(e);
+      },
+      fetch: async (url, init) => {
+        requests.push({ url: String(url), messages: JSON.parse(String(init?.body)).messages });
+        if (requests.length === 1)
+          return Response.json({
+            choices: [
+              {
+                message: {
+                  role: 'assistant',
+                  reasoning_content: '本机推理',
+                  tool_calls: [
+                    {
+                      id: 'local-tool',
+                      type: 'function',
+                      function: { name: 'teachshelf_context', arguments: '{}' },
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+        return response(textStream('回答' + requests.length));
+      },
+    });
+  const contents = (index: number) => requests[index].messages.slice(1).map((m) => m.content);
+  const service = open();
+  const pending = service.send('本机问题');
+  current.baseURL = remote;
+  await pending;
+  assert.deepEqual(
+    requests.map((r) => r.url),
+    [completionURL(local), completionURL(local)],
+  );
+  assert.match(JSON.stringify(requests[1]), /本机课程回执/);
+  await service.send('在线问题');
+  assert.equal(requests[2].url, completionURL(remote));
+  assert.deepEqual(contents(2), ['在线问题']);
+  assert.doesNotMatch(JSON.stringify(requests[2]), /本机问题|本机课程回执|本机推理|local-tool/);
+  current.baseURL = 'https://provider.example/tenant-b/v1';
+  await service.send('其他路径');
+  assert.deepEqual(contents(3), ['其他路径']);
+  const transcript = await service.history();
+  await service.close();
+  const persisted = await fs.readFile(path.join(root, '.desktop-chat.json'), 'utf8');
+  assert.doesNotMatch(persisted, /secret-fixture-key|provider\.example|127\.0\.0\.1/);
+  assert.deepEqual(JSON.parse(persisted).wire, []);
+
+  current.baseURL = 'https://PROVIDER.example:443/tenant-a/v1/chat/completions/';
+  const restarted = open();
+  assert.deepEqual(await restarted.history(), transcript);
+  await restarted.send('在线追问');
+  assert.deepEqual(contents(4), ['在线问题', '回答3', '在线追问']);
+  current.baseURL = local + '/';
+  await restarted.send('本机追问');
+  assert.deepEqual(contents(5), [
+    '本机问题',
+    null,
+    '{"course":"本机课程回执"}',
+    '回答2',
+    '本机追问',
+  ]);
+  assert.match(JSON.stringify(requests[5]), /本机推理/);
+  await restarted.clear();
+  await restarted.close();
+  const cleared = open();
+  assert.deepEqual(await cleared.history(), []);
+  await cleared.send('新的本机问题');
+  current.baseURL = remote;
+  await cleared.send('新的在线问题');
+  assert.deepEqual(contents(6), ['新的本机问题']);
+  assert.deepEqual(contents(7), ['新的在线问题']);
+  assert.deepEqual(errors, []);
+});
+test('legacy chat history stays visible locally without binding old wire data to the next service', async (t) => {
+  const root = await temp();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const file = path.join(root, '.desktop-chat.json');
+  const messages = [
+    { id: 'old', role: 'user', content: '旧对话', createdAt: 1 },
+    { id: 'receipt', role: 'tool', content: '旧回执', createdAt: 2 },
+  ];
+  const original = JSON.stringify({
+    version: 1,
+    messages,
+    wire: messages.map(({ role, content }) => ({ role, content })),
+  });
+  await fs.writeFile(file, original);
+  const requests: string[] = [];
+  const open = () =>
+    new ChatService({
+      root,
+      config,
+      tools: { definitions: [], execute: () => ({}) },
+      onEvent: () => {},
+      fetch: async (_url, init) => {
+        requests.push(String(init?.body));
+        return response(textStream('新版回答'));
+      },
+    });
+  const service = open();
+  assert.deepEqual(await service.history(), messages);
+  assert.equal(await fs.readFile(file, 'utf8'), original);
+  await service.send('新对话');
+  await service.close();
+  const restarted = open();
+  assert.deepEqual((await restarted.history()).slice(0, 2), messages);
+  await restarted.send('新追问');
+  assert.equal(requests.length, 2);
+  for (const request of requests) assert.doesNotMatch(request, /旧对话|旧回执/);
+  assert.match(requests[1], /新版回答/);
+});
+test('invalid or oversized endpoint contexts do not overwrite local chat history', async (t) => {
+  const root = await temp();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const file = path.join(root, '.desktop-chat.json');
+  const valid = { role: 'user', content: '历史' };
+  for (const contexts of [
+    null,
+    [],
+    { invalid: [valid] },
+    { ['a'.repeat(64)]: [{ role: 'system' }] },
+    { ['a'.repeat(64)]: Array(600).fill(valid), ['b'.repeat(64)]: Array(401).fill(valid) },
+  ]) {
+    const original = JSON.stringify({ version: 1, messages: [], wire: [], contexts });
+    await fs.writeFile(file, original);
+    const service = new ChatService({
+      root,
+      config,
+      tools: { definitions: [], execute: () => ({}) },
+      onEvent: () => {},
+    });
+    await assert.rejects(service.history(), /聊天历史/);
+    assert.equal(await fs.readFile(file, 'utf8'), original);
+  }
 });
 test('SSE decodes split UTF-8, CRLF, content and fragmented tools', async () => {
   const source =
@@ -410,10 +564,9 @@ test('cancellation aborts an active response and clears incomplete wire history'
     service.cancel();
     await task;
     assert.equal(cancelled, true);
-    assert.deepEqual(
-      JSON.parse(await fs.readFile(path.join(root, '.desktop-chat.json'), 'utf8')).wire,
-      [],
-    );
+    const persisted = JSON.parse(await fs.readFile(path.join(root, '.desktop-chat.json'), 'utf8'));
+    assert.deepEqual(persisted.wire, []);
+    assert.deepEqual(persisted.contexts, {});
     assert.ok(events.some((e) => e.type === 'error'));
   } finally {
     await fs.rm(root, { recursive: true, force: true });
