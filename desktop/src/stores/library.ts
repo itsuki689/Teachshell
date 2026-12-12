@@ -34,6 +34,7 @@ export const useLibrary = defineStore('library', () => {
     planOrigin = ref<PlanOrigin>(),
     searchNavigationID = ref(0);
   let leaveGuard: (() => Promise<boolean>) | undefined;
+  let switchGuard: (() => Promise<boolean>) | undefined;
   const confirmRequest = ref<{ title: string; detail: string; action: string } | null>(null);
   let confirmResolve: ((v: boolean) => void) | undefined;
   const state = computed(() => snapshot.value?.state ?? emptyLibrary());
@@ -50,6 +51,7 @@ export const useLibrary = defineStore('library', () => {
       pluginLocations.value.get(route.value) ??
       {
         all: '全部资料',
+        today: '今日概览',
         favorites: '我的收藏',
         recent: '最近打开',
         unassigned: '未分类',
@@ -117,6 +119,19 @@ export const useLibrary = defineStore('library', () => {
     const approved = leaveGuard ? await leaveGuard() : true;
     return approved && context === workspaceID.value;
   }
+  // Chat stays mounted when navigating between pages. It only loses its
+  // draft and running session when the entire library is replaced.
+  function registerSwitchGuard(guard: () => Promise<boolean>) {
+    switchGuard = guard;
+    return () => {
+      if (switchGuard === guard) switchGuard = undefined;
+    };
+  }
+  async function requestSwitch() {
+    const context = workspaceID.value;
+    if (busy.value || (switchGuard && !(await switchGuard()))) return false;
+    return context === workspaceID.value && (await requestLeave()) && !busy.value;
+  }
   async function navigate(to: string, folder?: string, origin?: PlanOrigin) {
     const destination = { route: to, folderID: folder };
     if (!validLocation(destination) || !(await requestLeave()) || !validLocation(destination))
@@ -174,6 +189,7 @@ export const useLibrary = defineStore('library', () => {
     if (switched) {
       decide(false);
       leaveGuard = undefined;
+      switchGuard = undefined;
       error.value = '';
       resetNavigation();
     }
@@ -230,8 +246,8 @@ export const useLibrary = defineStore('library', () => {
     return change(() => window.teachshelf.snapshot(), '资料库已加载');
   }
   async function chooseLibrary(copy: boolean) {
-    if (busy.value || !(await requestLeave())) return;
-    await run(
+    if (!(await requestSwitch())) return;
+    return run(
       async () => {
         const result = await (copy
           ? window.teachshelf.importLibrary()
@@ -239,6 +255,7 @@ export const useLibrary = defineStore('library', () => {
         if (result) {
           accept(result);
           resetNavigation();
+          return result;
         }
       },
       copy ? '资料库复制导入完成' : '资料库已打开',
@@ -291,6 +308,8 @@ export const useLibrary = defineStore('library', () => {
     canGoForward,
     searchNavigationID,
     registerLeaveGuard,
+    registerSwitchGuard,
+    requestSwitch,
     requestLeave,
     revealMaterial,
     goBack: () => stepHistory(true),

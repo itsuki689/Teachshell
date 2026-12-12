@@ -4,7 +4,12 @@ import { Bell, BellOff, CalendarClock, Clock, Plus, Terminal, Trash2 } from 'luc
 import ReminderEditor from '../components/ReminderEditor.vue';
 import { useLibrary } from '../stores/library';
 import { dateMs } from '../../shared/model';
-import { defaultReminderRule, readReminderSettings, reminderSummary } from '../../shared/reminders';
+import {
+  CUSTOM_DEADLINE_SOURCE,
+  defaultReminderRule,
+  readReminderSettings,
+  reminderSummary,
+} from '../../shared/reminders';
 import type { ReminderRule, ReminderStatus } from '../../shared/reminders';
 
 const store = useLibrary(),
@@ -175,6 +180,7 @@ async function testNotification() {
           <p role="status">
             {{ statusError || status?.status || '正在读取系统通知与提醒运行状态' }}
           </p>
+          <p v-if="status?.supported">若收不到测试通知，请在系统设置中允许 Teachshell 发送通知。</p>
         </div>
         <div class="notification-actions">
           <button
@@ -196,6 +202,9 @@ async function testNotification() {
             <Plus :size="15" />新建规则
           </button>
         </header>
+        <p class="reminder-footnote">
+          编辑计划时可单独设置或关闭截止提醒。单独设置会替代匹配的截止规则，仍受“启用提醒”总开关控制。
+        </p>
         <article
           v-for="rule in settings.rules"
           :key="rule.id"
@@ -265,7 +274,10 @@ async function testNotification() {
               date(item.fireAt)
             }}</time
             ><strong :title="item.title">{{ item.title }}</strong
-            ><span :title="item.body">{{ item.body }}</span>
+            ><span :title="item.body"
+              ><template v-if="item.ruleID === CUSTOM_DEADLINE_SOURCE">单独设置 · </template
+              >{{ item.body }}</span
+            >
           </li>
         </ol>
       </section>

@@ -7,8 +7,9 @@ import { completionURL } from '../ai/stream.ts';
 import { applyAIEndpoint } from './settings-policy.ts';
 import { atomicWrite } from './atomic.ts';
 import { resolvePortablePath, storePortablePath } from './portable.ts';
+import { findSemester, loadSemesters, SemesterDirectories } from './semester-libraries.ts';
 import { safePath, exists } from '../filesystem/paths.ts';
-import type { Settings } from '../../../shared/api.ts';
+import type { SemesterLibrary, Settings } from '../../../shared/api.ts';
 export interface SettingsKeyOptions {
   crypto: Pick<
     SafeStorage,
@@ -33,6 +34,7 @@ interface Stored {
   mcpToken: string;
   theme: string;
   libraryPath?: string;
+  semesterLibraries?: SemesterLibrary[];
 }
 interface SettingsEffect {
   apply: (next: Settings) => Promise<void>;
@@ -53,9 +55,11 @@ export class SettingsService {
   private key = '';
   private queue: Promise<unknown> = Promise.resolve();
   private options: SettingsKeyOptions;
+  private semesters: SemesterDirectories;
   constructor(root: string, options: SettingsKeyOptions) {
     this.root = root;
     this.options = options;
+    this.semesters = new SemesterDirectories(root);
   }
 
   async load() {
@@ -63,6 +67,11 @@ export class SettingsService {
     const p = await safePath(this.root, 'desktop-settings.json', true);
     if (await exists(p)) {
       this.value = { ...this.value, ...JSON.parse(await fs.readFile(p, 'utf8')) };
+      if (this.value.semesterLibraries !== undefined)
+        this.value.semesterLibraries = loadSemesters(
+          this.value.semesterLibraries,
+          this.options.portableRoot,
+        );
       if (this.value.encryptedKey || this.value.aiKeyProfile) await this.restoreKey(false);
     }
 
@@ -163,19 +172,98 @@ export class SettingsService {
     this.queue = result.catch(() => {});
     return result;
   }
-  async setLibraryPath(libraryPath: string) {
-    await this.serial(() =>
-      this.save({
-        ...this.value,
-        libraryPath: storePortablePath(libraryPath, this.options.portableRoot),
-      }),
+  knownSemesterLibraries(): SemesterLibrary[] {
+    return (this.value.semesterLibraries ?? []).map((item) => ({ ...item }));
+  }
+  listSemesterLibraries(currentRoot: string) {
+    return this.serial(async () => {
+      if (this.libraryPath && this.libraryPath !== currentRoot)
+        throw new Error('资料库已切换，请重试');
+      if (this.value.semesterLibraries?.[0]?.root !== currentRoot)
+        await this.registerLibrary(currentRoot);
+      return this.knownSemesterLibraries();
+    });
+  }
+  validateSemesterPath(root: string, allowMissing = false) {
+    return this.serial(() =>
+      this.semesters.validate(this.value.semesterLibraries ?? [], root, allowMissing),
     );
   }
+  semesterLibraryPath(id: string) {
+    return this.serial(() => {
+      const records = this.value.semesterLibraries ?? [];
+      return this.semesters.existing(records, findSemester(records, id).root);
+    });
+  }
+  createSemesterDirectory(name: string) {
+    return this.serial(() => this.semesters.create(this.value.semesterLibraries ?? [], name));
+  }
+  releaseSemesterDirectory(root: string) {
+    return this.serial(() =>
+      this.semesters.release(
+        root,
+        !!this.value.semesterLibraries?.some((item) => item.root === root),
+      ),
+    );
+  }
+  renameSemesterLibrary(id: string, name: string) {
+    return this.serial(async () => {
+      const records = this.knownSemesterLibraries();
+      const entry = findSemester(records, id);
+      const next = this.semesters.name(records, name, entry.root);
+      if (entry.name === next) return;
+      entry.name = next;
+      await this.save({ ...this.value, semesterLibraries: records });
+    });
+  }
+  forgetSemesterLibrary(id: string) {
+    return this.serial(async () => {
+      const records = this.value.semesterLibraries ?? [];
+      if (findSemester(records, id).root === this.libraryPath)
+        throw new Error('不能移除当前学期，请先切换学期');
+      await this.save({
+        ...this.value,
+        semesterLibraries: records.filter((item) => item.id !== id),
+      });
+    });
+  }
+  setLibraryPath(libraryPath: string, name?: string) {
+    return this.serial(() => this.registerLibrary(libraryPath, name));
+  }
+  private async registerLibrary(libraryPath: string, name?: string) {
+    const previous = this.value;
+    const records = previous.semesterLibraries ?? [];
+    const root = await this.semesters.existing(records, libraryPath);
+    const next = this.semesters.register(records, root, name);
+    const stored = storePortablePath(root, this.options.portableRoot);
+    if (previous.libraryPath === stored && previous.semesterLibraries === next)
+      return async () => {};
+    await this.save({ ...previous, libraryPath: stored, semesterLibraries: next });
+    await this.semesters.release(root, true);
+    // A failed switch must not leave a new entry, reorder the list, or revert unrelated settings.
+    return () =>
+      this.serial(async () => {
+        if (this.value.semesterLibraries !== next || this.value.libraryPath !== stored)
+          throw new Error('学期资料库列表已变化，无法回退上次切换');
+        await this.save({
+          ...this.value,
+          libraryPath: previous.libraryPath,
+          semesterLibraries: previous.semesterLibraries,
+        });
+      });
+  }
   private async save(value: Stored) {
+    const serialized = {
+      ...value,
+      semesterLibraries: value.semesterLibraries?.map((item) => ({
+        ...item,
+        root: storePortablePath(item.root, this.options.portableRoot),
+      })),
+    };
     await atomicWrite(
       this.root,
       'desktop-settings.json',
-      JSON.stringify(value, null, 2) + '\n',
+      JSON.stringify(serialized, null, 2) + '\n',
       true,
     );
     this.value = value;

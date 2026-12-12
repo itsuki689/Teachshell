@@ -82,6 +82,12 @@ const api: DesktopAPI = {
   sync: () => invoke('sync'),
   importLibrary: () => invoke('importLibrary'),
   openLibrary: () => invoke('openLibrary'),
+  semesterLibraries: () => invoke('semesterLibraries'),
+  createSemesterLibrary: (name, workspace) => invoke('createSemesterLibrary', name, workspace),
+  switchSemesterLibrary: (id, workspace) => invoke('switchSemesterLibrary', id, workspace),
+  renameSemesterLibrary: (id, name, workspace) =>
+    invoke('renameSemesterLibrary', id, name, workspace),
+  forgetSemesterLibrary: (id, workspace) => invoke('forgetSemesterLibrary', id, workspace),
   backupLibrary: () => invoke('backupLibrary'),
   restoreLibrary: (guard) => invoke('restoreLibrary', guard),
   importTimetable: (proposalID) => invoke('importTimetable', proposalID),

@@ -42,7 +42,13 @@ export function createIPCContext(
       const parsed = args.parse(input) as z.output<S>;
       const context = getRepository(),
         workspace = context.workspaceID,
-        changesWorkspace = ['openLibrary', 'importLibrary', 'restoreLibrary'].includes(name);
+        changesWorkspace = [
+          'openLibrary',
+          'importLibrary',
+          'restoreLibrary',
+          'createSemesterLibrary',
+          'switchSemesterLibrary',
+        ].includes(name);
       const invoke = async () => fn(...parsed);
       const result = changesWorkspace ? await invoke() : await context.withRequestWorkspace(invoke);
       if (!changesWorkspace && (context !== getRepository() || workspace !== context.workspaceID))

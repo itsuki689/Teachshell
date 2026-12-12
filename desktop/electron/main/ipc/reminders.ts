@@ -27,6 +27,7 @@ export function startReminders(
   async function deliverReminder(value: ScheduledReminder) {
     if (!Notification.isSupported()) throw new Error('当前系统不支持桌面通知');
     if (testRoot) return;
+    const workspaceID = getRepository().workspaceID;
     const notification = new Notification({
       title: value.title,
       body: value.body,
@@ -36,6 +37,7 @@ export function startReminders(
     notification.on('close', () => activeNotifications.delete(notification));
     notification.on('failed', () => activeNotifications.delete(notification));
     notification.on('click', () => {
+      if (isUnavailable() || getRepository().workspaceID !== workspaceID) return;
       getWindow()?.show();
       getWindow()?.focus();
       openReminders();

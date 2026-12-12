@@ -7,12 +7,14 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { emptyLibrary, dateMs, type LibraryState } from '../shared/model.ts';
 import {
+  CUSTOM_DEADLINE_SOURCE,
   defaultReminderRule,
   readReminderSettings,
   reminderOccurrences,
   upcomingReminders,
   validateReminderRule,
 } from '../shared/reminders.ts';
+import { changePlanStatus, saveAdvancedPlan } from '../electron/services/course/plans.ts';
 import {
   ReminderRuntime,
   evaluateReminderPython,
@@ -108,6 +110,111 @@ test('weekly deadlines use each edited occurrence once and skip completed except
   assert.deepEqual(
     upcomingReminders(state, now, 2).map((v) => dateMs(v.fireAt)),
     [Date.parse('2026-12-01T11:45:00+08:00'), Date.parse('2026-12-14T19:30:00+08:00')],
+  );
+});
+test('per-plan reminders replace matching deadline rules only and respect the master switch', () => {
+  const state = deadlineLibrary(),
+    task = state.tasks[0];
+  const settings = readReminderSettings(undefined);
+  settings.rules.push({
+    ...defaultReminderRule(id),
+    kind: 'planDeadline',
+    planID: id,
+    minutesBefore: 45,
+  });
+  state.reminders = settings;
+  task.hasExecutionTime = true;
+  const times = () => upcomingReminders(state, now).map((v) => dateMs(v.fireAt));
+  const starts = [now + 30 * 60000, now + 60 * 60000];
+  const deadline = dateMs(task.deadline!);
+  assert.deepEqual(times(), [...starts, deadline - 45 * 60000, deadline - 30 * 60000]);
+  task.deadlineReminder = 45;
+  assert.deepEqual(times(), [...starts, deadline - 45 * 60000]);
+  assert.equal(upcomingReminders(state, now)[2].ruleID, CUSTOM_DEADLINE_SOURCE);
+  task.deadlineReminder = 'off';
+  assert.deepEqual(times(), starts);
+  task.deadlineReminder = 0;
+  assert.deepEqual(times(), [...starts, deadline]);
+  assert.match(upcomingReminders(state, now)[2].body, /现在截止/);
+  task.deadlineIsAllDay = true;
+  settings.rules = [];
+  assert.deepEqual(times(), [Date.parse('2026-11-30T23:59:00+08:00')]);
+  settings.enabled = false;
+  assert.deepEqual(times(), []);
+  settings.enabled = true;
+  task.deadlineReminder = 15;
+  for (const status of ['completedAt', 'cancelledAt', 'archivedAt']) {
+    task[status] = '2026-11-30T09:00:00+08:00';
+    assert.deepEqual(times(), []);
+    delete task[status];
+  }
+  delete task.deadlineReminder;
+  assert.deepEqual(times(), []);
+});
+test('an exception can independently alert inside the 30-day window for a later deadline', () => {
+  const state = deadlineLibrary();
+  const original = state.tasks[0].deadline!;
+  state.reminders = { enabled: true, rules: [] };
+  saveAdvancedPlan(state, {
+    id,
+    repeatRule: { frequency: 'weekly', interval: 1 },
+    deadlineReminder: 'off',
+  });
+  const edit = (day: number) =>
+    saveAdvancedPlan(
+      state,
+      {
+        id,
+        deadlineReminder: 10080,
+        deadline: new Date(now + day * 86400000).toISOString(),
+      },
+      'thisOccurrence',
+      original,
+    );
+  const times = () => upcomingReminders(state, now).map((v) => dateMs(v.fireAt));
+  edit(38);
+  assert.deepEqual(times(), []);
+  edit(37);
+  assert.deepEqual(times(), [now + 30 * 86400000]);
+  changePlanStatus(state, id, 'complete', 'thisOccurrence', original);
+  assert.deepEqual(times(), []);
+  changePlanStatus(state, id, 'reopen', 'thisOccurrence', original);
+  assert.deepEqual(times(), [now + 30 * 86400000]);
+  changePlanStatus(state, id, 'resetOccurrence', 'thisOccurrence', original);
+  assert.deepEqual(times(), []);
+});
+test('repeated deadlines merge individual, disabled and inherited reminders without duplicating dates', () => {
+  const state = deadlineLibrary();
+  saveAdvancedPlan(state, {
+    id,
+    repeatRule: { frequency: 'weekly', interval: 1 },
+    deadlineReminder: 15,
+  });
+  saveAdvancedPlan(
+    state,
+    { id, deadlineReminder: 0, deadline: '2026-12-01T11:15:00+08:00' },
+    'thisOccurrence',
+    state.tasks[0].deadline,
+  );
+  saveAdvancedPlan(
+    state,
+    { id, deadlineReminder: 'off' },
+    'thisOccurrence',
+    '2026-12-07T20:00:00+08:00',
+  );
+  saveAdvancedPlan(
+    state,
+    { id, deadlineReminder: undefined },
+    'thisOccurrence',
+    '2026-12-14T20:00:00+08:00',
+  );
+  assert.deepEqual(
+    upcomingReminders(state, now, 3).map((v) => dateMs(v.fireAt)),
+    [
+      Date.parse('2026-12-01T11:15:00+08:00'),
+      Date.parse('2026-12-14T19:30:00+08:00'),
+      Date.parse('2026-12-21T19:45:00+08:00'),
+    ],
   );
 });
 test('date reminders skip missed repeats and include far future one-shot dates', () => {
@@ -226,6 +333,40 @@ test('rescheduling a deadline after reopening delivers once at the new time acro
   await runtime.tick(first + 59000);
   await runtime.tick(first + 60001);
   assert.equal(delivered.length, 1);
+});
+test('editing the individual offset cancels the old alert, and reopening delivers once at the new time', async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'reminder-individual-'));
+  const state = deadlineLibrary();
+  const deadline = dateMs(state.tasks[0].deadline!);
+  const repo = reminderRepository(directory, state);
+  const sent: number[] = [];
+  const runtime = new ReminderRuntime({
+    directory: path.join(directory, 'runtime'),
+    repository: () => repo,
+    supported: () => true,
+    deliver: async (item) => {
+      sent.push(dateMs(item.fireAt));
+    },
+  });
+  t.after(async () => {
+    await runtime.stop();
+    await fs.rm(directory, { recursive: true, force: true });
+  });
+  await runtime.tick(deadline - 31 * 60000);
+  saveAdvancedPlan(state, { id, deadlineReminder: 15 });
+  repo.revision = 'custom';
+  await runtime.tick(deadline - 30 * 60000);
+  changePlanStatus(state, id, 'complete');
+  repo.revision = 'done';
+  await runtime.tick(deadline - 15 * 60000);
+  assert.deepEqual(sent, []);
+  changePlanStatus(state, id, 'reopen');
+  saveAdvancedPlan(state, { id, deadline: new Date(deadline + 15 * 60000).toISOString() });
+  repo.revision = 'reopened';
+  await runtime.tick(deadline - 1000);
+  await runtime.tick(deadline);
+  await runtime.tick(deadline + 500);
+  assert.deepEqual(sent, [deadline]);
 });
 
 test('idle ticks and status reuse one reminder projection per revision, even while paused', async (t) => {

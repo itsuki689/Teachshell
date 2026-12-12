@@ -48,6 +48,19 @@ export interface MaterialFolder {
   isMissing?: boolean;
   [key: string]: unknown;
 }
+/** Missing means inherit the deadline rules. Zero means notify at the deadline. */
+export type DeadlineReminder = 'off' | number;
+export const MAX_DEADLINE_REMINDER_MINUTES = 7 * 24 * 60;
+export function validateDeadlineReminder(value: unknown) {
+  if (value === undefined || value === 'off') return;
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < 0 ||
+    value > MAX_DEADLINE_REMINDER_MINUTES
+  )
+    throw new Error('截止提醒须关闭或提前 0–10080 个整分钟');
+}
 export interface StudyTask {
   id: string;
   title: string;
@@ -57,6 +70,7 @@ export interface StudyTask {
   materialIDs: string[];
   startsAt: SwiftDate;
   deadline?: SwiftDate;
+  deadlineReminder?: DeadlineReminder;
   endsAt?: SwiftDate;
   isAllDay: boolean;
   showOnCalendar: boolean;
@@ -180,10 +194,14 @@ export function decodeLibrary(raw: unknown): LibraryState {
   if (Array.isArray(data.sidebarCourseOrder))
     data.sidebarCourseOrder = data.sidebarCourseOrder.map((id) => String(canonicalID(id)));
   for (const task of data.tasks) {
+    validateDeadlineReminder(task.deadlineReminder);
     for (const entry of task.exceptions ?? []) {
       normalizeRecord(entry);
-      if (entry.details && typeof entry.details === 'object')
-        normalizeRecord(entry.details as Record<string, unknown>);
+      if (entry.details && typeof entry.details === 'object') {
+        const details = entry.details as Record<string, unknown>;
+        normalizeRecord(details);
+        validateDeadlineReminder(details.deadlineReminder);
+      }
     }
   }
   for (const connection of data.teachingConnections) {

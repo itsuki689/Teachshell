@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { assertID, requiredText, textValue, swiftNow } from '../../../shared/model.ts';
+import {
+  assertID,
+  requiredText,
+  textValue,
+  swiftNow,
+  validateDeadlineReminder,
+} from '../../../shared/model.ts';
 import type { LibraryState, StudyTask, SwiftDate } from '../../../shared/model.ts';
 import {
   addPlanDays,
@@ -28,6 +34,7 @@ const optionalFields = [
   'courseID',
   'courseNameSnapshot',
   'colorHex',
+  'deadlineReminder',
   'repeatRule',
   ...optionalDates,
 ] as const;
@@ -87,6 +94,7 @@ function normalizePlan(value: StudyTask, state: LibraryState): Plan {
   for (const field of optionalFields) if (plan[field] == null) delete plan[field];
   plan.startsAt = date(plan.startsAt);
   normalizeDates(plan, optionalDates);
+  if (plan.deadline == null) delete plan.deadlineReminder;
   if (plan.courseID != null) {
     plan.courseID = identifier(plan.courseID);
     plan.courseNameSnapshot = state.courses.find((c) => c.id === plan.courseID)?.name;
@@ -123,6 +131,7 @@ function validateDetails(details: PlanDetails) {
   ] as const)
     bool(details[key]);
   date(details.startsAt);
+  validateDeadlineReminder(details.deadlineReminder);
   for (const key of ['endsAt', 'deadline'] as const) if (details[key] != null) date(details[key]);
   if (details.courseID != null) identifier(details.courseID);
   if (details.courseNameSnapshot != null) textValue(details.courseNameSnapshot, 100000);
@@ -154,6 +163,7 @@ export function validatePlan(input: StudyTask, state: LibraryState): void {
   ] as const)
     bool(plan[key]);
   const start = date(plan.startsAt);
+  validateDeadlineReminder(plan.deadlineReminder);
   for (const key of optionalDates) if (plan[key] != null) date(plan[key]);
   if (plan.hasExecutionTime && plan.endsAt != null) {
     const end = date(plan.endsAt);
@@ -336,7 +346,14 @@ export function saveAdvancedPlan(
       if (parent.deadline != null && replacement.deadline == null)
         for (const e of replacement.exceptions) {
           delete e.deadline;
-          if (e.details) delete e.details.deadline;
+          if (e.details) {
+            delete e.details.deadline;
+            delete e.details.deadlineReminder;
+            if (e.details.overriddenFields)
+              e.details.overriddenFields = e.details.overriddenFields.filter(
+                (field) => field !== 'deadlineReminder',
+              );
+          }
         }
       if (parent.hasExecutionTime && !replacement.hasExecutionTime)
         for (const e of replacement.exceptions) {

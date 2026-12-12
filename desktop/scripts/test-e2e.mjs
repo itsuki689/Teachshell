@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tests = [
   'electron.e2e.mjs',
+  'semesters.e2e.mjs',
+  'deadline-reminders.e2e.mjs',
+  'today.e2e.mjs',
   'schedule-drag.e2e.mjs',
   'media-preview.e2e.mjs',
   'plan-undo.e2e.mjs',

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_DEADLINE_REMINDER_MINUTES } from '../../shared/model.ts';
 const id = z.string().uuid();
 const name = z.string().trim().min(1).max(500);
 const text = z
@@ -64,6 +65,10 @@ export const taskInput = z
     startsAt: date.optional(),
     endsAt: date.optional(),
     deadline: date.optional(),
+    deadlineReminder: z
+      .union([z.literal('off'), z.number().int().min(0).max(MAX_DEADLINE_REMINDER_MINUTES)])
+      .nullish()
+      .transform((value) => value ?? undefined),
     completedAt: date.nullish().transform((v) => v ?? undefined),
     archivedAt: date.nullish().transform((v) => v ?? undefined),
     cancelledAt: date.nullish().transform((v) => v ?? undefined),

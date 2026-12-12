@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { Repository } from '../electron/services/storage/repository.ts';
+import { taskInput } from '../electron/main/validation.ts';
 import { emptyLibrary, decodeLibrary } from '../shared/model.ts';
 import type { LibraryState, StudyTask } from '../shared/model.ts';
 import {
@@ -261,6 +262,77 @@ test('legacy complete detail snapshots without a color do not erase the parent c
   delete p.exceptions[0].details!.overriddenFields;
   delete p.exceptions[0].details!.colorHex;
   assert.equal(planSnapshot(p, second).colorHex, '#39786B');
+});
+test('deadline IPC patches distinguish inherited, disabled, on-time and custom reminders', () => {
+  const input = { id, title: '作业' };
+  const state = stateWith();
+  assert.equal('deadlineReminder' in taskInput.parse(input), false);
+  for (const deadlineReminder of [0, 10080, 'off', null]) {
+    saveAdvancedPlan(state, taskInput.parse({ ...input, deadlineReminder }));
+    assert.equal(state.tasks[0].deadlineReminder, deadlineReminder ?? undefined);
+  }
+  assert.equal('deadlineReminder' in state.tasks[0], false);
+  for (const deadlineReminder of [-1, 10081, 1.1, '30', true]) {
+    assert.throws(() => taskInput.parse({ ...input, deadlineReminder }));
+    const plan = { ...weekly(), deadlineReminder } as Plan;
+    assert.throws(() => saveAdvancedPlan(state, plan), /截止提醒/);
+    assert.throws(() => decodeLibrary({ ...state, tasks: [plan] }), /截止提醒/);
+  }
+  saveAdvancedPlan(state, { id, deadlineReminder: 'off' }, 'thisOccurrence', second);
+  const entry = readPlan(state.tasks[0]);
+  entry.exceptions[0].details!.deadlineReminder = -1;
+  assert.throws(() => validatePlans({ ...state, tasks: [entry] }), /截止提醒/);
+  assert.throws(() => decodeLibrary({ ...state, tasks: [entry] }), /截止提醒/);
+});
+test('legacy exceptions inherit a new series reminder and explicit resets survive group edits', () => {
+  const state = stateWith();
+  saveAdvancedPlan(state, { id, title: '单次标题' }, 'thisOccurrence', second);
+  const old = readPlan(state.tasks[0]);
+  delete old.exceptions[0].details!.overriddenFields;
+  state.tasks = [old];
+  saveAdvancedPlan(state, { id, deadlineReminder: 45 });
+  const occurrence = () => planSnapshot(state.tasks[0], second);
+  assert.equal(occurrence().deadlineReminder, 45);
+  saveAdvancedPlan(state, { id, deadlineReminder: undefined }, 'thisOccurrence', second);
+  saveAdvancedPlan(state, { id, deadlineReminder: 'off' });
+  assert.equal(occurrence().deadlineReminder, undefined);
+  assert.equal(occurrence().title, '单次标题');
+  changePlanStatus(state, id, 'resetOccurrence', 'thisOccurrence', second);
+  assert.equal(occurrence().deadlineReminder, 'off');
+  saveAdvancedPlan(state, { id, deadlineReminder: 5 }, 'thisOccurrence', second);
+  saveAdvancedPlan(state, { id, deadline: undefined });
+  assert.equal(state.tasks[0].deadlineReminder, undefined);
+  assert.equal(readPlan(state.tasks[0]).exceptions[0].details!.deadlineReminder, undefined);
+  saveAdvancedPlan(state, { id, deadline: weekly().deadline, deadlineReminder: 60 });
+  assert.equal(occurrence().deadlineReminder, 60);
+});
+test('series splits persist their own reminders and undo restores both date and policy together', async (t) => {
+  const repo = await fixture(t);
+  await repo.savePlan({ ...weekly(), deadlineReminder: 45 });
+  const third = second + 7 * 86400;
+  await repo.savePlan({ id, deadlineReminder: 'off' }, 'thisOccurrence', third);
+  const before = repo.state.tasks;
+  await repo.savePlan(
+    { id, deadlineReminder: 0, deadline: second + 86400 },
+    'thisAndFuture',
+    second,
+  );
+  const [past, future] = repo.state.tasks;
+  assert.equal(past.deadlineReminder, 45);
+  assert.equal(future.deadlineReminder, 0);
+  assert.equal(future.deadline, second + 86400);
+  assert.equal(planSnapshot(future, third).deadlineReminder, 'off');
+  assert.equal(repo.state.reminders, undefined);
+  await repo.undoPlanChange();
+  assert.deepEqual(repo.state.tasks, before);
+  await repo.close();
+  const reopened = await Repository.open(repo.root);
+  try {
+    assert.equal(reopened.state.tasks[0].deadlineReminder, 45);
+    assert.equal(planSnapshot(reopened.state.tasks[0], third).deadlineReminder, 'off');
+  } finally {
+    await reopened.close();
+  }
 });
 test('undefined optional IPC properties preserve required defaults and existing occurrence exceptions', () => {
   const state = stateWith();

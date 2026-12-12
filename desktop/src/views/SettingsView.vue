@@ -22,10 +22,12 @@ import {
   Sparkles,
 } from 'lucide-vue-next';
 import { useLibrary } from '../stores/library';
+import { useSemesters } from '../stores/semesters';
 import type { AppInfo } from '../../shared/api';
 import { useWorkspaceUI } from '../stores/workspace-ui';
 import { useUnsavedCloseGuard } from '../composables/useUnsavedCloseGuard';
 const ui = useWorkspaceUI();
+const semesters = useSemesters();
 const tabs = [
   { id: 'appearance', label: '外观', icon: Palette },
   { id: 'toolbar', label: '顶栏', icon: PanelTop },
@@ -321,6 +323,13 @@ async function copyMCP(mode: 'http' | 'stdio' = 'http') {
         <section v-show="ui.settingsTab === 'library'" class="settings-section">
           <h2><Database :size="19" />本地资料库</h2>
           <div class="settings-card">
+            <div class="setting-row">
+              <div>
+                <strong>当前学期</strong>
+                <p class="path-text">{{ semesters.current?.name }}</p>
+              </div>
+              <button :disabled="!!store.busy" @click="semesters.show()">管理学期</button>
+            </div>
             <div class="setting-row">
               <div>
                 <strong>当前资料库</strong>

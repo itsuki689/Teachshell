@@ -29,6 +29,12 @@ import type {
   TimetableMeetingInput,
 } from './timetable';
 import type { Course, LibraryState, Material, MaterialFolder, StudyTask } from './model';
+/** Names are local aliases. Library identity and contents do not depend on a display name. */
+export interface SemesterLibrary {
+  id: string;
+  name: string;
+  root: string;
+}
 export interface Snapshot {
   root: string;
   /** Transient identity/order for IPC observations; never stored in library.json. */
@@ -230,6 +236,11 @@ export interface DesktopAPI {
   sync(): Promise<Snapshot>;
   importLibrary(): Promise<Snapshot | null>;
   openLibrary(): Promise<Snapshot | null>;
+  semesterLibraries(): Promise<SemesterLibrary[]>;
+  createSemesterLibrary(name: string, workspaceID: string): Promise<Snapshot>;
+  switchSemesterLibrary(id: string, workspaceID: string): Promise<Snapshot>;
+  renameSemesterLibrary(id: string, name: string, workspaceID: string): Promise<SemesterLibrary[]>;
+  forgetSemesterLibrary(id: string, workspaceID: string): Promise<SemesterLibrary[]>;
   backupLibrary(): Promise<string | null>;
   restoreLibrary(guard: WorkspaceGuard): Promise<Snapshot | null>;
   importTimetable(

@@ -67,7 +67,11 @@ async function remove() {
           autofocus
       /></label>
       <div class="form-row">
-        <label>学期<input v-model="form.semester" placeholder="2026 秋季" /></label
+        <label
+          >学期标签（可选）<input
+            v-model="form.semester"
+            aria-label="学期"
+            placeholder="仅用于库内筛选" /></label
         ><label>教师<input v-model="form.teacher" placeholder="教师姓名" /></label>
       </div>
       <label class="color-field">课程颜色<input type="color" v-model="form.colorHex" /></label>

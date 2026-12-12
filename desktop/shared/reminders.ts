@@ -1,5 +1,6 @@
 import { assertID, dateMs, SWIFT_EPOCH_MS, textValue } from './model.ts';
-import type { LibraryState, SwiftDate } from './model.ts';
+import type { DeadlineReminder, LibraryState, SwiftDate } from './model.ts';
+import type { PlanException } from './plans.ts';
 import { scheduleEvents } from './schedule.ts';
 import { meetingTimeRange, shanghaiDayKey } from './timetable.ts';
 
@@ -35,6 +36,8 @@ export interface ScheduledReminder {
   body: string;
   sound: boolean;
 }
+// This source lives on the plan. It cannot collide with user-defined rule UUIDs.
+export const CUSTOM_DEADLINE_SOURCE = 'customDeadline';
 export interface ReminderStatus {
   supported: boolean;
   status: string;
@@ -171,6 +174,7 @@ export function reminderOccurrences(
       title: string;
       at: number;
       deadline: boolean;
+      deadlineReminder?: DeadlineReminder;
       location: string;
     }
   >();
@@ -219,11 +223,24 @@ export function reminderOccurrences(
         title: event.title,
         at,
         deadline: event.deadline,
+        deadlineReminder: event.deadline ? event.plan?.task.deadlineReminder : undefined,
         location: event.location,
       });
     }
   }
   return [...values.values()].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+}
+function longestCustomAdvance(state: LibraryState) {
+  let longest = -1;
+  for (const task of state.tasks) {
+    if (typeof task.deadlineReminder === 'number')
+      longest = Math.max(longest, task.deadlineReminder);
+    for (const exception of (task.exceptions ?? []) as PlanException[]) {
+      const minutes = exception.details?.deadlineReminder;
+      if (typeof minutes === 'number') longest = Math.max(longest, minutes);
+    }
+  }
+  return longest;
 }
 export function upcomingReminders(
   state: LibraryState,
@@ -233,6 +250,14 @@ export function upcomingReminders(
   const settings = readReminderSettings(state.reminders);
   if (!settings.enabled) return [];
   const rules = settings.rules.filter((rule) => rule.enabled && rule.kind !== 'python');
+  // Expand even when no global deadline rule exists. Actual offsets come from each occurrence.
+  const customAdvance = longestCustomAdvance(state);
+  if (customAdvance >= 0)
+    rules.push({
+      ...defaultReminderRule(CUSTOM_DEADLINE_SOURCE),
+      kind: 'planDeadline',
+      minutesBefore: customAdvance,
+    });
   const end = now + 30 * 86400000;
   const offsets = rules
     .filter((r) => r.kind === 'planStart' || r.kind === 'planDeadline')
@@ -262,19 +287,22 @@ export function upcomingReminders(
       for (const event of events) {
         if (
           (rule.kind === 'planDeadline') !== event.deadline ||
+          event.deadlineReminder === 'off' ||
+          (rule.id === CUSTOM_DEADLINE_SOURCE) !== (event.deadlineReminder !== undefined) ||
           (rule.courseID && rule.courseID !== event.courseID) ||
           (rule.planID && rule.planID !== event.planID)
         )
           continue;
-        const at = event.at - rule.minutesBefore * 60000;
+        const minutes = event.deadlineReminder ?? rule.minutesBefore;
+        const at = event.at - minutes * 60000;
         if (at > end) continue;
         const action = event.deadline ? '截止' : '开始';
         const timing =
-          rule.minutesBefore === 0
+          minutes === 0
             ? `现在${action}`
-            : rule.minutesBefore > 0
-              ? `将在 ${rule.minutesBefore} 分钟后${action}`
-              : `已${action} ${-rule.minutesBefore} 分钟`;
+            : minutes > 0
+              ? `将在 ${minutes} 分钟后${action}`
+              : `已${action} ${-minutes} 分钟`;
         append(at, event.id, event.title, timing + (event.location ? ' · ' + event.location : ''));
       }
     else if (rule.kind === 'date' && rule.fireAt != null) {

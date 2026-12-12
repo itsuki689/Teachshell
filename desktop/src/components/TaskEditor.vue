@@ -1,10 +1,16 @@
 <script setup lang="ts">
 const api = window.teachshelf;
 import { computed, reactive, ref, toRaw } from 'vue';
-import { dateMs, SWIFT_EPOCH_MS, swiftNow } from '../../shared/model';
+import {
+  dateMs,
+  MAX_DEADLINE_REMINDER_MINUTES,
+  SWIFT_EPOCH_MS,
+  swiftNow,
+} from '../../shared/model';
 import type { StudyTask, SwiftDate } from '../../shared/model';
 import { addPlanDays, planSnapshot, readPlan } from '../../shared/plans';
 import type { PlanEditScope, PlanOccurrence, PlanRepeatRule } from '../../shared/plans';
+import { readReminderSettings } from '../../shared/reminders';
 import { shanghaiDayKey } from '../../shared/timetable';
 import PlanColorControl from './PlanColorControl.vue';
 import { normalizeHex } from '../../shared/appearance';
@@ -44,7 +50,8 @@ function local(value?: SwiftDate) {
 }
 function makeForm(task?: StudyTask) {
   const source = task ? readPlan(toRaw(task)) : undefined,
-    rule = source?.repeatRule;
+    rule = source?.repeatRule,
+    reminder = source?.deadlineReminder;
   return {
     title: source?.title ?? (props.initialPreset === 'empty' ? '空' : ''),
     content: source?.content ?? '',
@@ -88,6 +95,9 @@ function makeForm(task?: StudyTask) {
       source?.hasExecutionTime ?? !['unscheduled', 'linked'].includes(props.initialPreset ?? ''),
     hasDeadline: source?.deadline != null,
     deadline: local(source?.deadline),
+    deadlineMode:
+      reminder == null ? 'inherit' : reminder === 'off' ? 'off' : reminder === 0 ? 'at' : 'before',
+    deadlineMinutes: typeof reminder === 'number' && reminder > 0 ? reminder : 60,
     isAllDay: source?.isAllDay ?? props.initialPreset === 'allDay',
     deadlineIsAllDay: source?.deadlineIsAllDay ?? false,
     showOnCalendar: source?.showOnCalendar ?? true,
@@ -134,6 +144,25 @@ function seconds(value: string) {
   if (!Number.isFinite(ms)) throw new Error('请输入有效的北京时间');
   return (ms - SWIFT_EPOCH_MS) / 1000;
 }
+const reminderSettings = computed(() => readReminderSettings(store.state.reminders));
+const reminderHint = computed(() => {
+  if (form.deadlineMode === 'off') return '只关闭截止提醒，开始提醒不受影响。';
+  if (!reminderSettings.value.enabled) return '提醒已暂停。请在“提醒”页打开总开关。';
+  if (form.deadlineMode !== 'inherit') return '仅按此设置发送一次截止提醒，开始提醒不受影响。';
+  const rules = reminderSettings.value.rules.filter(
+    (rule) =>
+      rule.enabled &&
+      rule.kind === 'planDeadline' &&
+      (!rule.planID || rule.planID === props.task?.id) &&
+      (!rule.courseID || rule.courseID === form.courseID),
+  );
+  if (!rules.length) return '没有匹配的全局截止规则，可在此单独设置提醒。';
+  if (rules.length > 1) return `当前有 ${rules.length} 条匹配的截止规则，可在“提醒”页查看。`;
+  const minutes = rules[0].minutesBefore;
+  return minutes === 0
+    ? '按全局规则在截止时提醒。'
+    : `按全局规则在截止${minutes > 0 ? '前' : '后'} ${Math.abs(minutes)} 分钟提醒。`;
+});
 function values() {
   return {
     title: form.title,
@@ -145,6 +174,14 @@ function values() {
     endsAt: form.hasEnd && (form.hasExecutionTime || form.endsAt) ? seconds(form.endsAt) : null,
     hasExecutionTime: form.hasExecutionTime,
     deadline: form.hasDeadline ? seconds(form.deadline) : null,
+    deadlineReminder:
+      !form.hasDeadline || form.deadlineMode === 'inherit'
+        ? null
+        : form.deadlineMode === 'off'
+          ? 'off'
+          : form.deadlineMode === 'at'
+            ? 0
+            : form.deadlineMinutes,
     isAllDay: form.isAllDay,
     deadlineIsAllDay: form.deadlineIsAllDay,
     showOnCalendar: form.showOnCalendar,
@@ -221,6 +258,14 @@ const validation = computed(() => {
     const next = values();
     if (form.hasExecutionTime && next.endsAt != null && next.endsAt < next.startsAt)
       return '结束时间不能早于开始时间。';
+    if (
+      form.hasDeadline &&
+      form.deadlineMode === 'before' &&
+      (!Number.isInteger(form.deadlineMinutes) ||
+        form.deadlineMinutes < 1 ||
+        form.deadlineMinutes > MAX_DEADLINE_REMINDER_MINUTES)
+    )
+      return '请填写提前分钟数，范围为 1–10080 的整数。';
     if (form.repeats && !form.hasExecutionTime && !form.hasDeadline)
       return '重复计划需要执行时间或截止时间。';
     if (
@@ -345,6 +390,36 @@ async function save() {
           ><input type="checkbox" v-model="form.deadlineIsAllDay" />截止日全天</label
         >
       </div>
+      <template v-if="form.hasDeadline">
+        <div class="form-row">
+          <label
+            >截止提醒
+            <select v-choice v-model="form.deadlineMode" aria-label="截止提醒">
+              <option value="inherit">沿用全局规则</option>
+              <option value="at">截止时提醒</option>
+              <option value="before">提前提醒</option>
+              <option value="off">关闭截止提醒</option>
+            </select>
+          </label>
+          <label v-if="form.deadlineMode === 'before'"
+            >提前分钟数
+            <input
+              type="number"
+              min="1"
+              :max="MAX_DEADLINE_REMINDER_MINUTES"
+              step="1"
+              v-model.number="form.deadlineMinutes"
+              required
+            />
+          </label>
+        </div>
+        <small class="field-note" role="status">
+          {{ reminderHint
+          }}<template v-if="form.deadlineIsAllDay && form.deadlineMode !== 'off'"
+            >全天截止按北京时间 23:59 计算。</template
+          >
+        </small>
+      </template>
       <label>地点<input v-model="form.location" /></label>
       <PlanColorControl v-model="form.colorHex" :inherited-hex="inheritedColor" />
       <div class="repeat-editor">

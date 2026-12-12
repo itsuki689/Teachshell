@@ -26,6 +26,14 @@ const store = useLibrary(),
   delta = ref(''),
   pending = ref<ChatEvent | null>(null),
   scroll = ref<HTMLElement>();
+const releaseSwitchGuard = store.registerSwitchGuard(async () => {
+  if (!input.value.trim() && !streaming.value && !pending.value) return true;
+  return store.confirm(
+    '切换学期？',
+    '切换会清空未发送的消息，并停止当前对话中的生成或待确认操作。已保存的对话会留在原学期。',
+    '继续切换',
+  );
+});
 let unsubscribe: (() => void) | undefined;
 let active = true,
   historySequence = 0,
@@ -156,6 +164,7 @@ onMounted(async () => {
   }
 });
 onUnmounted(() => {
+  releaseSwitchGuard();
   active = false;
   historySequence++;
   sendSequence++;

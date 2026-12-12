@@ -1,5 +1,5 @@
 import { dateMs, SWIFT_EPOCH_MS } from './model.ts';
-import type { StudyTask, SwiftDate } from './model.ts';
+import type { DeadlineReminder, StudyTask, SwiftDate } from './model.ts';
 import { shanghaiDay, shanghaiDayKey } from './timetable.ts';
 
 export type PlanEditScope = 'thisOccurrence' | 'thisAndFuture' | 'all';
@@ -22,6 +22,7 @@ export const planDetailFields = [
   'startsAt',
   'endsAt',
   'deadline',
+  'deadlineReminder',
   'location',
   'isAllDay',
   'deadlineIsAllDay',
@@ -41,6 +42,7 @@ export interface PlanDetails {
   startsAt: SwiftDate;
   endsAt?: SwiftDate;
   deadline?: SwiftDate;
+  deadlineReminder?: DeadlineReminder;
   location: string;
   isAllDay: boolean;
   deadlineIsAllDay: boolean;
@@ -211,14 +213,17 @@ function put(target: Record<string, unknown>, key: string, value: unknown) {
 export function applyPlanDetails(plan: Plan, details: PlanDetails): void {
   const includes = (field: PlanDetailField) =>
     details.overriddenFields == null || details.overriddenFields.includes(field);
-  for (const field of planDetailFields)
-    if (field !== 'colorHex' && includes(field)) put(plan, field, details[field]);
+  for (const field of planDetailFields) {
+    // Legacy snapshots predate these optional fields. Only an explicit override can clear them.
+    if (
+      (field === 'colorHex' || field === 'deadlineReminder') &&
+      details.overriddenFields == null &&
+      details[field] == null
+    )
+      continue;
+    if (includes(field)) put(plan, field, details[field]);
+  }
   if (includes('courseID')) put(plan, 'courseNameSnapshot', details.courseNameSnapshot);
-  if (
-    details.overriddenFields?.includes('colorHex') ||
-    (details.overriddenFields == null && details.colorHex != null)
-  )
-    put(plan, 'colorHex', details.colorHex);
 }
 /** The returned task is a value copy. Its exceptions retain original anchors. */
 export function planSnapshot(input: StudyTask, originalDate: SwiftDate): Plan {
@@ -241,6 +246,7 @@ export function planSnapshot(input: StudyTask, originalDate: SwiftDate): Plan {
     if (change.completedOverride === false) delete result.completedAt;
     else if (change.completedAt != null) result.completedAt = change.completedAt;
   }
+  if (result.deadline == null) delete result.deadlineReminder;
   return result;
 }
 function anchors(plan: Plan, from: number, through: number): number[] {

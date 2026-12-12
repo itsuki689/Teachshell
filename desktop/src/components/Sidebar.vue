@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const api = window.teachshelf;
 import { computed, nextTick, ref, watch } from 'vue';
-import { Archive, Bell } from 'lucide-vue-next';
+import { Archive, Bell, CalendarDays, ChevronsUpDown, GraduationCap } from 'lucide-vue-next';
 import { orderedCourses } from '../../shared/course-order';
 import CourseSelectionEffect from './CourseSelectionEffect.vue';
 import PluginNavigation from './plugins/PluginNavigation.vue';
@@ -9,11 +9,13 @@ import { shortcutSymbols } from './plugins/PluginShortcutOptions.vue';
 import AppSymbol from './AppSymbol.vue';
 import type { Course } from '../../shared/model';
 import { useLibrary } from '../stores/library';
+import { useSemesters } from '../stores/semesters';
 import { useWorkspaceUI } from '../stores/workspace-ui';
 import { usePluginWorkbench } from '../stores/plugin-workbench';
 import { storeToRefs } from 'pinia';
 defineProps<{ topNavigation?: boolean }>();
 const store = useLibrary();
+const terms = useSemesters();
 const emit = defineEmits<{ editCourse: [course?: Course] }>();
 const ui = useWorkspaceUI();
 const workbench = usePluginWorkbench();
@@ -151,6 +153,9 @@ watch(
 const semesters = computed(() => [
   ...new Set(store.state.courses.map((c) => c.semester).filter(Boolean)),
 ]);
+watch(semesters, (labels) => {
+  if (semester.value && !labels.includes(semester.value)) semester.value = '';
+});
 const courses = computed(() =>
   orderedCourses(store.state).filter(
     (c) =>
@@ -199,12 +204,30 @@ async function drop(e: DragEvent, courseID?: string) {
   <aside class="sidebar">
     <div class="brand">
       <AppSymbol class="brand-symbol" name="books-filled" :size="27" />
-      <div><strong>Teachshell</strong><span>每一份知识，都有位置</span></div>
+      <strong>Teachshell</strong>
     </div>
-    <select v-choice v-model="semester" aria-label="学期" class="semester">
-      <option value="">全部学期</option>
-      <option v-for="s in semesters" :key="s">{{ s }}</option>
-    </select>
+    <button
+      class="semester-switch"
+      aria-label="切换学期"
+      aria-haspopup="dialog"
+      :title="
+        terms.current ? terms.current.name + ' · 切换学期\n' + terms.current.root : '切换学期'
+      "
+      :disabled="!!store.busy"
+      @click="terms.show()"
+    >
+      <GraduationCap :size="18" />
+      <span>{{ terms.current?.name || '切换学期' }}</span>
+      <ChevronsUpDown :size="15" />
+    </button>
+    <button
+      class="today-link"
+      aria-label="今日概览"
+      :aria-current="store.route === 'today' ? 'page' : undefined"
+      @click="store.navigate('today')"
+    >
+      <CalendarDays :size="17" />今日概览
+    </button>
     <nav class="shortcuts" aria-label="快捷入口">
       <button
         v-for="n in nav"
@@ -254,6 +277,13 @@ async function drop(e: DragEvent, courseID?: string) {
       </button>
     </nav>
     <PluginNavigation v-if="!topNavigation" />
+    <div v-show="semesters.length" class="semester-filter" title="按学期标签筛选当前库的课程和资料">
+      <span>库内筛选</span>
+      <select v-choice v-model="semester" aria-label="学期" class="semester">
+        <option value="">全部学期</option>
+        <option v-for="s in semesters" :key="s">{{ s }}</option>
+      </select>
+    </div>
     <div class="sidebar-section">
       <select v-choice v-model="archive" aria-label="课程状态">
         <option value="active">当前课程</option>
@@ -356,6 +386,57 @@ async function drop(e: DragEvent, courseID?: string) {
 </template>
 
 <style scoped>
+.sidebar .brand {
+  padding: 18px 6px 14px;
+}
+.semester-switch,
+.today-link {
+  justify-content: flex-start;
+  min-height: 34px;
+  padding: 0 10px;
+  gap: 9px;
+  font-weight: 550;
+}
+.semester-switch {
+  margin-bottom: 8px;
+}
+.semester-switch span {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.semester-switch svg:first-child,
+.today-link svg {
+  color: var(--accent);
+}
+.semester-switch svg:last-child {
+  color: var(--muted);
+}
+.today-link {
+  background: transparent;
+  border-color: transparent;
+  margin-bottom: 3px;
+}
+.today-link[aria-current] {
+  color: var(--accent);
+  background: var(--selection);
+}
+.semester-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.semester-filter .semester {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+  color: var(--text);
+}
 .course-row {
   position: relative;
   isolation: isolate;

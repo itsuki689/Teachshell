@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const api = window.teachshelf;
 import './styles/scroll-elasticity.css';
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   AlertCircle,
   ChevronLeft,
@@ -13,6 +13,8 @@ import {
 } from 'lucide-vue-next';
 import type { Course, StudyTask } from '../shared/model';
 import { useLibrary } from './stores/library';
+import { useSemesters } from './stores/semesters';
+import SemesterDialog from './components/SemesterDialog.vue';
 import PluginPageOutlet from './components/plugins/PluginPageOutlet.vue';
 import PluginWorkbenchView from './components/plugins/PluginWorkbenchView.vue';
 import PluginNavigation from './components/plugins/PluginNavigation.vue';
@@ -94,6 +96,8 @@ function resizeSidebarKey(event: KeyboardEvent) {
   );
   saveSidebarWidth();
 }
+const TodayView = defineAsyncComponent(() => import('./views/TodayView.vue'));
+const semesters = useSemesters();
 const store = useLibrary(),
   courseEditor = ref<Course | null | undefined>(undefined),
   showImport = ref(false),
@@ -223,6 +227,12 @@ function menu(action: string) {
   // Native menu accelerators can reach the renderer while a modal is open.
   if (store.busy || document.querySelector('[role=dialog]')) return;
   switch (action) {
+    case 'semesters':
+      semesters.show();
+      break;
+    case 'today':
+      void store.navigate('today');
+      break;
     case 'restore-default-workbench':
       workbench.clear();
       break;
@@ -408,6 +418,7 @@ onUnmounted(() => {
           :key="workbench.activePage.pageID + '/' + workbench.activePage.sessionVersion"
           :page="workbench.activePage"
         />
+        <TodayView v-else-if="store.route === 'today'" :semester-name="semesters.current?.name" />
         <LibraryView
           v-else-if="
             ![
@@ -490,7 +501,7 @@ onUnmounted(() => {
       v-if="showWebsite"
       :initial-kind="websiteKind"
       @close="showWebsite = false"
-    /><Modal
+    /><SemesterDialog v-if="semesters.visible" /><Modal
       v-if="store.confirmRequest"
       :title="store.confirmRequest.title"
       @close="store.decide(false)"

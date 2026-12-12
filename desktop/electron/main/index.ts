@@ -4,7 +4,7 @@ import { mkdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Appearance } from '../../shared/appearance.ts';
-import type { Settings, WorkspaceGuard } from '../../shared/api.ts';
+import type { Settings, Snapshot, WorkspaceGuard } from '../../shared/api.ts';
 import { observeScrollContact } from './scroll-contact.ts';
 import { createIPCContext, type IPCContext } from './ipc/context.ts';
 import { registerCourseIPC } from './ipc/courses.ts';
@@ -84,6 +84,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let quitting = false;
 let quitReadyToExit = false;
 let switching = false;
+let pendingSwitch: Promise<Snapshot> | undefined;
 let settingsSettled: () => Promise<unknown> = () => Promise.resolve();
 let clearMaterials: () => void;
 let reminders: ReturnType<typeof startReminders> | undefined;
@@ -134,7 +135,11 @@ async function watch() {
   const reconcile = () => {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
-      if (repo !== repository || switching || quitting) return;
+      if (repo !== repository || quitting) return;
+      if (switching) {
+        reconcile();
+        return;
+      }
       repo.sync().catch((error) => {
         if (repo !== repository) return;
         repo.warnings = [String(error)];
@@ -152,13 +157,24 @@ async function watch() {
     post('changed', repo.snapshot());
   });
 }
-async function switchLibrary(root: string) {
+async function switchLibrary(root: string, expectedWorkspace: string, newSemester?: string) {
   const resolved = await fs.realpath(root);
   // Two directory dialogs may resolve together. Acquire ownership after the
   // asynchronous path check, before opening or closing either repository.
   if (switching || quitting) throw new Error('资料库正在切换或关闭，请稍候');
+  if (expectedWorkspace !== repository.workspaceID) throw new Error('学期已切换，请重新选择');
   if (resolved === repository.root) return repository.snapshot();
   switching = true;
+  try {
+    pendingSwitch = activateLibrary(root, resolved, newSemester);
+    return await pendingSwitch;
+  } finally {
+    pendingSwitch = undefined;
+    switching = false;
+    post('plugins-changed', null);
+  }
+}
+async function activateLibrary(root: string, resolved: string, newSemester?: string) {
   aiConnectionTest.cancel();
   const previous = repository;
   const nextUpgrades = new DataUpgradeService(
@@ -167,31 +183,44 @@ async function switchLibrary(root: string) {
     portableRoot,
   );
   let next: Repository | undefined;
-  let saved = false;
+  let rollbackSettings: (() => Promise<void>) | undefined;
   let paused = false;
   let websitesClosed = false;
   try {
+    const checked = await settings.validateSemesterPath(root);
+    if (checked !== resolved) throw new Error('资料库路径已变化，请重新选择');
+    if (newSemester !== undefined && (await fs.readdir(checked)).length)
+      throw new Error('新学期目录不是空目录，未写入任何文件');
+    await nextUpgrades.preflight(checked);
+    next = await Repository.open(checked, {
+      create: newSemester !== undefined,
+      beforeLoad: (root, existing) => nextUpgrades.prepare(root, existing),
+    });
+    await nextUpgrades.complete();
+    // A locked, offline or invalid target must leave the active sessions intact.
     await reminders?.cancelScripts();
     websitesClosed = true;
     await plugins.close();
     await plugins.waitForWebsite();
     await settingsSettled();
-    await nextUpgrades.preflight(root);
-    next = await Repository.open(root, {
-      beforeLoad: (root, existing) => nextUpgrades.prepare(root, existing),
-    });
-    await nextUpgrades.complete();
-    await settings.setLibraryPath(next.root);
-    saved = true;
+    if (quitting) throw new Error('应用正在关闭，未切换学期');
+    rollbackSettings = await settings.setLibraryPath(next.root, newSemester);
     paused = true;
     await chat?.close();
     await server?.stop();
     await watcher?.close();
     if (timer) clearTimeout(timer);
-    await previous.close();
+    // close() permanently stops accepting writes, even when releasing the
+    // old lock fails. The new library and its settings are already durable.
+    try {
+      await previous.close();
+    } catch (error) {
+      next.warnings.push('旧资料库的写入锁未能释放：' + String(error));
+    }
     repository = next;
     dataUpgrades = nextUpgrades;
-    if (process.platform === 'darwin') mainWindow?.closeFilePreview();
+    if (quitting) return repository.snapshot();
+    if (process.platform === 'darwin' && !mainWindow.isDestroyed()) mainWindow.closeFilePreview();
     clearMaterials();
     plugins.clearProposals();
     // A login-storage failure must not leave the renderer pointing at the old
@@ -217,25 +246,33 @@ async function switchLibrary(root: string) {
     return repository.snapshot();
   } catch (error) {
     if (repository === previous) {
-      await next?.close();
-      if (saved) await settings.setLibraryPath(previous.root);
-      if (websitesClosed) {
+      const issues: string[] = [];
+      async function recover(label: string, action: () => Promise<unknown>) {
         try {
-          await plugins.setup();
-        } catch (recoveryError) {
-          previous.warnings.push('插件会话恢复失败：' + String(recoveryError));
+          await action();
+        } catch (cause) {
+          issues.push(label + String(cause));
         }
       }
-      if (paused) {
+      if (next) await recover('目标资料库关闭失败：', () => next!.close());
+      if (rollbackSettings) await recover('学期设置恢复失败：', rollbackSettings);
+      if (!quitting && websitesClosed) await recover('插件会话恢复失败：', () => plugins.setup());
+      if (!quitting && paused) {
         setupChat();
-        await watch();
-        await startMCP();
+        await recover('文件监听恢复失败：', watch);
+        await recover('MCP 恢复失败：', startMCP);
+      }
+      if (issues.length) {
+        previous.warnings.push(...issues);
+        post('changed', previous.snapshot());
+        throw new Error([String(error), ...issues].join('\n'), { cause: error });
       }
     }
+    if ((error as NodeJS.ErrnoException).code === 'ELOCKED')
+      throw new Error('该学期的资料库正被其他进程使用，请关闭占用它的应用后重试。', {
+        cause: error,
+      });
     throw error;
-  } finally {
-    switching = false;
-    post('plugins-changed', null);
   }
 }
 
@@ -308,7 +345,7 @@ async function restoreLibrary(
 function installIPC() {
   const ipc = createIPCContext(mainWindow, rendererURL, workspace);
   clearMaterials = registerMaterialIPC(ipc);
-  registerLibraryIPC(ipc, switchLibrary, (repo, source, guard) =>
+  registerLibraryIPC(ipc, settings, switchLibrary, (repo, source, guard) =>
     restoreLibrary(repo, source, guard, ipc.guarded),
   );
   registerCourseIPC(ipc, plugins.importProposal);
@@ -351,6 +388,8 @@ function menu() {
       submenu: [
         { label: '新建课程', accelerator: 'CmdOrCtrl+N', click: action('create-course') },
         { label: '导入资料', accelerator: 'CmdOrCtrl+O', click: action('import') },
+        { label: '切换学期…', click: action('semesters') },
+        { label: '打开 Desktop 资料库…', click: action('open-library') },
         { label: '复制导入资料库', click: action('import-library') },
         { type: 'separator' },
         { role: 'close' },
@@ -366,6 +405,7 @@ function menu() {
         { label: '前进', accelerator: 'CmdOrCtrl+]', click: action('forward') },
         { type: 'separator' },
         { label: '全部资料', accelerator: 'CmdOrCtrl+1', click: action('all') },
+        { label: '今日概览', click: action('today') },
         { label: '计划', accelerator: 'CmdOrCtrl+2', click: action('plans') },
         { label: 'AI 助手', accelerator: 'CmdOrCtrl+3', click: action('ai') },
         { label: '设置', accelerator: 'CmdOrCtrl+,', click: action('settings') },
@@ -404,28 +444,40 @@ async function start() {
   }).load();
   dataUpgrades = new DataUpgradeService(app.getPath('userData'), app.getVersion(), portableRoot);
   let selected: string | undefined;
+  const failedRoots = new Set<string>();
   while (true) {
     try {
       const root =
-        testRoot && !selected
+        testRoot && !selected && !settings.libraryPath
           ? path.join(testRoot, 'library')
           : await startupLibraryPath(app.getPath('userData'), selected ?? settings.libraryPath);
+      await settings.validateSemesterPath(root, !selected && !settings.libraryPath);
       await dataUpgrades.preflight(root);
       repository = await Repository.open(root, {
         create: !selected && !settings.libraryPath,
         beforeLoad: (root, existing) => dataUpgrades.prepare(root, existing),
       });
       await dataUpgrades.complete();
-      if (settings.libraryPath !== repository.root) await settings.setLibraryPath(repository.root);
+      await settings.setLibraryPath(repository.root);
       break;
     } catch (error) {
       await repository?.close();
+      const failed = selected ?? settings.libraryPath;
+      if (failed) failedRoots.add(failed);
+      const alternate = settings
+        .knownSemesterLibraries()
+        .find((item) => !failedRoots.has(item.root));
       const result = await dialog.showMessageBox({
         type: 'error',
         title: '资料库需要检查',
         message: '暂时无法沿用资料库',
         detail: String(error),
-        buttons: ['退出', '重试原位置', '选择已有 Desktop 资料库…'],
+        buttons: [
+          '退出',
+          '重试原位置',
+          '选择已有 Desktop 资料库…',
+          ...(alternate ? ['打开「' + alternate.name + '」'] : []),
+        ],
         defaultId: 0,
         cancelId: 0,
         noLink: true,
@@ -434,6 +486,10 @@ async function start() {
         app.quit();
         return;
       }
+      if (result.response === 1) {
+        failedRoots.clear();
+        selected = undefined;
+      }
       if (result.response === 2) {
         const choice = await dialog.showOpenDialog({
           title: '选择已有 Desktop 资料库',
@@ -441,6 +497,7 @@ async function start() {
         });
         if (!choice.canceled) selected = choice.filePaths[0];
       }
+      if (result.response === 3 && alternate) selected = alternate.root;
     }
   }
   reminders = startReminders(
@@ -504,7 +561,7 @@ async function start() {
     if (response === 1) event.preventDefault();
   });
   mainWindow.on('closed', () => {
-    void plugins.close().catch(() => {});
+    if (!pendingSwitch) void plugins.close().catch(() => {});
   });
   rendererURL =
     !app.isPackaged && process.env.TEACHSHELF_DEV_URL === 'http://127.0.0.1:5173'
@@ -547,6 +604,7 @@ app.on('will-quit', (event) => {
   aiConnectionTest.cancel();
   if (timer) clearTimeout(timer);
   void (async () => {
+    await pendingSwitch?.catch(() => {});
     await Promise.allSettled([
       plugins.waitForPackage(),
       plugins.waitForWebsite(),
