@@ -1,11 +1,18 @@
 import { dateMs, SWIFT_EPOCH_MS } from './model.ts';
-import type { DeadlineReminder, StudyTask, SwiftDate } from './model.ts';
+import type { AssignmentProgress, DeadlineReminder, StudyTask, SwiftDate } from './model.ts';
 import { shanghaiDay, shanghaiDayKey } from './timetable.ts';
 
 export type PlanEditScope = 'thisOccurrence' | 'thisAndFuture' | 'all';
 export type PlanOrigin = 'activity' | 'fixed';
 export type PlanStatus =
-  'complete' | 'reopen' | 'cancel' | 'restore' | 'archive' | 'unarchive' | 'resetOccurrence';
+  | AssignmentProgress
+  | 'complete'
+  | 'reopen'
+  | 'cancel'
+  | 'restore'
+  | 'archive'
+  | 'unarchive'
+  | 'resetOccurrence';
 export interface PlanRepeatRule {
   frequency: 'daily' | 'weekly' | 'monthly';
   interval: number;
@@ -53,6 +60,7 @@ export interface PlanDetails {
   [key: string]: unknown;
 }
 export interface PlanException {
+  assignmentProgress?: AssignmentProgress;
   originalDate: SwiftDate;
   details?: PlanDetails;
   startsAt?: SwiftDate;
@@ -241,7 +249,14 @@ export function planSnapshot(input: StudyTask, originalDate: SwiftDate): Plan {
   );
   if (change) {
     if (change.details) applyPlanDetails(result, change.details);
-    for (const key of ['startsAt', 'endsAt', 'deadline', 'cancelledAt', 'location'] as const)
+    for (const key of [
+      'startsAt',
+      'endsAt',
+      'deadline',
+      'cancelledAt',
+      'location',
+      'assignmentProgress',
+    ] as const)
       if (change[key] != null) (result as Record<string, unknown>)[key] = change[key];
     if (change.completedOverride === false) delete result.completedAt;
     else if (change.completedAt != null) result.completedAt = change.completedAt;

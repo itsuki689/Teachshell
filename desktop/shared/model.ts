@@ -61,7 +61,12 @@ export function validateDeadlineReminder(value: unknown) {
   )
     throw new Error('截止提醒须关闭或提前 0–10080 个整分钟');
 }
+// A submission is represented by completedAt so existing reminders and old
+// libraries keep their semantics. Finishing a draft must never suppress a DDL.
+export const assignmentProgressValues = ['notStarted', 'working', 'ready'] as const;
+export type AssignmentProgress = (typeof assignmentProgressValues)[number];
 export interface StudyTask {
+  assignmentProgress?: AssignmentProgress;
   id: string;
   title: string;
   content: string;

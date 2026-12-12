@@ -63,7 +63,7 @@ export function previewTimetableImport(state: LibraryState, data: unknown) {
   const trial = { ...state, courses: structuredClone(state.courses), timetableTerms: terms };
   const summary = importUndergraduateTimetable(trial, data);
   const term = trial.timetableTerms.find((t) => t.id === summary.termID)!;
-  const previous = terms.find((t) => t.id === term.id);
+  const previous = terms.find((t) => t.id === term.id && t.semesterTemplate !== true);
   const { removed, changed, added } = compareMeetings(previous?.meetings ?? [], term.meetings);
   const meetings = new Map(term.meetings.map((m) => [m.id, m]));
   function unmatched(id: string, date: SwiftDate) {

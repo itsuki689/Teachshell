@@ -83,11 +83,18 @@ const api: DesktopAPI = {
   importLibrary: () => invoke('importLibrary'),
   openLibrary: () => invoke('openLibrary'),
   listLibraries: () => invoke('listLibraries'),
-  createLibrary: (name, kind, workspace) => invoke('createLibrary', name, kind, workspace),
+  createLibrary: (name, kind, workspace, setup) =>
+    invoke('createLibrary', name, kind, workspace, setup),
   switchLibrary: (id, workspace) => invoke('switchLibrary', id, workspace),
-  updateLibrary: (id, name, kind, workspace) => invoke('updateLibrary', id, name, kind, workspace),
+  updateLibrary: (id, name, kind, workspace, status) =>
+    invoke('updateLibrary', id, name, kind, workspace, status),
   forgetLibrary: (id, workspace) => invoke('forgetLibrary', id, workspace),
   backupLibrary: () => invoke('backupLibrary'),
+  backupLibraries: (ids, workspace) => invoke('backupLibraries', ids, workspace),
+  backupHistory: () => invoke('backupHistory'),
+  previewBackup: (workspace) => invoke('previewBackup', workspace),
+  restoreLibraryCopy: (token, name, kind, workspace) =>
+    invoke('restoreLibraryCopy', token, name, kind, workspace),
   restoreLibrary: (guard) => invoke('restoreLibrary', guard),
   importTimetable: (proposalID) => invoke('importTimetable', proposalID),
   saveTimetableSettings: (id, input, guard) => invoke('saveTimetableSettings', id, input, guard),
@@ -111,7 +118,8 @@ const api: DesktopAPI = {
   undoPlanChange: (guard) => invoke('undoPlanChange', guard),
   savePlan: (input, scope, originalDate, expectedRevision) =>
     invoke('savePlan', input, scope, originalDate, expectedRevision),
-  setPlanStatus: (id, action, scope, date) => invoke('setPlanStatus', id, action, scope, date),
+  setPlanStatus: (id, action, scope, date, guard) =>
+    invoke('setPlanStatus', id, action, scope, date, guard),
   deletePlan: (id, scope, date) => invoke('deletePlan', id, scope, date),
   saveTask: (task) => invoke('saveTask', task),
   deleteTasks: (ids, guard) => invoke('deleteTasks', ids, guard),
@@ -151,5 +159,6 @@ const api: DesktopAPI = {
   onWebsiteLogin: (callback) => subscribe('teachshelf:website-login', callback),
   onChat: (callback) => subscribe('teachshelf:chat', callback),
   onMenu: (callback) => subscribe('teachshelf:menu', callback),
+  onOpenReminder: (callback) => subscribe('teachshelf:open-reminder', callback),
 };
 contextBridge.exposeInMainWorld('teachshelf', api);

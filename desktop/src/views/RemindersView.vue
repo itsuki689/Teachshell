@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Bell, BellOff, CalendarClock, Clock, Plus, Terminal, Trash2 } from 'lucide-vue-next';
 import ReminderEditor from '../components/ReminderEditor.vue';
 import { useLibrary } from '../stores/library';
+import { useLibraryCatalog } from '../stores/library-catalog';
 import { dateMs } from '../../shared/model';
 import {
   CUSTOM_DEADLINE_SOURCE,
@@ -13,7 +14,9 @@ import {
 import type { ReminderRule, ReminderStatus } from '../../shared/reminders';
 
 const store = useLibrary(),
+  catalog = useLibraryCatalog(),
   api = window.teachshelf;
+const primary = computed(() => catalog.items.find((entry) => entry.currentSemester));
 const settings = computed(() => readReminderSettings(store.state.reminders));
 const status = ref<ReminderStatus>(),
   statusError = ref(''),
@@ -72,7 +75,7 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', visibility);
 });
 watch(
-  () => store.snapshot?.revision,
+  () => [store.snapshot?.revision, catalog.current?.archived, primary.value?.id],
   () => {
     void refresh();
   },
@@ -153,7 +156,14 @@ async function testNotification() {
       <header class="reminder-heading">
         <div>
           <h1>提醒</h1>
-          <p>把时间与条件交给 Teachshell，在需要时收到系统通知。</p>
+          <p v-if="catalog.current?.archived">学期已归档，恢复学期后提醒规则才会生效。</p>
+          <p v-else-if="catalog.current?.currentSemester">
+            当前学期 · 切换资料库后仍按规则检查截止提醒。
+          </p>
+          <p v-else-if="primary">
+            这里的设置仅影响本库。「{{ primary.name }}」的截止提醒按该库规则运行。
+          </p>
+          <p v-else>指定当前学期后，切换资料库也能收到该学期的截止提醒。</p>
         </div>
         <div class="reminder-master">
           <span>启用提醒</span

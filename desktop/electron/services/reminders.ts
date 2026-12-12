@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import {
+  pendingReminders,
   readReminderSettings,
   reminderOccurrences,
   upcomingReminders,
@@ -180,6 +181,8 @@ export class ReminderRuntime {
     directory: string;
     supported: () => boolean;
     canRun?: () => boolean;
+    archived?: () => boolean;
+    deadlinesOnly?: boolean;
     deliver: (value: ScheduledReminder) => Promise<void>;
   };
   constructor(options: ReminderRuntime['options']) {
@@ -201,8 +204,13 @@ export class ReminderRuntime {
       return this.input;
     // Restoring a backup can change the workspace without changing the path or revision.
     if (this.input?.workspaceID !== workspaceID) this.resetSchedule();
-    const state = repo.reminderState;
-    this.input = { workspaceID, revision, state, settings: readReminderSettings(state.reminders) };
+    let state = repo.reminderState;
+    const settings = readReminderSettings(state.reminders);
+    if (this.options.deadlinesOnly) {
+      settings.rules = settings.rules.filter((rule) => rule.kind === 'planDeadline');
+      state = { ...state, timetableTerms: [], reminders: settings };
+    }
+    this.input = { workspaceID, revision, state, settings };
     return this.input;
   }
   private async load(root: string) {
@@ -259,7 +267,17 @@ export class ReminderRuntime {
       await this.persist();
     }
   }
+  get warning() {
+    return this.failure;
+  }
   status(): ReminderStatus {
+    if (this.options.archived?.())
+      return {
+        supported: this.options.supported(),
+        status: '此学期已归档，提醒已暂停',
+        upcoming: [],
+        ruleStatus: {},
+      };
     const { settings, state } = this.reminderInput(this.options.repository());
     return {
       supported: this.options.supported(),
@@ -286,12 +304,17 @@ export class ReminderRuntime {
     return this.busy;
   }
   private async check(now: number) {
+    if (this.options.archived?.()) {
+      this.resetSchedule();
+      return;
+    }
     const repo = this.options.repository(),
       { workspaceID, revision, state, settings } = this.reminderInput(repo);
     await this.load(repo.root);
     const current = () =>
       !this.controller.signal.aborted &&
       this.options.canRun?.() !== false &&
+      !this.options.archived?.() &&
       repo === this.options.repository() &&
       repo.workspaceID === workspaceID &&
       repo.revision === revision;
@@ -304,27 +327,36 @@ export class ReminderRuntime {
       return;
     }
     // On edits/library switches discard old work before delivering anything.
-    if (this.plannedRevision !== revision) {
+    if (
+      this.plannedRevision !== revision ||
+      now - this.plannedAt >= 15000 ||
+      now < this.plannedAt
+    ) {
       const previous = new Set(this.pending.map((item) => item.id));
-      this.pending = upcomingReminders(state, now - 60000).filter(
-        (item) => dateMs(item.fireAt) > now || previous.has(item.id),
-      );
+      this.pending = pendingReminders(state, now, previous);
       this.plannedAt = now;
       this.plannedRevision = revision;
     }
     for (const item of this.pending) {
       const due = dateMs(item.fireAt);
-      if (due > now || due < now - 60000 || this.runtime.sent[item.id] != null) continue;
+      if (due > now) continue;
+      if (this.runtime.sent[item.id] != null) {
+        // Older journals only kept the dispatch instant, even for long leads.
+        if (item.deadlineAt != null && this.runtime.sent[item.id] < item.deadlineAt)
+          this.runtime.sent[item.id] = item.deadlineAt;
+        continue;
+      }
+      const missed = due < now - 60000;
+      if (missed && (item.deadlineAt == null || item.deadlineAt < now)) continue;
       if (!current()) return;
-      this.runtime.sent[item.id] = now;
+      // Defer marking as sent until delivery succeeds. A switch or offline
+      // volume while checking the background index must not consume an alert.
+      await this.options.deliver(item);
+      // Keep each deadline through its actual due time plus a day. Repeating
+      // minute timers still expire after a day instead of growing for a week.
+      this.runtime.sent[item.id] = Math.max(now, item.deadlineAt ?? now);
       await this.persist();
       if (!current()) return;
-      await this.options.deliver(item);
-      if (!current()) return;
-    }
-    if (now - this.plannedAt >= 15000) {
-      this.pending = upcomingReminders(state, now);
-      this.plannedAt = now;
     }
     let changed = false;
     const scripts = settings.rules.filter((rule) => rule.enabled && rule.kind === 'python');
@@ -363,7 +395,7 @@ export class ReminderRuntime {
     }
     const valid = new Set(settings.rules.map((rule) => rule.id));
     for (const id of Object.keys(this.runtime.rules))
-      if (!valid.has(id)) {
+      if (!this.options.deadlinesOnly && !valid.has(id)) {
         delete this.runtime.rules[id];
         changed = true;
       }
@@ -430,5 +462,13 @@ export class ReminderRuntime {
   async cancelScripts() {
     this.scriptController?.abort();
     await this.pythonWork;
+  }
+  async leaveWorkspace() {
+    await Promise.allSettled([this.cancelScripts(), this.busy, this.writes]);
+    // The same root may be monitored in the background while another library
+    // is open. Reload its delivery journal even after a fast round trip.
+    this.identity = '';
+    this.input = undefined;
+    this.resetSchedule();
   }
 }

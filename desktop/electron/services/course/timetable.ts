@@ -303,7 +303,17 @@ export function importUndergraduateTimetable(
   if (schedule.warnings !== undefined)
     for (const warning of list(schedule.warnings, '课表提示无效', 1000)) textValue(warning, 10000);
   const terms = readTimetableTerms(state);
-  const existing = terms.find((t) => t.name === name);
+  // The first imported timetable supplies the school's actual term name.
+  // Its dates and section times come from the new semester wizard.
+  const existing =
+    terms.find((t) => t.name === name) ??
+    (terms.length === 1 &&
+    terms[0].semesterTemplate === true &&
+    !terms[0].meetings.length &&
+    !terms[0].cancellations.length &&
+    !terms[0].reschedules.length
+      ? terms[0]
+      : undefined);
   const term: TimetableTerm = existing ?? {
     id: newID(),
     name,
@@ -317,6 +327,10 @@ export function importUndergraduateTimetable(
     oldSessions = new Map<string, TimetableMeeting>(),
     importedCourses = new Map<string, string>(),
     sessions = new Set<string>();
+  if (term.semesterTemplate === true) {
+    term.name = name;
+    delete term.semesterTemplate;
+  }
   for (const m of term.meetings) {
     if (m.courseID && state.courses.some((c) => c.id === m.courseID))
       oldCourses.set(courseKey(m.courseCode, m.title, m.teacher), m.courseID);

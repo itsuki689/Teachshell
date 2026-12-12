@@ -14,7 +14,28 @@ const legacyEntry = z
     root: z.string().min(1),
   })
   .strict();
-const catalogEntry = legacyEntry.extend({ kind: libraryKind });
+export const semesterStatus = z.enum(['normal', 'current', 'archived']);
+const catalogEntry = legacyEntry.extend({
+  kind: libraryKind,
+  currentSemester: z.boolean().optional(),
+  archived: z.boolean().optional(),
+});
+
+export function setSemesterStatus(
+  records: LibraryEntry[],
+  entry: LibraryEntry,
+  status: z.infer<typeof semesterStatus>,
+) {
+  semesterStatus.parse(status);
+  if (entry.kind !== 'semester' && status !== 'normal')
+    throw new Error('仅学期资料库可以设置学期状态');
+  delete entry.currentSemester;
+  delete entry.archived;
+  if (status === 'current') {
+    for (const item of records) delete item.currentSemester;
+    entry.currentSemester = true;
+  } else if (status === 'archived') entry.archived = true;
+}
 
 function inferredKind(root: string): LibraryKind {
   // Only the previous app's generated semester directories encode a kind.
@@ -54,7 +75,12 @@ export function loadLibraries(raw: unknown, portableRoot?: string, legacy = fals
   const parsed = schema.array().safeParse(raw);
   if (!parsed.success) throw new Error('资料库列表损坏，请检查 desktop-settings.json');
   const records: LibraryEntry[] = [];
-  for (const entry of parsed.data) {
+  for (const entry of parsed.data as LibraryEntry[]) {
+    if (
+      ((entry.archived || entry.currentSemester) && entry.kind !== 'semester') ||
+      (entry.currentSemester && (entry.archived || records.some((item) => item.currentSemester)))
+    )
+      throw new Error('学期状态无效，最多只能指定一个当前学期');
     const root = resolvePortablePath(entry.root, portableRoot);
     if (!path.isAbsolute(root) || root.includes('\0') || path.resolve(root) !== root)
       throw new Error('资料库路径无效');
@@ -69,7 +95,7 @@ export function loadLibraries(raw: unknown, portableRoot?: string, legacy = fals
       )
     )
       throw new Error('资料库列表包含重复或嵌套的记录');
-    records.push({ id: entry.id, name, root, kind: entry.kind });
+    records.push({ ...entry, name, root });
   }
   if (legacy) {
     const initial = records.find(
@@ -97,7 +123,7 @@ export class LibraryDirectories {
   private profile: string;
   private pending = new Map<
     string,
-    { id: string; name: string; kind: LibraryKind; identity: string }
+    { id: string; name: string; kind: LibraryKind; identity: string; current: boolean }
   >();
   constructor(profile: string) {
     this.profile = profile;
@@ -133,10 +159,20 @@ export class LibraryDirectories {
     if (previous && previous === records[0] && previous.name === name && previous.root === root)
       return records;
     const kind = previous?.kind ?? reservation?.kind ?? inferredKind(root);
-    return [
-      { id: previous?.id ?? reservation?.id ?? randomUUID(), name, root, kind },
-      ...records.filter((item) => item !== previous),
+    const entry = {
+      ...previous,
+      id: previous?.id ?? reservation?.id ?? randomUUID(),
+      name,
+      root,
+      kind,
+    };
+    const result = [
+      entry,
+      ...records.filter((item) => item !== previous).map((item) => ({ ...item })),
     ];
+    // Do not change the old catalog until the new library is durably opened.
+    if (reservation?.current) setSemesterStatus(result, entry, 'current');
+    return result;
   }
 
   async validate(records: LibraryEntry[], input: string, allowMissing = false): Promise<string> {
@@ -190,8 +226,9 @@ export class LibraryDirectories {
     return root;
   }
 
-  async create(records: LibraryEntry[], input: string, kind: LibraryKind) {
+  async create(records: LibraryEntry[], input: string, kind: LibraryKind, current = false) {
     libraryKind.parse(kind);
+    if (current && kind !== 'semester') throw new Error('仅学期资料库可以设为当前学期');
     const name = this.name(records, input);
     const id = randomUUID();
     const root = await this.validate(records, path.join(this.profile, 'Libraries', id), true);
@@ -199,7 +236,7 @@ export class LibraryDirectories {
     if (!(await exists(parent))) await fs.mkdir(parent, { mode: 0o700 });
     await safeExternal(parent);
     await fs.mkdir(root, { mode: 0o700 });
-    this.pending.set(root, { id, name, kind, identity: await directoryIdentity(root) });
+    this.pending.set(root, { id, name, kind, current, identity: await directoryIdentity(root) });
     return root;
   }
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmSubmission, submissionHint } from '../composables/assignment-submission';
 import { computed, nextTick, ref } from 'vue';
 import type { StudyTask } from '../../shared/model';
 import type { TimetableOccurrence } from '../../shared/timetable';
@@ -114,7 +115,9 @@ const statusOperation = ref<{ event: PlanOccurrence; action: 'complete' | 'reope
 const statusScope = ref<'all' | 'thisOccurrence' | 'thisAndFuture'>('all');
 const statusTitle = computed(() =>
   statusOperation.value?.action === 'complete'
-    ? '完成计划'
+    ? statusOperation.value.event.task.kind === '作业'
+      ? '确认作业已提交？'
+      : '完成计划'
     : statusOperation.value?.action === 'reopen'
       ? '恢复待完成'
       : '取消计划',
@@ -122,6 +125,12 @@ const statusTitle = computed(() =>
 async function eventStatus(entry: ScheduleEvent, action: 'complete' | 'reopen' | 'cancel') {
   if (!entry.plan) return;
   if (!entry.plan.task.repeatRule && action !== 'cancel') {
+    if (
+      entry.plan.task.kind === '作业' &&
+      action === 'complete' &&
+      !(await confirmSubmission(entry.plan.task))
+    )
+      return;
     await store.change(
       () => api.setPlanStatus(entry.plan!.task.id, action, 'all'),
       '计划状态已更新',
@@ -254,6 +263,12 @@ async function applyStatus() {
     <Modal v-if="statusOperation" :title="statusTitle" @close="statusOperation = undefined"
       ><div class="form-stack">
         <p>{{ statusOperation.event.task.title }}</p>
+        <p
+          v-if="statusOperation.action === 'complete' && statusOperation.event.task.kind === '作业'"
+          class="field-note"
+        >
+          {{ submissionHint }}
+        </p>
         <label
           >作用范围<select v-choice v-model="statusScope" aria-label="作用范围">
             <option v-if="statusOperation.event.task.repeatRule" value="thisOccurrence">
@@ -273,7 +288,9 @@ async function applyStatus() {
           ><button class="primary" :disabled="!!store.busy" @click="applyStatus">
             {{
               statusOperation.action === 'complete'
-                ? '确认完成'
+                ? statusOperation.event.task.kind === '作业'
+                  ? '确认已提交'
+                  : '确认完成'
                 : statusOperation.action === 'cancel'
                   ? '确认取消'
                   : '恢复待完成'

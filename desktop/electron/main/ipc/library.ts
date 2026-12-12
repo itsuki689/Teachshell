@@ -2,11 +2,14 @@ import path from 'node:path';
 import { app, dialog, shell } from 'electron';
 import { z } from 'zod';
 import type { Snapshot, WorkspaceGuard } from '../../../shared/api.ts';
-import { libraryKind } from '../../services/storage/library-catalog.ts';
+import type { LibraryState } from '../../../shared/model.ts';
+import { libraryKind, semesterStatus } from '../../services/storage/library-catalog.ts';
+import { initialSemester, semesterSetup } from '../../services/storage/semester-setup.ts';
 import { copyLibrary, type Repository } from '../../services/storage/repository.ts';
 import type { SettingsService } from '../../services/storage/settings.ts';
-import { inspectRestoreSource, type RestoreSource } from '../../services/storage/upgrade-backup.ts';
-import { none, workspaceGuard, type IPCContext } from './context.ts';
+import type { RestoreSource } from '../../services/storage/upgrade-backup.ts';
+import { registerBackupIPC } from './backups.ts';
+import { none, type IPCContext } from './context.ts';
 
 export function openingSnapshot(repo: Repository, settings: SettingsService): Snapshot {
   const snapshot = repo.snapshot();
@@ -15,15 +18,21 @@ export function openingSnapshot(repo: Repository, settings: SettingsService): Sn
 }
 
 export function registerLibraryIPC(
-  { handle, getRepository, mainWindow, chooseDirectory, isUnavailable }: IPCContext,
+  context: IPCContext,
   settings: SettingsService,
-  switchLibrary: (root: string, workspaceID: string, newLibraryName?: string) => Promise<Snapshot>,
+  switchLibrary: (
+    root: string,
+    workspaceID: string,
+    newLibraryName?: string,
+    initial?: LibraryState,
+  ) => Promise<Snapshot>,
   restoreLibrary: (
     repo: Repository,
     source: RestoreSource,
     guard: WorkspaceGuard,
   ) => Promise<Snapshot>,
 ) {
+  const { handle, getRepository, mainWindow, chooseDirectory, isUnavailable } = context;
   handle('snapshot', none, () => openingSnapshot(getRepository(), settings));
   handle('revealLibrary', none, async () => {
     const error = await shell.openPath(getRepository().root);
@@ -40,12 +49,22 @@ export function registerLibraryIPC(
   handle('listLibraries', none, list);
   handle(
     'createLibrary',
-    z.tuple([libraryName, libraryKind, id]),
-    async (name, kind, workspace) => {
+    z.tuple([libraryName, libraryKind, id, semesterSetup.optional()]),
+    async (name, kind, workspace, setup) => {
       checkWorkspace(workspace);
-      const root = await settings.createLibraryDirectory(name, kind);
+      if (setup && kind !== 'semester') throw new Error('普通资料库不能配置学期');
+      const initial =
+        setup &&
+        initialSemester(
+          name,
+          setup,
+          setup.inheritPreferences || setup.schedule === 'inherit'
+            ? getRepository().state
+            : undefined,
+        );
+      const root = await settings.createLibraryDirectory(name, kind, setup?.current);
       try {
-        return await switchLibrary(root, workspace, name);
+        return await switchLibrary(root, workspace, name, initial);
       } finally {
         await settings.releaseLibraryDirectory(root);
       }
@@ -57,10 +76,10 @@ export function registerLibraryIPC(
   });
   handle(
     'updateLibrary',
-    z.tuple([id, libraryName, libraryKind, id]),
-    async (key, name, kind, workspace) => {
+    z.tuple([id, libraryName, libraryKind, id, semesterStatus.optional()]),
+    async (key, name, kind, workspace, status) => {
       checkWorkspace(workspace);
-      await settings.updateLibrary(key, name, kind);
+      await settings.updateLibrary(key, name, kind, status);
       checkWorkspace(workspace);
       return list();
     },
@@ -91,45 +110,5 @@ export function registerLibraryIPC(
     const root = await chooseDirectory('打开跨平台资料库');
     return root ? switchLibrary(root, workspace) : null;
   });
-  handle('restoreLibrary', z.tuple([workspaceGuard]), async (guard) => {
-    const repo = getRepository(),
-      workspace = repo.workspaceID;
-    const chosen = await dialog.showOpenDialog(mainWindow, {
-      title: '选择要还原的备份资料库',
-      properties: ['openDirectory', 'treatPackageAsDirectory'],
-    });
-    const source = chosen.filePaths[0];
-    if (chosen.canceled || !source) return null;
-    const confirmed = await inspectRestoreSource(source);
-    const missing = confirmed.integrity?.missingMaterialIDs.length;
-    const warning = missing
-      ? `\n备份时已有 ${missing} 份库内资料缺失。还原会保留这些资料的记录和关联，无法恢复缺失的文件。`
-      : '';
-    const decision = await dialog.showMessageBox(mainWindow, {
-      type: 'warning',
-      title: '还原备份',
-      message: '用此备份还原当前资料库？',
-      detail: `备份：${source}\n当前资料库：${repo.root}${warning}\n当前索引、资料及聊天将保留在 History 中。外部引用文件保持原位。`,
-      buttons: ['取消', '还原备份'],
-      defaultId: 0,
-      cancelId: 0,
-      noLink: true,
-    });
-    if (decision.response !== 1) return null;
-    if (repo !== getRepository() || workspace !== repo.workspaceID || isUnavailable())
-      throw new Error('资料库已切换，请重试');
-    return restoreLibrary(repo, confirmed, guard);
-  });
-  handle('backupLibrary', none, async () => {
-    const repo = getRepository();
-    const result = await dialog.showSaveDialog(mainWindow, {
-      title: '备份完整资料库',
-      defaultPath: path.join(
-        app.getPath('documents'),
-        '课屿备份-' + new Date().toISOString().slice(0, 10),
-      ),
-    });
-    if (repo !== getRepository()) throw new Error('资料库已切换，请重试');
-    return result.canceled || !result.filePath ? null : repo.backup(result.filePath);
-  });
+  registerBackupIPC(context, settings, switchLibrary, restoreLibrary);
 }

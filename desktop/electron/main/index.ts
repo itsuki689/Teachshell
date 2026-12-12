@@ -4,6 +4,7 @@ import { mkdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Appearance } from '../../shared/appearance.ts';
+import type { LibraryState } from '../../shared/model.ts';
 import type { Settings, Snapshot, WorkspaceGuard } from '../../shared/api.ts';
 import { observeScrollContact } from './scroll-contact.ts';
 import { createIPCContext, type IPCContext } from './ipc/context.ts';
@@ -157,7 +158,12 @@ async function watch() {
     post('changed', repo.snapshot());
   });
 }
-async function switchLibrary(root: string, expectedWorkspace: string, newLibraryName?: string) {
+async function switchLibrary(
+  root: string,
+  expectedWorkspace: string,
+  newLibraryName?: string,
+  initial?: LibraryState,
+) {
   const resolved = await fs.realpath(root);
   // Two directory dialogs may resolve together. Acquire ownership after the
   // asynchronous path check, before opening or closing either repository.
@@ -166,7 +172,7 @@ async function switchLibrary(root: string, expectedWorkspace: string, newLibrary
   if (resolved === repository.root) return repository.snapshot();
   switching = true;
   try {
-    pendingSwitch = activateLibrary(root, resolved, newLibraryName);
+    pendingSwitch = activateLibrary(root, resolved, newLibraryName, initial);
     return await pendingSwitch;
   } finally {
     pendingSwitch = undefined;
@@ -174,7 +180,12 @@ async function switchLibrary(root: string, expectedWorkspace: string, newLibrary
     post('plugins-changed', null);
   }
 }
-async function activateLibrary(root: string, resolved: string, newLibraryName?: string) {
+async function activateLibrary(
+  root: string,
+  resolved: string,
+  newLibraryName?: string,
+  initial?: LibraryState,
+) {
   aiConnectionTest.cancel();
   const previous = repository;
   const nextUpgrades = new DataUpgradeService(
@@ -194,6 +205,7 @@ async function activateLibrary(root: string, resolved: string, newLibraryName?: 
     await nextUpgrades.preflight(checked);
     next = await Repository.open(checked, {
       create: newLibraryName !== undefined,
+      initial,
       beforeLoad: (root, existing) => nextUpgrades.prepare(root, existing),
     });
     await nextUpgrades.complete();
@@ -502,7 +514,8 @@ async function start() {
   reminders = startReminders(
     workspace,
     () => mainWindow,
-    () => post('menu', 'reminders'),
+    (target) => (target ? post('open-reminder', target) : post('menu', 'reminders')),
+    () => settings.knownLibraries(),
     testRoot,
   );
   repository.onChanged = (snapshot) => {

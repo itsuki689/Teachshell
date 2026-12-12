@@ -190,6 +190,17 @@ export function meetingTimeRange(
     ? { start, end }
     : undefined;
 }
+export function timetableSectionCount(term?: TimetableTerm) {
+  return Math.min(
+    30,
+    Math.max(
+      11,
+      ...(term?.meetings ?? []).map((m) => m.startSection + m.sectionCount - 1),
+      ...(term?.reschedules ?? []).map((r) => r.meeting.startSection + r.meeting.sectionCount - 1),
+      ...(term?.sectionTimes ?? []).map((t) => t.section),
+    ),
+  );
+}
 export function timetableWeek(term: TimetableTerm, value: SwiftDate): number | undefined {
   try {
     if (

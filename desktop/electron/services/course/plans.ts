@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  assignmentProgressValues,
   assertID,
   requiredText,
   textValue,
@@ -150,6 +151,11 @@ function validateDetails(details: PlanDetails) {
 export function validatePlan(input: StudyTask, state: LibraryState): void {
   const plan = readPlan(input);
   identifier(plan.id);
+  if (
+    plan.assignmentProgress !== undefined &&
+    !assignmentProgressValues.includes(plan.assignmentProgress)
+  )
+    throw new Error('作业进度无效');
   requiredText(plan.title, 10000);
   for (const key of ['content', 'kind', 'location'] as const) textValue(plan[key], 100000);
   if (!['activity', 'fixed'].includes(plan.origin)) throw new Error('计划类型无效');
@@ -340,9 +346,27 @@ export function saveAdvancedPlan(
     )
       delete patch[key];
   const replacement = normalizePlan({ ...base, ...patch, id: id ?? base.id }, state);
+  // An occurrence's submission belongs only to that assignment. Splitting a
+  // series or turning a one-off into a series must not submit future work.
+  function preserveFirstSubmission(series: Plan) {
+    if (!series.repeatRule || series.kind !== '作业' || !parent) return;
+    const defaultProgress = parent.repeatRule ? parent.assignmentProgress : undefined;
+    const defaultCompletion = parent.repeatRule ? parent.completedAt : undefined;
+    const progress = series.assignmentProgress;
+    const completed = series.completedAt;
+    if (progress === defaultProgress && dateEquality(completed, defaultCompletion)) return;
+    put(series, 'assignmentProgress', defaultProgress);
+    put(series, 'completedAt', defaultCompletion);
+    editException(series, planAnchor(series), (e) => {
+      put(e, 'assignmentProgress', progress);
+      put(e, 'completedAt', completed);
+      if (!dateEquality(completed, defaultCompletion)) e.completedOverride = completed != null;
+    });
+  }
   if (scope === 'all') {
     if (parent) {
       replacement.exceptions = remapExceptions(replacement.exceptions, parent, replacement);
+      if (!parent.repeatRule) preserveFirstSubmission(replacement);
       if (parent.deadline != null && replacement.deadline == null)
         for (const e of replacement.exceptions) {
           delete e.deadline;
@@ -408,6 +432,7 @@ export function saveAdvancedPlan(
       next,
       replacement,
     );
+    preserveFirstSubmission(replacement);
     validatePlan(replacement, state);
     state.tasks[index] = replacement;
     return;
@@ -426,6 +451,7 @@ export function saveAdvancedPlan(
           future.exceptions.push({ ...structuredClone(old), originalDate: mapped });
       }
   }
+  preserveFirstSubmission(future);
   truncate(next, original!);
   validatePlan(next, state);
   validatePlan(future, state);
@@ -486,6 +512,7 @@ export function changePlanStatus(
       'archive',
       'unarchive',
       'resetOccurrence',
+      ...assignmentProgressValues,
     ].includes(status)
   )
     throw new Error('计划状态操作无效');
@@ -512,6 +539,26 @@ export function changePlanStatus(
     return;
   }
   const original = scope === 'all' ? undefined : requireOccurrence(next, originalDate);
+  if (status === 'working' || status === 'ready' || status === 'notStarted') {
+    if (next.repeatRule && scope !== 'thisOccurrence')
+      throw new Error('请为重复作业选择单次发生项');
+    const task = next.repeatRule ? planSnapshot(next, original!) : next;
+    if (task.kind !== '作业' || task.cancelledAt != null) throw new Error('请选择未取消的作业');
+    if (next.repeatRule) {
+      editException(next, original!, (e) => {
+        e.assignmentProgress = status;
+        delete e.completedAt;
+        if (next.completedAt != null) e.completedOverride = false;
+        else delete e.completedOverride;
+      });
+    } else {
+      next.assignmentProgress = status;
+      delete next.completedAt;
+    }
+    validatePlan(next, state);
+    state.tasks[index] = next;
+    return;
+  }
   if (status === 'resetOccurrence') {
     if (scope !== 'thisOccurrence') throw new Error('恢复原安排需要选择单次发生项');
     if (next.repeatRule)
@@ -519,6 +566,7 @@ export function changePlanStatus(
     else {
       delete next.cancelledAt;
       delete next.completedAt;
+      delete next.assignmentProgress;
     }
     state.tasks[index] = next;
     return;

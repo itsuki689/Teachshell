@@ -280,9 +280,11 @@ export class Repository {
     input: string,
     {
       create = false,
+      initial,
       beforeLoad,
     }: {
       create?: boolean;
+      initial?: LibraryState;
       beforeLoad?: (root: string, existing: boolean) => Promise<void>;
     } = {},
   ): Promise<Repository> {
@@ -311,7 +313,11 @@ export class Repository {
       if (!(await exists(index))) {
         if (await exists(await safePath(root, 'library.json.bak', true)))
           throw new Error('主索引丢失但存在备份，拒绝创建空资料库');
-        await atomicWrite(root, 'library.json', JSON.stringify(emptyLibrary(), null, 2) + '\n');
+        await atomicWrite(
+          root,
+          'library.json',
+          JSON.stringify(initial ?? emptyLibrary(), null, 2) + '\n',
+        );
         await atomicWrite(root, marker, JSON.stringify({ version: 1 }));
       }
       await recoverBackupRestore(root);
@@ -1234,6 +1240,8 @@ export async function copyLibrary(
   const verified = integrity ? new Map<string, string>() : undefined;
   await fs.mkdir(to, { recursive: true });
   const before = await fs.readFile(await safePath(from, 'library.json', true), 'utf8');
+  if (confirmed?.indexSHA256 && digest(before) !== confirmed.indexSHA256)
+    throw new Error('备份索引已变化，请重新预览');
   const state = decodeLibrary(JSON.parse(before));
   const stage = path.join(path.dirname(to), '.teachshelf-import-' + randomUUID());
   await fs.mkdir(stage, { mode: 0o700 });

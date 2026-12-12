@@ -23,6 +23,7 @@ const props = defineProps<{
     initialDate?: string;
     initialCourseID?: string;
     initialMaterialIDs?: string[];
+    creatingAssignment?: boolean;
     initialPreset?: 'timed' | 'unscheduled' | 'linked' | 'empty' | 'allDay';
     initialStart?: string;
     initialEnd?: string;
@@ -167,7 +168,7 @@ function values() {
   return {
     title: form.title,
     content: form.content,
-    kind: form.kind,
+    kind: form.kind.trim(),
     courseID: form.courseID || null,
     materialIDs: [...form.materialIDs],
     startsAt: seconds(form.hasExecutionTime ? form.startsAt : lastValidStart),
@@ -326,7 +327,10 @@ async function save() {
 }
 </script>
 <template>
-  <Modal :width="650" :title="task ? '编辑计划' : '新建计划'" @close="close"
+  <Modal
+    :width="650"
+    :title="task ? '编辑计划' : creatingAssignment ? '新建作业' : '新建计划'"
+    @close="close"
     ><form class="form-stack" :inert="saving" @submit.prevent="save">
       <div v-if="occurrence && task?.repeatRule" class="scope-editor">
         <label
@@ -359,6 +363,9 @@ async function save() {
           </select></label
         >
       </div>
+      <p v-if="form.kind.trim() === '作业'" class="field-note">
+        可在作业中心记录进度。「已完成待提交」仍会提醒，确认提交后停止提醒。
+      </p>
       <label
         >计划类型<select v-choice v-model="form.origin" aria-label="计划类型" :disabled="single">
           <option value="activity">活动计划</option>

@@ -20,7 +20,7 @@ import HomeworkActions from '../components/HomeworkActions.vue';
 import type { HomeworkAction } from '../components/HomeworkActions.vue';
 const api = window.teachshelf,
   store = useLibrary(),
-  course = ref(store.courseID ?? ''),
+  course = ref(store.homeworkCourse ?? ''),
   relative = ref(''),
   listing = ref<HomeworkListing>(),
   editing = ref<HomeworkEntry | null | undefined>(undefined),

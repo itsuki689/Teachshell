@@ -1,3 +1,4 @@
+import { assignmentProgressValues } from '../../../shared/model.ts';
 import type { DesktopAPI } from '../../../shared/api.ts';
 import fs from 'node:fs/promises';
 import { clipboard, ClipboardItem, dialog, nativeImage } from 'electron';
@@ -165,11 +166,14 @@ export function registerPlanIPC({ handle, guarded, getRepository, mainWindow }: 
         'archive',
         'unarchive',
         'resetOccurrence',
+        ...assignmentProgressValues,
       ]),
       planScope.optional(),
       scheduleDate.optional(),
+      workspaceGuard.optional(),
     ]),
-    (id, action, scope, date) => getRepository().setPlanStatus(id, action, scope, date),
+    (id, action, scope, date, guard) =>
+      guarded(guard, (repo) => repo.setPlanStatus(id, action, scope, date)),
   );
   handle(
     'deletePlan',

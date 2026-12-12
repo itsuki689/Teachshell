@@ -9,19 +9,43 @@ import {
   Pencil,
   Plus,
 } from 'lucide-vue-next';
-import type { LibraryEntry, LibraryKind, Snapshot } from '../../shared/api';
+import type {
+  LibraryEntry,
+  LibraryKind,
+  Snapshot,
+  SemesterStatus,
+  SemesterSetup,
+} from '../../shared/api';
 import { useUnsavedCloseGuard } from '../composables/useUnsavedCloseGuard';
 import { useLibrary } from '../stores/library';
+import { useWorkspaceUI } from '../stores/workspace-ui';
 import { libraryKindLabels, useLibraryCatalog } from '../stores/library-catalog';
 import Modal from './Modal.vue';
 
 const api = window.teachshelf;
 const store = useLibrary();
+const ui = useWorkspaceUI();
 const catalog = useLibraryCatalog();
 const workspace = store.workspaceID!;
 const editing = ref<LibraryEntry | null>();
 const name = ref('');
 const kind = ref<LibraryKind>('general');
+const status = ref<SemesterStatus>('normal');
+const monday = ref('');
+const weekCount = ref(20);
+const schedule = ref<SemesterSetup['schedule']>('none');
+const inheritPreferences = ref(false);
+const importAfterCreation = ref(false);
+const primary = computed(() => catalog.items.find((entry) => entry.currentSemester));
+const priorSchedule = computed(() =>
+  store.state.timetableTerms.find(
+    (term) => Array.isArray(term.sectionTimes) && term.sectionTimes.length,
+  ),
+);
+function initialStatus(item?: LibraryEntry | null): SemesterStatus {
+  if (!item && !primary.value) return 'current';
+  return item?.archived ? 'archived' : item?.currentSemester ? 'current' : 'normal';
+}
 const input = ref<HTMLInputElement>();
 const pending = ref(false);
 const error = ref('');
@@ -30,7 +54,8 @@ const dirty = computed(
   () =>
     editing.value !== undefined &&
     (name.value.trim() !== (editing.value?.name ?? '') ||
-      kind.value !== (editing.value?.kind ?? 'general')),
+      kind.value !== (editing.value?.kind ?? 'general') ||
+      (kind.value === 'semester' && status.value !== initialStatus(editing.value))),
 );
 useUnsavedCloseGuard(() => dirty.value || pending.value);
 
@@ -39,6 +64,12 @@ async function edit(item: LibraryEntry | null) {
   editing.value = item;
   name.value = item?.name ?? '';
   kind.value = item?.kind ?? 'general';
+  status.value = initialStatus(item);
+  monday.value = '';
+  weekCount.value = 20;
+  schedule.value = 'none';
+  inheritPreferences.value = false;
+  importAfterCreation.value = false;
   await nextTick();
   input.value?.select();
 }
@@ -53,7 +84,7 @@ async function cancel() {
   else editing.value = undefined;
   error.value = '';
 }
-async function perform(action: () => Promise<void>) {
+async function perform(action: () => Promise<unknown>) {
   if (disabled.value || workspace !== store.workspaceID) return;
   pending.value = true;
   error.value = '';
@@ -75,6 +106,7 @@ async function activate(open: () => Promise<Snapshot>) {
   if (store.workspaceID === next.workspaceID) {
     catalog.visible = false;
     store.status = '已切换资料库';
+    return next;
   }
 }
 function switchTo(item: LibraryEntry) {
@@ -86,11 +118,94 @@ function save() {
   const type = kind.value;
   if (!dirty.value || !title) return;
   void perform(async () => {
-    if (!item) return activate(() => api.createLibrary(title, type, workspace));
-    const result = await api.updateLibrary(item.id, title, type, workspace);
+    const mode = type === 'semester' ? status.value : 'normal';
+    if (mode === 'current' && primary.value && primary.value.id !== item?.id) {
+      if (
+        !(await store.confirm(
+          '更换当前学期？',
+          '「' +
+            primary.value.name +
+            '」将停止跨库截止提醒，改为持续提醒「' +
+            title +
+            '」的截止事项。',
+          '更换当前学期',
+        ))
+      )
+        return;
+    }
+    if (!item) {
+      const setup =
+        type === 'semester'
+          ? {
+              current: mode === 'current',
+              monday: monday.value || undefined,
+              weekCount: weekCount.value,
+              schedule: schedule.value,
+              inheritPreferences: inheritPreferences.value,
+            }
+          : undefined;
+      const shouldImport = setup && importAfterCreation.value;
+      const opened = await activate(() => api.createLibrary(title, type, workspace, setup));
+      if (
+        opened &&
+        shouldImport &&
+        (await ui.openSchedule('week')) &&
+        store.workspaceID === opened.workspaceID
+      ) {
+        const imported = await store.run(() => api.importTimetable());
+        if (imported && store.workspaceID === opened.workspaceID) {
+          store.accept(imported.snapshot);
+          ui.timetableTermID = imported.summary.termID;
+          store.status = '已导入 ' + imported.summary.meetingsImported + ' 个上课时段';
+        }
+      }
+      return;
+    }
+    if (mode === 'archived' && !item.archived) {
+      const summary =
+        item.id === catalog.current?.id ? archiveSummary() : '可先切换到该库，核对待交作业并备份。';
+      if (
+        !(await store.confirm(
+          '归档「' + item.name + '」？',
+          summary + '\n归档会暂停此库的全部提醒。资料仍可编辑，可随时恢复学期。',
+          '归档学期',
+        ))
+      )
+        return;
+    } else if (item.currentSemester && mode === 'normal') {
+      if (
+        !(await store.confirm(
+          '取消当前学期？',
+          '切换到其他资料库后，「' + item.name + '」将停止发送截止提醒。',
+          '取消指定',
+        ))
+      )
+        return;
+    }
+    const result = await api.updateLibrary(item.id, title, type, workspace, mode);
     if (store.workspaceID === workspace) catalog.items = result;
     editing.value = undefined;
   });
+}
+function archiveSummary() {
+  const { tasks, materials, courses } = store.state;
+  const pending = tasks.filter(
+    (task) =>
+      task.kind === '作业' &&
+      task.completionRequired !== false &&
+      task.completedAt == null &&
+      task.cancelledAt == null &&
+      task.archivedAt == null,
+  );
+  return (
+    '未结束的作业计划 ' +
+    pending.length +
+    ' 项（重复计划按组计），未归档课程 ' +
+    courses.filter((c) => !c.isArchived).length +
+    ' 门，标记缺失的资料 ' +
+    materials.filter((m) => m.isMissing).length +
+    ' 份。'
+  );
 }
 function forget(item: LibraryEntry) {
   void perform(async () => {
@@ -99,7 +214,9 @@ function forget(item: LibraryEntry) {
         '从列表移除资料库？',
         '「' +
           item.name +
-          '」及其所有文件会保留在原位置。以后可通过“打开已有资料库”重新添加。\n' +
+          '」及其所有文件会保留在原位置。' +
+          (item.currentSemester ? '移除后将停止跨库提醒。' : '') +
+          '以后可通过“打开已有资料库”重新添加。\n' +
           item.root,
         '从列表移除',
       ))
@@ -123,7 +240,13 @@ function openExisting() {
     @close="cancel"
   >
     <div v-if="editing === undefined" class="library-picker">
-      <p class="field-note">每个资料库单独保存课程、资料和计划。只有当前资料库会发送提醒。</p>
+      <p class="field-note">
+        {{
+          primary
+            ? '切换到其他库后，「' + primary.name + '」仍按设置发送截止提醒。'
+            : '编辑学期资料库可指定当前学期，切换资料库后也能收到该学期的截止提醒。'
+        }}
+      </p>
       <div v-if="catalog.items.length" class="library-list" :aria-busy="catalog.loading">
         <div
           v-for="item in catalog.items"
@@ -145,20 +268,22 @@ function openExisting() {
               <span class="entry-heading">
                 <strong>{{ item.name }}</strong>
                 <small>{{ libraryKindLabels[item.kind] }}</small>
+                <small v-if="item.currentSemester" class="pinned">当前学期</small>
+                <small v-if="item.archived">已归档</small>
               </span>
               <span class="library-path" dir="rtl"
                 ><bdi dir="ltr">{{ item.root }}</bdi></span
               >
             </span>
             <span v-if="item.id === catalog.current?.id" class="switch-label"
-              ><Check :size="15" />当前</span
+              ><Check :size="15" />已打开</span
             >
             <span v-else class="switch-label">切换</span>
           </component>
           <button
             class="icon-button"
             :aria-label="'编辑 ' + item.name"
-            title="编辑资料库名称和类型"
+            title="编辑名称、类型与学期状态"
             :disabled="disabled"
             @click="edit(item)"
           >
@@ -213,7 +338,77 @@ function openExisting() {
           </label>
         </div>
       </fieldset>
-      <p class="field-note">
+      <template v-if="kind === 'semester'">
+        <template v-if="!editing">
+          <div class="form-row">
+            <label
+              >第一周周一（可稍后设置）<input
+                v-model="monday"
+                type="date"
+                min="1900-01-01"
+                max="9999-12-31"
+                :disabled="disabled"
+            /></label>
+            <label
+              >教学周数<input
+                v-model.number="weekCount"
+                type="number"
+                required
+                min="1"
+                max="60"
+                :disabled="disabled"
+            /></label>
+          </div>
+          <label
+            >节次作息
+            <select v-choice v-model="schedule" :disabled="disabled">
+              <option value="none">稍后设置</option>
+              <option value="undergraduate">本科作息（11 节）</option>
+              <option v-if="priorSchedule" value="inherit">
+                沿用「{{ priorSchedule.name }}」的作息
+              </option>
+            </select>
+          </label>
+          <label class="check-label"
+            ><input
+              type="checkbox"
+              v-model="inheritPreferences"
+              :disabled="disabled"
+            />沿用当前库的外观及通用计划提醒规则</label
+          >
+          <label class="check-label"
+            ><input type="checkbox" v-model="importAfterCreation" :disabled="disabled" />创建后导入
+            JSON 课表</label
+          >
+          <label class="check-label"
+            ><input
+              type="checkbox"
+              v-model="status"
+              true-value="current"
+              false-value="normal"
+              :disabled="disabled"
+            />设为当前学期</label
+          >
+        </template>
+        <label v-else
+          >学期状态
+          <select v-choice v-model="status" aria-label="学期状态" :disabled="disabled">
+            <option value="current">当前学期</option>
+            <option value="normal">{{ editing.archived ? '恢复学期' : '仅打开时提醒' }}</option>
+            <option value="archived">归档学期</option>
+          </select>
+        </label>
+        <p class="field-note">
+          {{
+            status === 'current'
+              ? '应用运行时，切换到其他资料库后仍会检查此库的截止提醒。'
+              : status === 'archived'
+                ? '暂停此库所有提醒，保留课程、计划和文件。'
+                : '仅在打开此资料库时检查提醒。'
+          }}
+        </p>
+      </template>
+      <p v-else class="field-note">
         {{
           editing
             ? '名称和类型只保存在本机。更改类型会保留全部内容和文件位置。'
@@ -239,6 +434,16 @@ function openExisting() {
   margin: 14px 0;
   border-radius: 10px;
   border: 1px solid var(--border);
+}
+.entry-heading small {
+  flex-shrink: 0;
+}
+.entry-heading .pinned {
+  color: var(--accent);
+  font-weight: 600;
+}
+.field-note {
+  overflow-wrap: anywhere;
 }
 .library-row {
   display: flex;
@@ -299,7 +504,8 @@ small {
   align-items: center;
   gap: 4px;
   justify-content: center;
-  width: 50px;
+  width: 58px;
+  flex-shrink: 0;
   color: var(--accent);
   font-weight: 550;
   font-size: 12px;

@@ -14,6 +14,7 @@ import type {
   ReminderRule,
   ReminderSettings,
   ReminderStatus,
+  ReminderTarget,
   ReminderPythonResult,
 } from './reminders';
 export type { LoginStatus } from '../electron/services/website/login-session';
@@ -30,12 +31,44 @@ import type {
 } from './timetable';
 import type { Course, LibraryState, Material, MaterialFolder, StudyTask } from './model';
 export type LibraryKind = 'general' | 'semester';
+export type SemesterStatus = 'normal' | 'current' | 'archived';
+export interface SemesterSetup {
+  current: boolean;
+  monday?: string;
+  weekCount: number;
+  schedule: 'none' | 'undergraduate' | 'inherit';
+  inheritPreferences: boolean;
+}
 /** Names and kinds are local catalog metadata. Neither changes the library on disk. */
 export interface LibraryEntry {
   id: string;
   name: string;
   root: string;
   kind: LibraryKind;
+  currentSemester?: boolean;
+  archived?: boolean;
+}
+export interface BackupPreview {
+  token: string;
+  path: string;
+  name: string;
+  kind: LibraryKind;
+  courses: number;
+  materials: number;
+  tasks: number;
+  external: number;
+  mounts: number;
+  missing: number;
+  createdAt?: string;
+}
+export interface BackupResult {
+  id: string;
+  name: string;
+  path?: string;
+  error?: string;
+  external?: number;
+  mounts?: number;
+  missing?: number;
 }
 export interface Snapshot {
   root: string;
@@ -241,16 +274,31 @@ export interface DesktopAPI {
   importLibrary(): Promise<Snapshot | null>;
   openLibrary(): Promise<Snapshot | null>;
   listLibraries(): Promise<LibraryEntry[]>;
-  createLibrary(name: string, kind: LibraryKind, workspaceID: string): Promise<Snapshot>;
+  createLibrary(
+    name: string,
+    kind: LibraryKind,
+    workspaceID: string,
+    setup?: SemesterSetup,
+  ): Promise<Snapshot>;
   switchLibrary(id: string, workspaceID: string): Promise<Snapshot>;
   updateLibrary(
     id: string,
     name: string,
     kind: LibraryKind,
     workspaceID: string,
+    status?: SemesterStatus,
   ): Promise<LibraryEntry[]>;
   forgetLibrary(id: string, workspaceID: string): Promise<LibraryEntry[]>;
   backupLibrary(): Promise<string | null>;
+  backupLibraries(ids: string[], workspaceID: string): Promise<BackupResult[] | null>;
+  backupHistory(): Promise<Record<string, string>>;
+  previewBackup(workspaceID: string): Promise<BackupPreview | null>;
+  restoreLibraryCopy(
+    token: string,
+    name: string,
+    kind: LibraryKind,
+    workspaceID: string,
+  ): Promise<Snapshot>;
   restoreLibrary(guard: WorkspaceGuard): Promise<Snapshot | null>;
   importTimetable(
     proposalID?: string,
@@ -326,6 +374,7 @@ export interface DesktopAPI {
     action: PlanStatus,
     scope?: PlanEditScope,
     originalDate?: SwiftDate,
+    guard?: WorkspaceGuard,
   ): Promise<Snapshot>;
   deletePlan(id: string, scope?: PlanEditScope, originalDate?: SwiftDate): Promise<Snapshot>;
   saveTask(task: Partial<StudyTask> & { title: string }): Promise<Snapshot>;
@@ -380,6 +429,7 @@ export interface DesktopAPI {
   onChanged(callback: (snapshot: Snapshot) => void): () => void;
   onChat(callback: (event: ChatEvent) => void): () => void;
   onMenu(callback: (action: string) => void): () => void;
+  onOpenReminder(callback: (target: ReminderTarget) => void): () => void;
 }
 declare global {
   interface Window {

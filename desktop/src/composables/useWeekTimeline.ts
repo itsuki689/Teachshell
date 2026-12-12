@@ -2,6 +2,7 @@ import { computed, ref, watch, onUnmounted } from 'vue';
 import { dateMs, SWIFT_EPOCH_MS } from '../../shared/model';
 import { scheduleWeekDays, shiftScheduleDay } from '../../shared/schedule';
 import {
+  timetableSectionCount,
   shanghaiDay,
   meetingTimeRange,
   isScheduled,
@@ -98,19 +99,7 @@ export function useWeekTimeline({
   // It must not project and lay out all three mounted weeks again.
   const weekAnchor = computed(() => scheduleWeekDays(displayDay.value)[0]);
   const days = computed(() => makeDays(weekAnchor.value));
-  const sections = computed(() =>
-    Math.min(
-      30,
-      Math.max(
-        11,
-        ...(term.value?.meetings ?? []).map((m) => m.startSection + m.sectionCount - 1),
-        ...(term.value?.reschedules ?? []).map(
-          (r) => r.meeting.startSection + r.meeting.sectionCount - 1,
-        ),
-        ...(term.value?.sectionTimes ?? []).map((t) => t.section),
-      ),
-    ),
-  );
+  const sections = computed(() => timetableSectionCount(term.value));
   const timeline = computed(() =>
     scheduleTimeline(viewportHeight.value, sections.value, term.value?.sectionTimes ?? []),
   );

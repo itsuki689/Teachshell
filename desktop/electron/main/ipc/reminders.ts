@@ -4,18 +4,21 @@ import { app, dialog, Notification, shell, type BrowserWindow } from 'electron';
 import { z } from 'zod';
 import { swiftNow } from '../../../shared/model.ts';
 import { readReminderSettings, validateReminderRule } from '../../../shared/reminders.ts';
-import type { ReminderRule, ScheduledReminder } from '../../../shared/reminders.ts';
+import type { LibraryEntry } from '../../../shared/api.ts';
+import type { ReminderRule, ReminderTarget, ScheduledReminder } from '../../../shared/reminders.ts';
 import {
   ReminderRuntime,
   evaluateReminderPython,
   reminderPythonContext,
 } from '../../services/reminders.ts';
+import { backgroundSemester, SemesterReminders } from '../../services/semester-reminders.ts';
 import { none, workspaceGuard, type IPCContext, type WorkspaceAccess } from './context.ts';
 
 export function startReminders(
   { getRepository, isUnavailable }: WorkspaceAccess,
   getWindow: () => BrowserWindow,
-  openReminders: () => void,
+  openReminders: (target?: ReminderTarget) => void,
+  libraries: () => LibraryEntry[],
   testRoot?: string,
 ) {
   const reminderTests = new Map<AbortController, Promise<unknown>>();
@@ -24,12 +27,13 @@ export function startReminders(
     await Promise.allSettled([...reminderTests.values()]);
   }
   const activeNotifications = new Set<Notification>();
-  async function deliverReminder(value: ScheduledReminder) {
+  const activeLibrary = () => libraries().find((entry) => entry.root === getRepository().root);
+  async function deliverReminder(value: ScheduledReminder, owner = activeLibrary()) {
     if (!Notification.isSupported()) throw new Error('当前系统不支持桌面通知');
     if (testRoot) return;
     const workspaceID = getRepository().workspaceID;
     const notification = new Notification({
-      title: value.title,
+      title: owner && value.plan ? `${owner.name} · ${value.title}` : value.title,
       body: value.body,
       silent: !value.sound,
     });
@@ -37,10 +41,17 @@ export function startReminders(
     notification.on('close', () => activeNotifications.delete(notification));
     notification.on('failed', () => activeNotifications.delete(notification));
     notification.on('click', () => {
-      if (isUnavailable() || getRepository().workspaceID !== workspaceID) return;
+      if (isUnavailable()) return;
+      const target = owner && value.plan ? { libraryID: owner.id, ...value.plan } : undefined;
+      if (
+        target &&
+        !libraries().some((entry) => entry.id === owner?.id && entry.root === owner.root)
+      )
+        return;
+      if (!target && getRepository().workspaceID !== workspaceID) return;
       getWindow()?.show();
       getWindow()?.focus();
-      openReminders();
+      openReminders(target);
     });
     notification.show();
   }
@@ -62,19 +73,36 @@ export function startReminders(
       throw new Error('资料库已切换或正在关闭，请重试');
     await reminderRuntime.trust(rule);
   }
-  const reminderRuntime = new ReminderRuntime({
-    repository: getRepository,
+  const common = {
     directory: path.join(app.getPath('userData'), 'reminder-runtime'),
     supported: () => Notification.isSupported(),
-    canRun: () => !isUnavailable(),
     deliver: deliverReminder,
+  };
+  const reminderRuntime = new ReminderRuntime({
+    ...common,
+    repository: getRepository,
+    archived: () => !!activeLibrary()?.archived,
+    canRun: () => !isUnavailable(),
   });
+  const semester = new SemesterReminders({
+    ...common,
+    semester: () =>
+      isUnavailable() ? undefined : backgroundSemester(libraries(), getRepository().root),
+  });
+  // Both clocks resume on the first tick after sleep. Do not wait for a
+  // background disk probe before checking the open repository.
   const reminderTimer = setInterval(() => {
-    if (!isUnavailable()) void reminderRuntime.tick();
+    if (isUnavailable()) return;
+    void reminderRuntime.tick();
+    void semester.tick();
   }, 1000);
   reminderTimer.unref();
   function registerIPC({ handle, guarded }: IPCContext) {
-    handle('reminderStatus', none, () => reminderRuntime.status());
+    handle('reminderStatus', none, () => {
+      const status = reminderRuntime.status();
+      if (status.supported && semester.status) status.status += ' · ' + semester.status;
+      return status;
+    });
     handle('saveReminders', z.tuple([z.unknown(), workspaceGuard]), async (input, guard) => {
       const active = getRepository();
       const value = readReminderSettings(input);
@@ -138,10 +166,18 @@ export function startReminders(
   return {
     registerIPC,
     cancelScripts: () =>
-      Promise.allSettled([cancelReminderTests(), reminderRuntime.cancelScripts()]),
+      Promise.allSettled([
+        cancelReminderTests(),
+        reminderRuntime.leaveWorkspace(),
+        semester.suspend(),
+      ]),
     stop() {
       clearInterval(reminderTimer);
-      return Promise.allSettled([cancelReminderTests(), reminderRuntime.stop()]);
+      return Promise.allSettled([
+        cancelReminderTests(),
+        reminderRuntime.stop(),
+        semester.suspend(),
+      ]);
     },
   };
 }

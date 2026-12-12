@@ -9,6 +9,7 @@ const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 const integritySchema = z.object({
   indexSHA256: sha256,
   materialsSHA256: sha256,
+  contentSHA256: sha256.optional(),
   missingMaterialIDs: z.array(z.string().length(36)),
 });
 const manifestSchema = z.discriminatedUnion('format', [
@@ -18,6 +19,7 @@ const manifestSchema = z.discriminatedUnion('format', [
 export type RestoreSource = {
   path: string;
   manifestSHA256?: string;
+  indexSHA256?: string;
   integrity?: z.infer<typeof integritySchema>;
 };
 
@@ -77,6 +79,21 @@ export async function upgradeIntegrity(root: string, verified: ReadonlyMap<strin
   return { state, integrity: { indexSHA256, materialsSHA256, missingMaterialIDs } };
 }
 
+// Also cover homework, chat, version history and unindexed files in multi-library backups.
+// Normalize path spelling across APFS and NTFS. The marker and transient caches are regenerated.
+export function backupContentDigest(root: string, verified: ReadonlyMap<string, string>) {
+  const files: string[] = [];
+  for (const [file, hash] of verified) {
+    const relative = path.relative(root, file).split(path.sep).join('/').normalize('NFC');
+    // Browsing a saved copy can create or change folder metadata. Explicitly
+    // managed files are always checked separately in upgradeIntegrity.
+    if (/^(\.DS_Store|Thumbs\.db)$/i.test(path.basename(file))) continue;
+    if (/^(files|HomeworkFiles|History)\//.test(relative) || relative === '.desktop-chat.json')
+      files.push(JSON.stringify([relative, hash]));
+  }
+  return digest(JSON.stringify(files.sort()));
+}
+
 /** Apply missing flags to the private restoration stage only, before any schema migration. */
 export async function prepareUpgradeRestore(
   stage: string,
@@ -86,6 +103,7 @@ export async function prepareUpgradeRestore(
   const { state, integrity: actual } = await upgradeIntegrity(stage, verified);
   if (
     actual.indexSHA256 !== expected.indexSHA256 ||
+    (expected.contentSHA256 && backupContentDigest(stage, verified) !== expected.contentSHA256) ||
     actual.materialsSHA256 !== expected.materialsSHA256 ||
     JSON.stringify(actual.missingMaterialIDs) !== JSON.stringify(expected.missingMaterialIDs)
   )

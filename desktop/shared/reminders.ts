@@ -28,7 +28,16 @@ export interface ReminderSettings {
   rules: ReminderRule[];
   [key: string]: unknown;
 }
+/** The occurrence anchor survives an individual reschedule. Never parse a display title or date. */
+export interface ReminderTarget {
+  libraryID: string;
+  planID: string;
+  originalDate: number;
+}
 export interface ScheduledReminder {
+  plan?: Omit<ReminderTarget, 'libraryID'>;
+  /** Actual deadline in Unix milliseconds, including the 23:59 all-day convention. */
+  deadlineAt?: number;
   id: string;
   ruleID: string;
   fireAt: SwiftDate;
@@ -170,6 +179,7 @@ export function reminderOccurrences(
     {
       id: string;
       planID?: string;
+      originalDate?: number;
       courseID?: string;
       title: string;
       at: number;
@@ -219,6 +229,7 @@ export function reminderOccurrences(
       values.set(event.id, {
         id: event.id,
         planID: event.plan?.task.id,
+        originalDate: event.plan?.originalDate,
         courseID: event.plan?.task.courseID ?? event.meeting?.meeting.courseID,
         title: event.title,
         at,
@@ -247,6 +258,45 @@ export function upcomingReminders(
   now = Date.now(),
   limit = 60,
 ): ScheduledReminder[] {
+  return projectReminders(state, now, limit);
+}
+
+/**
+ * Rebuild from live plans on startup, workspace changes and after sleep. The normal
+ * preview stays future-only. A missed advance alert remains useful until the deadline;
+ * late alerts and non-deadline events keep the short delivery grace period.
+ */
+export function pendingReminders(
+  state: LibraryState,
+  now: number,
+  previous: ReadonlySet<string>,
+): ScheduledReminder[] {
+  return projectReminders(state, now, 60, previous);
+}
+
+function catchUpBody(deadline: number, now: number, detail: string) {
+  const remaining = Math.ceil((deadline - now) / 60000);
+  let timing = remaining ? `距截止还有 ${remaining} 分钟` : '现在截止';
+  if (remaining > 60)
+    timing =
+      '截止时间 ' +
+      new Date(deadline).toLocaleString('zh-CN', {
+        timeZone: 'Asia/Shanghai',
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+  return ['补提醒', timing, detail].filter(Boolean).join(' · ');
+}
+
+function projectReminders(
+  state: LibraryState,
+  now: number,
+  limit: number,
+  previous?: ReadonlySet<string>,
+): ScheduledReminder[] {
   const settings = readReminderSettings(state.reminders);
   if (!settings.enabled) return [];
   const rules = settings.rules.filter((rule) => rule.enabled && rule.kind !== 'python');
@@ -258,30 +308,59 @@ export function upcomingReminders(
       kind: 'planDeadline',
       minutesBefore: customAdvance,
     });
-  const end = now + 30 * 86400000;
+  // The background semester only needs the next few scheduler ticks. Avoid
+  // rendering 30 days of recurrences for it every 15 seconds.
+  const onlyDeadlines = previous && rules.every((rule) => rule.kind === 'planDeadline');
+  const end = now + (onlyDeadlines ? 60000 : 30 * 86400000);
+  const from = previous ? now - 60000 : now;
   const offsets = rules
     .filter((r) => r.kind === 'planStart' || r.kind === 'planDeadline')
     .map((r) => r.minutesBefore * 60000);
   const events = offsets.length
     ? reminderOccurrences(
         state,
-        now + Math.min(0, ...offsets),
+        from + Math.min(0, ...offsets),
         end + Math.max(0, ...offsets),
         rules.some((r) => r.kind === 'planDeadline'),
       )
     : [];
   const values: ScheduledReminder[] = [];
+  const due: ScheduledReminder[] = [];
+  const missed = new Map<string, ScheduledReminder>();
+  // A plan can also match its course and the global rule. For the same
+  // occurrence and instant, prefer the most specific enabled notification.
+  const deadlineSlots = new Set<string>();
+  const specificity = (r: ReminderRule) => (r.planID ? 2 : 0) + (r.courseID ? 1 : 0);
+  rules.sort((a, b) => specificity(b) - specificity(a));
   for (const rule of rules) {
-    function append(ms: number, key: string, title: string, body: string) {
-      if (ms <= now) return;
-      values.push({
+    function append(
+      ms: number,
+      key: string,
+      title: string,
+      body: string,
+      event?: (typeof events)[number],
+    ) {
+      if (ms <= now && !previous) return;
+      const item: ScheduledReminder = {
         id: `${rule.id}-${key}-${ms}`,
         ruleID: rule.id,
         fireAt: (ms - SWIFT_EPOCH_MS) / 1000,
         title: rule.title || title,
         body: rule.body || body,
         sound: rule.sound,
-      });
+      };
+      if (event?.planID && event.originalDate != null)
+        item.plan = { planID: event.planID, originalDate: event.originalDate };
+      if (event?.deadline) item.deadlineAt = event.at;
+      if (ms > now) values.push(item);
+      else if (event?.deadline && (event.at >= now || ms >= from)) {
+        // One catch-up per occurrence, even if several advance rules elapsed in sleep.
+        const old = missed.get(key);
+        if (!old || dateMs(old.fireAt) < ms) {
+          if (ms < from) item.body = catchUpBody(event.at, now, rule.body || event.location);
+          missed.set(key, item);
+        }
+      } else if (ms >= from && previous?.has(item.id)) due.push(item);
     }
     if (rule.kind === 'planStart' || rule.kind === 'planDeadline')
       for (const event of events) {
@@ -296,6 +375,11 @@ export function upcomingReminders(
         const minutes = event.deadlineReminder ?? rule.minutesBefore;
         const at = event.at - minutes * 60000;
         if (at > end) continue;
+        if (event.deadline) {
+          const slot = event.id + '/' + at;
+          if (deadlineSlots.has(slot)) continue;
+          deadlineSlots.add(slot);
+        }
         const action = event.deadline ? '截止' : '开始';
         const timing =
           minutes === 0
@@ -303,20 +387,28 @@ export function upcomingReminders(
             : minutes > 0
               ? `将在 ${minutes} 分钟后${action}`
               : `已${action} ${-minutes} 分钟`;
-        append(at, event.id, event.title, timing + (event.location ? ' · ' + event.location : ''));
+        append(
+          at,
+          event.id,
+          event.title,
+          timing + (event.location ? ' · ' + event.location : ''),
+          event,
+        );
       }
     else if (rule.kind === 'date' && rule.fireAt != null) {
       const first = dateMs(rule.fireAt),
         interval = rule.repeatMinutes * 60000;
       if (!interval) append(first, 'date', rule.name, '到设定的提醒时间了');
       else {
-        const index = Math.max(0, Math.floor((now - first) / interval) + 1);
+        const index = Math.max(0, Math.floor((from - first) / interval) + 1);
         for (let i = 0; i < limit; i++)
           append(first + (index + i) * interval, 'date', rule.name, '到设定的提醒时间了');
       }
     }
   }
-  return values
-    .sort((a, b) => dateMs(a.fireAt) - dateMs(b.fireAt) || a.id.localeCompare(b.id))
-    .slice(0, Math.max(0, limit));
+  const byTime = (a: ScheduledReminder, b: ScheduledReminder) =>
+    dateMs(a.fireAt) - dateMs(b.fireAt) || a.id.localeCompare(b.id);
+  const future = values.sort(byTime).slice(0, Math.max(0, limit));
+  if (!previous) return future;
+  return [...due, ...missed.values()].sort(byTime).concat(future);
 }

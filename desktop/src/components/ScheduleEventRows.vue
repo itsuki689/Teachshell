@@ -24,15 +24,27 @@ const emit = defineEmits<{
       v-if="event.plan && event.plan.task.completionRequired !== false"
       class="icon-button event-completion"
       :aria-label="
-        (compact
+        (event.plan.task.kind === '作业'
           ? event.completed
-            ? '恢复此项 '
-            : '完成此项 '
-          : event.completed
-            ? '恢复待完成 '
-            : '完成计划 ') + event.title
+            ? '撤销提交 '
+            : '标记已提交 '
+          : compact
+            ? event.completed
+              ? '恢复此项 '
+              : '完成此项 '
+            : event.completed
+              ? '恢复待完成 '
+              : '完成计划 ') + event.title
       "
-      :title="event.completed ? '恢复待完成' : '完成计划'"
+      :title="
+        event.plan.task.kind === '作业'
+          ? event.completed
+            ? '撤销提交'
+            : '标记已提交'
+          : event.completed
+            ? '恢复待完成'
+            : '完成计划'
+      "
       :disabled="busy"
       @click="emit('status', event, event.completed ? 'reopen' : 'complete')"
     >
@@ -73,7 +85,9 @@ const emit = defineEmits<{
         <p v-if="!compact && event.plan?.task.content" class="event-notes">
           {{ event.plan.task.content }}
         </p>
-        <small v-if="event.completed">已完成</small>
+        <small v-if="event.completed">{{
+          event.plan?.task.kind === '作业' ? '已提交' : '已完成'
+        }}</small>
       </span>
     </button>
     <button

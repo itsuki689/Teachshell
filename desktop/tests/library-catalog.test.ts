@@ -371,3 +371,48 @@ test('malformed or escaping catalog records cannot redirect a portable switch', 
     assert.equal(await fs.readFile(file, 'utf8'), contents);
   }
 });
+
+test('semester lifecycle is local, unique across switches, and rolled back with a failing activation', async (t) => {
+  const { profile, file } = await fixture(t);
+  const service = await settings(profile);
+  const first = await service.createLibraryDirectory('第一学期', 'semester', true);
+  await initialize(first);
+  await service.setLibraryPath(first);
+  const [spring] = service.knownLibraries();
+  assert.equal(spring.currentSemester, true);
+  const data = await index(first);
+  const second = await service.createLibraryDirectory('第二学期', 'semester', true);
+  await initialize(second);
+  const rollback = await service.setLibraryPath(second);
+  const [fall, old] = service.knownLibraries();
+  assert.equal(fall.currentSemester, true);
+  assert.equal(old.currentSemester, undefined);
+  await rollback();
+  assert.deepEqual(service.knownLibraries(), [spring]);
+  const third = await initialize(path.join(profile, 'Reading'));
+  await service.setLibraryPath(third);
+  const [reading] = service.knownLibraries();
+  assert.deepEqual(service.knownLibraries()[1], spring);
+  await assert.rejects(
+    service.updateLibrary(reading.id, reading.name, 'general', 'current'),
+    /仅学期/,
+  );
+  await service.updateLibrary(spring.id, spring.name, 'semester', 'archived');
+  const after = await settings(profile);
+  await after.setLibraryPath(first);
+  const [archived] = after.knownLibraries();
+  assert.equal(archived.archived, true);
+  assert.equal(archived.currentSemester, undefined);
+  await after.updateLibrary(spring.id, '已恢复', 'semester', 'current');
+  assert.equal(after.knownLibraries()[0].currentSemester, true);
+  assert.equal(after.knownLibraries()[0].archived, undefined);
+  assert.deepEqual(await index(first), data);
+  const saved = JSON.parse(await fs.readFile(file, 'utf8'));
+  saved.libraries[1].kind = 'semester';
+  saved.libraries[1].currentSemester = true;
+  await fs.writeFile(file, JSON.stringify(saved));
+  await assert.rejects(settings(profile), /指定一个当前学期/);
+  await after.updateLibrary(spring.id, '普通', 'general');
+  assert.equal(after.knownLibraries()[0].currentSemester, undefined);
+  assert.equal(after.knownLibraries()[0].archived, undefined);
+});

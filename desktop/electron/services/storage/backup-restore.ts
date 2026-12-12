@@ -234,6 +234,21 @@ export async function recoverBackupRestore(root: string): Promise<void> {
   await syncDirectory(root);
 }
 
+export async function validateBackupChat(root: string) {
+  // Reuse the production history validator; no model request or tool is executed.
+  await new ChatService({
+    root,
+    config: () => ({ baseURL: '', model: '', apiKey: '' }),
+    tools: {
+      definitions: [],
+      execute: () => {
+        throw new Error('恢复校验不执行工具');
+      },
+    },
+    onEvent: () => {},
+  }).history();
+}
+
 export async function restoreBackupTransaction(
   root: string,
   source: string,
@@ -252,18 +267,7 @@ export async function restoreBackupTransaction(
   let published = false;
   try {
     await options.prepare(actual, path.join(root, stage));
-    // Reuse the production history validator; no model request or tool is executed.
-    await new ChatService({
-      root: path.join(root, stage),
-      config: () => ({ baseURL: '', model: '', apiKey: '' }),
-      tools: {
-        definitions: [],
-        execute: () => {
-          throw new Error('恢复校验不执行工具');
-        },
-      },
-      onEvent: () => {},
-    }).history();
+    await validateBackupChat(path.join(root, stage));
     await checkTree(path.join(root, stage));
     // Unknown business sidecars are retained with the backup's own History.
     // They must neither overwrite unrelated live metadata nor be discarded.

@@ -15,6 +15,7 @@ import type { Course, StudyTask } from '../shared/model';
 import { useLibrary } from './stores/library';
 import { useLibraryCatalog } from './stores/library-catalog';
 import LibraryDialog from './components/LibraryDialog.vue';
+import ReminderLink from './components/ReminderLink.vue';
 import PluginPageOutlet from './components/plugins/PluginPageOutlet.vue';
 import PluginWorkbenchView from './components/plugins/PluginWorkbenchView.vue';
 import PluginNavigation from './components/plugins/PluginNavigation.vue';
@@ -96,6 +97,7 @@ function resizeSidebarKey(event: KeyboardEvent) {
   );
   saveSidebarWidth();
 }
+const AssignmentView = defineAsyncComponent(() => import('./views/AssignmentView.vue'));
 const TodayView = defineAsyncComponent(() => import('./views/TodayView.vue'));
 const catalog = useLibraryCatalog();
 const store = useLibrary(),
@@ -418,6 +420,7 @@ onUnmounted(() => {
           :key="workbench.activePage.pageID + '/' + workbench.activePage.sessionVersion"
           :page="workbench.activePage"
         />
+        <AssignmentView v-else-if="store.route === 'assignments'" />
         <TodayView v-else-if="store.route === 'today'" :library-name="catalog.current?.name" />
         <LibraryView
           v-else-if="
@@ -486,6 +489,7 @@ onUnmounted(() => {
         <X :size="17" />
       </button>
     </div>
+    <ReminderLink v-if="hasAPI" />
     <TaskEditor v-if="searchedTask" :task="searchedTask" @close="searchedTask = undefined" />
     <CourseEditor
       v-if="courseEditor !== undefined"

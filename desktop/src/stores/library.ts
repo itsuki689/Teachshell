@@ -17,6 +17,7 @@ export type PlanOrigin =
 interface WorkspaceLocation {
   route: string;
   folderID?: string;
+  homeworkCourse?: string;
   planOrigin?: PlanOrigin;
 }
 export const useLibrary = defineStore('library', () => {
@@ -27,6 +28,7 @@ export const useLibrary = defineStore('library', () => {
     busy = ref(0),
     reading = ref(0),
     route = ref('all'),
+    homeworkCourse = ref<string>(),
     folderID = ref<string | undefined>(),
     selected = ref<string[]>([]);
   const backHistory = ref<WorkspaceLocation[]>([]),
@@ -52,6 +54,7 @@ export const useLibrary = defineStore('library', () => {
       {
         all: '全部资料',
         today: '今日概览',
+        assignments: '作业中心',
         favorites: '我的收藏',
         recent: '最近打开',
         unassigned: '未分类',
@@ -67,14 +70,20 @@ export const useLibrary = defineStore('library', () => {
   );
   const canGoBack = computed(() => backHistory.value.length > 0),
     canGoForward = computed(() => forwardHistory.value.length > 0);
-  const location = () => ({ route: route.value, folderID: folderID.value });
+  const location = () => ({
+    route: route.value,
+    folderID: folderID.value,
+    homeworkCourse: homeworkCourse.value,
+  });
   const sameLocation = (a: WorkspaceLocation, b: WorkspaceLocation) =>
-    a.route === b.route && a.folderID === b.folderID;
+    a.route === b.route && a.folderID === b.folderID && a.homeworkCourse === b.homeworkCourse;
   function validLocation(value: WorkspaceLocation) {
     if (value.route === 'plugin-workbench' || value.route.startsWith('plugin:'))
       return pluginLocations.value.has(value.route);
     const id = value.route.startsWith('course:') ? value.route.slice(7) : undefined;
     if (id && !state.value.courses.some((c) => c.id === id)) return false;
+    if (value.homeworkCourse && !state.value.courses.some((c) => c.id === value.homeworkCourse))
+      return false;
     if (value.folderID)
       return (
         (id || value.route === 'unassigned') &&
@@ -85,6 +94,7 @@ export const useLibrary = defineStore('library', () => {
   function applyLocation(value: WorkspaceLocation) {
     route.value = value.route;
     folderID.value = value.folderID;
+    homeworkCourse.value = value.homeworkCourse;
     planOrigin.value = value.planOrigin;
     selected.value = [];
   }
@@ -132,8 +142,17 @@ export const useLibrary = defineStore('library', () => {
     if (busy.value || (switchGuard && !(await switchGuard()))) return false;
     return context === workspaceID.value && (await requestLeave()) && !busy.value;
   }
-  async function navigate(to: string, folder?: string, origin?: PlanOrigin) {
-    const destination = { route: to, folderID: folder };
+  async function navigate(
+    to: string,
+    folder?: string,
+    origin?: PlanOrigin,
+    homeworkCourseID?: string,
+  ) {
+    const destination = {
+      route: to,
+      folderID: folder,
+      homeworkCourse: to === 'homework' ? homeworkCourseID : undefined,
+    };
     if (!validLocation(destination) || !(await requestLeave()) || !validLocation(destination))
       return false;
     const previous = { ...location(), planOrigin: origin };
@@ -296,6 +315,8 @@ export const useLibrary = defineStore('library', () => {
     title,
     confirmRequest,
     navigate,
+    homeworkCourse,
+    openHomework: (id?: string) => navigate('homework', undefined, undefined, id),
     accept,
     run,
     read,

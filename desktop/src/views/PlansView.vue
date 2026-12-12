@@ -27,8 +27,10 @@ import {
   Undo2,
   XCircle,
 } from 'lucide-vue-next';
+import { assignmentLabels, assignmentStatus } from '../../shared/assignments';
+import { confirmSubmission, submissionHint } from '../composables/assignment-submission';
 import { dateMs } from '../../shared/model';
-import type { StudyTask, SwiftDate } from '../../shared/model';
+import type { AssignmentProgress, StudyTask, SwiftDate } from '../../shared/model';
 import { planAnchor, planSnapshot, readPlan, swiftSeconds } from '../../shared/plans';
 import type { PlanEditScope, PlanOccurrence, PlanStatus } from '../../shared/plans';
 import { useLibrary, type PlanOrigin } from '../stores/library';
@@ -56,7 +58,7 @@ if (restored) store.planOrigin = undefined;
 const ui = useWorkspaceUI();
 const editing = ref<{ task?: StudyTask; occurrence?: PlanOccurrence } | null>(null),
   historyID = ref<string | null>(restored?.historyID ?? null);
-type Action = PlanStatus | 'delete';
+type Action = Exclude<PlanStatus, AssignmentProgress> | 'delete';
 interface Row {
   key: string;
   task: StudyTask;
@@ -329,6 +331,13 @@ const actionButtons: Record<Action, string> = {
   resetOccurrence: '还原本次变更',
   delete: '删除计划',
 };
+const confirmingSubmission = computed(() => {
+  const op = operation.value;
+  if (!op || op.action !== 'complete') return false;
+  return (
+    (operationScope.value === 'thisOccurrence' ? op.occurrence?.task : op.task)?.kind === '作业'
+  );
+});
 const scopes = computed<PlanEditScope[]>(() => {
   const op = operation.value;
   if (!op) return ['all'];
@@ -347,9 +356,16 @@ const scopeNames: Record<PlanEditScope, string> = {
 async function status(row: Row, action: Action) {
   const task = base(row.task);
   if (!task.repeatRule && ['complete', 'reopen'].includes(action)) {
+    if (action === 'complete' && task.kind === '作业' && !(await confirmSubmission(task))) return;
     await store.change(
       () => api.setPlanStatus(task.id, action as PlanStatus, 'all'),
-      action === 'complete' ? '计划已完成' : '计划已恢复为待完成',
+      task.kind === '作业'
+        ? action === 'complete'
+          ? '已记录提交'
+          : '已撤销提交'
+        : action === 'complete'
+          ? '计划已完成'
+          : '计划已恢复为待完成',
     );
     return;
   }
@@ -500,7 +516,20 @@ defineExpose({
               class="complete-button"
               :class="{ checked: row.task.completedAt != null }"
               :aria-label="
-                (row.task.completedAt != null ? '恢复计划 ' : '完成计划 ') + row.task.title
+                (row.task.kind === '作业'
+                  ? row.task.completedAt != null
+                    ? '撤销提交 '
+                    : '标记已提交 '
+                  : row.task.completedAt != null
+                    ? '恢复计划 '
+                    : '完成计划 ') + row.task.title
+              "
+              :title="
+                row.task.kind === '作业'
+                  ? row.task.completedAt != null
+                    ? '撤销提交'
+                    : '标记已提交'
+                  : undefined
               "
               :disabled="row.task.completionRequired === false || row.task.cancelledAt != null"
               @click.stop="status(row, row.task.completedAt != null ? 'reopen' : 'complete')"
@@ -522,6 +551,9 @@ defineExpose({
                 <strong>{{ row.task.title }}</strong
                 ><span class="tag">{{
                   row.occurrence?.isDeadline ? '截止 DDL' : row.task.kind
+                }}</span
+                ><span v-if="row.task.kind === '作业'" class="tag">{{
+                  assignmentLabels[assignmentStatus(row.task)]
                 }}</span
                 ><span v-if="row.task.repeatRule" class="repeat-tag"
                   ><Repeat2 :size="13" />{{ repeatLabel(row.task) }}</span
@@ -792,6 +824,7 @@ defineExpose({
     ><Modal v-if="operation" :title="actionNames[operation.action]" @close="operation = null"
       ><div class="form-stack">
         <p>{{ operation.occurrence?.task.title ?? operation.task.title }}</p>
+        <p class="field-note" v-if="confirmingSubmission">{{ submissionHint }}</p>
         <label
           >作用范围<select v-choice v-model="operationScope" aria-label="作用范围">
             <option v-for="scope in scopes" :key="scope" :value="scope">
@@ -816,7 +849,7 @@ defineExpose({
         <div class="dialog-actions">
           <span class="spacer" /><button @click="operation = null">返回</button
           ><button class="primary" :disabled="!!store.busy" @click="applyOperation">
-            {{ actionButtons[operation.action] }}
+            {{ confirmingSubmission ? '确认已提交' : actionButtons[operation.action] }}
           </button>
         </div>
       </div></Modal

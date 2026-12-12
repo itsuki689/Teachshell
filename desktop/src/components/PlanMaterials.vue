@@ -4,7 +4,7 @@ import { Paperclip } from 'lucide-vue-next';
 import { useLibrary, type PlanOrigin } from '../stores/library';
 import PreviewDialog from './PreviewDialog.vue';
 
-const props = defineProps<{ ids: string[]; origin: PlanOrigin }>();
+const props = defineProps<{ ids: string[]; origin?: PlanOrigin }>();
 const store = useLibrary(),
   api = window.teachshelf;
 const links = computed(() => props.ids.map((id) => ({ id, file: store.materialsByID.get(id) })));

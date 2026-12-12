@@ -5,6 +5,7 @@ import {
   Archive,
   Bell,
   CalendarDays,
+  ClipboardList,
   ChevronsUpDown,
   GraduationCap,
   LibraryBig,
@@ -229,19 +230,38 @@ async function drop(e: DragEvent, courseID?: string) {
       <GraduationCap v-if="catalog.current?.kind === 'semester'" :size="19" />
       <LibraryBig v-else :size="19" />
       <span class="library-label">
-        <small>{{ catalog.currentKindLabel || '资料库' }}</small>
+        <small
+          >{{ catalog.currentKindLabel || '资料库'
+          }}{{
+            catalog.current?.currentSemester
+              ? ' · 当前学期'
+              : catalog.current?.archived
+                ? ' · 已归档'
+                : ''
+          }}</small
+        >
         <span>{{ catalog.current?.name || '切换资料库' }}</span>
       </span>
       <ChevronsUpDown :size="15" />
     </button>
-    <button
-      class="today-link"
-      aria-label="今日概览"
-      :aria-current="store.route === 'today' ? 'page' : undefined"
-      @click="store.navigate('today')"
-    >
-      <CalendarDays :size="17" />今日概览
-    </button>
+    <div class="study-links">
+      <button
+        class="today-link"
+        aria-label="今日概览"
+        :aria-current="store.route === 'today' ? 'page' : undefined"
+        @click="store.navigate('today')"
+      >
+        <CalendarDays :size="17" />今日概览
+      </button>
+      <button
+        class="today-link"
+        aria-label="作业中心"
+        :aria-current="store.route === 'assignments' ? 'page' : undefined"
+        @click="store.navigate('assignments')"
+      >
+        <ClipboardList :size="17" />作业中心
+      </button>
+    </div>
     <nav class="shortcuts" aria-label="快捷入口">
       <button
         v-for="n in nav"
@@ -427,6 +447,9 @@ async function drop(e: DragEvent, courseID?: string) {
   text-align: left;
 }
 .library-label small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--muted);
   font-size: 11px;
   font-weight: 400;
@@ -442,7 +465,16 @@ async function drop(e: DragEvent, courseID?: string) {
 .library-switch svg:last-child {
   color: var(--muted);
 }
+.study-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+}
 .today-link {
+  justify-content: center;
+  padding: 0 3px;
+  gap: 5px;
+  font-size: 13px;
   background: transparent;
   border-color: transparent;
   margin-bottom: 3px;

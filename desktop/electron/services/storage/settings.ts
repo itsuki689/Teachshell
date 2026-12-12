@@ -7,9 +7,15 @@ import { completionURL } from '../ai/stream.ts';
 import { applyAIEndpoint } from './settings-policy.ts';
 import { atomicWrite } from './atomic.ts';
 import { resolvePortablePath, storePortablePath } from './portable.ts';
-import { findLibrary, loadLibraries, LibraryDirectories, libraryKind } from './library-catalog.ts';
+import {
+  findLibrary,
+  loadLibraries,
+  LibraryDirectories,
+  libraryKind,
+  setSemesterStatus,
+} from './library-catalog.ts';
 import { safePath, exists } from '../filesystem/paths.ts';
-import type { LibraryEntry, LibraryKind, Settings } from '../../../shared/api.ts';
+import type { LibraryEntry, LibraryKind, Settings, SemesterStatus } from '../../../shared/api.ts';
 export interface SettingsKeyOptions {
   crypto: Pick<
     SafeStorage,
@@ -199,23 +205,27 @@ export class SettingsService {
       return this.directories.existing(records, findLibrary(records, id).root);
     });
   }
-  createLibraryDirectory(name: string, kind: LibraryKind) {
-    return this.serial(() => this.directories.create(this.value.libraries ?? [], name, kind));
+  createLibraryDirectory(name: string, kind: LibraryKind, current = false) {
+    return this.serial(() =>
+      this.directories.create(this.value.libraries ?? [], name, kind, current),
+    );
   }
   releaseLibraryDirectory(root: string) {
     return this.serial(() =>
       this.directories.release(root, !!this.value.libraries?.some((item) => item.root === root)),
     );
   }
-  updateLibrary(id: string, name: string, kind: LibraryKind) {
+  updateLibrary(id: string, name: string, kind: LibraryKind, status?: SemesterStatus) {
     return this.serial(async () => {
       const records = this.knownLibraries();
       const entry = findLibrary(records, id);
       const next = this.directories.name(records, name, entry.root);
       libraryKind.parse(kind);
-      if (entry.name === next && entry.kind === kind) return;
+      if (entry.name === next && entry.kind === kind && status === undefined) return;
       entry.name = next;
       entry.kind = kind;
+      if (status !== undefined || kind === 'general')
+        setSemesterStatus(records, entry, status ?? 'normal');
       await this.save({ ...this.value, libraries: records });
     });
   }

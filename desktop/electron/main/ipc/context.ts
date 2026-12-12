@@ -46,6 +46,7 @@ export function createIPCContext(
           'openLibrary',
           'importLibrary',
           'restoreLibrary',
+          'restoreLibraryCopy',
           'createLibrary',
           'switchLibrary',
         ].includes(name);

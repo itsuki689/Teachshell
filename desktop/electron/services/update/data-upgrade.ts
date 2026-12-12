@@ -91,6 +91,24 @@ async function copyTree(
   } else throw new Error('升级备份不支持特殊文件：' + source);
 }
 
+// Both upgrade and multi-library backups write the same restore-compatible snapshot.
+export async function copyVerifiedLibrary(from: string, destination: string) {
+  const index = await safePath(from, 'library.json', true);
+  const before = await fs.readFile(index);
+  const beforeIndex = digest(before);
+  const missing = await missingManagedIDs(from, before);
+  const copy = path.join(destination, 'Library');
+  const verified = new Map<string, string>();
+  await copyTree(from, copy, true, verified);
+  const { integrity, state } = await upgradeIntegrity(copy, verified);
+  if (
+    integrity.indexSHA256 !== beforeIndex ||
+    JSON.stringify(integrity.missingMaterialIDs) !== JSON.stringify(missing)
+  )
+    throw new Error('备份期间资料索引或缺失文件发生变化，请重试');
+  return { index, beforeIndex, copy, verified, state, integrity };
+}
+
 export class DataUpgradeService {
   private status?: DataUpgradeStatus;
   private readonly userData: string;
@@ -194,19 +212,7 @@ export class DataUpgradeService {
     );
     await fs.mkdir(destination, { mode: 0o700 });
     try {
-      const index = await safePath(from, 'library.json', true);
-      const before = await fs.readFile(index);
-      const beforeIndex = digest(before);
-      const missing = await missingManagedIDs(from, before);
-      const copy = path.join(destination, 'Library');
-      const verified = new Map<string, string>();
-      await copyTree(from, copy, true, verified);
-      const { integrity } = await upgradeIntegrity(copy, verified);
-      if (
-        integrity.indexSHA256 !== beforeIndex ||
-        JSON.stringify(integrity.missingMaterialIDs) !== JSON.stringify(missing)
-      )
-        throw new Error('备份期间资料索引或缺失文件发生变化，请重试');
+      const { index, beforeIndex, integrity } = await copyVerifiedLibrary(from, destination);
       const config = path.join(destination, 'Settings');
       await fs.mkdir(config, { mode: 0o700 });
       for (const name of [
