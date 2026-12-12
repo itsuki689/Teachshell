@@ -1,7 +1,14 @@
 <script setup lang="ts">
 const api = window.teachshelf;
 import { computed, nextTick, ref, watch } from 'vue';
-import { Archive, Bell, CalendarDays, ChevronsUpDown, GraduationCap } from 'lucide-vue-next';
+import {
+  Archive,
+  Bell,
+  CalendarDays,
+  ChevronsUpDown,
+  GraduationCap,
+  LibraryBig,
+} from 'lucide-vue-next';
 import { orderedCourses } from '../../shared/course-order';
 import CourseSelectionEffect from './CourseSelectionEffect.vue';
 import PluginNavigation from './plugins/PluginNavigation.vue';
@@ -9,13 +16,13 @@ import { shortcutSymbols } from './plugins/PluginShortcutOptions.vue';
 import AppSymbol from './AppSymbol.vue';
 import type { Course } from '../../shared/model';
 import { useLibrary } from '../stores/library';
-import { useSemesters } from '../stores/semesters';
+import { useLibraryCatalog } from '../stores/library-catalog';
 import { useWorkspaceUI } from '../stores/workspace-ui';
 import { usePluginWorkbench } from '../stores/plugin-workbench';
 import { storeToRefs } from 'pinia';
 defineProps<{ topNavigation?: boolean }>();
 const store = useLibrary();
-const terms = useSemesters();
+const catalog = useLibraryCatalog();
 const emit = defineEmits<{ editCourse: [course?: Course] }>();
 const ui = useWorkspaceUI();
 const workbench = usePluginWorkbench();
@@ -150,10 +157,10 @@ watch(
       archive.value = 'all';
   },
 );
-const semesters = computed(() => [
+const semesterLabels = computed(() => [
   ...new Set(store.state.courses.map((c) => c.semester).filter(Boolean)),
 ]);
-watch(semesters, (labels) => {
+watch(semesterLabels, (labels) => {
   if (semester.value && !labels.includes(semester.value)) semester.value = '';
 });
 const courses = computed(() =>
@@ -207,17 +214,24 @@ async function drop(e: DragEvent, courseID?: string) {
       <strong>Teachshell</strong>
     </div>
     <button
-      class="semester-switch"
-      aria-label="切换学期"
+      class="library-switch"
+      aria-label="切换资料库"
       aria-haspopup="dialog"
+      :aria-description="catalog.current && catalog.currentKindLabel + ' · ' + catalog.current.name"
       :title="
-        terms.current ? terms.current.name + ' · 切换学期\n' + terms.current.root : '切换学期'
+        catalog.current
+          ? catalog.current.name + ' · 切换资料库\n' + catalog.current.root
+          : '切换资料库'
       "
       :disabled="!!store.busy"
-      @click="terms.show()"
+      @click="catalog.show()"
     >
-      <GraduationCap :size="18" />
-      <span>{{ terms.current?.name || '切换学期' }}</span>
+      <GraduationCap v-if="catalog.current?.kind === 'semester'" :size="19" />
+      <LibraryBig v-else :size="19" />
+      <span class="library-label">
+        <small>{{ catalog.currentKindLabel || '资料库' }}</small>
+        <span>{{ catalog.current?.name || '切换资料库' }}</span>
+      </span>
       <ChevronsUpDown :size="15" />
     </button>
     <button
@@ -277,11 +291,15 @@ async function drop(e: DragEvent, courseID?: string) {
       </button>
     </nav>
     <PluginNavigation v-if="!topNavigation" />
-    <div v-show="semesters.length" class="semester-filter" title="按学期标签筛选当前库的课程和资料">
-      <span>库内筛选</span>
-      <select v-choice v-model="semester" aria-label="学期" class="semester">
-        <option value="">全部学期</option>
-        <option v-for="s in semesters" :key="s">{{ s }}</option>
+    <div
+      v-show="semesterLabels.length"
+      class="semester-filter"
+      title="按学期标签筛选当前库的课程和资料"
+    >
+      <span>学期标签</span>
+      <select v-choice v-model="semester" aria-label="学期标签" class="semester">
+        <option value="">全部标签</option>
+        <option v-for="s in semesterLabels" :key="s">{{ s }}</option>
       </select>
     </div>
     <div class="sidebar-section">
@@ -389,7 +407,7 @@ async function drop(e: DragEvent, courseID?: string) {
 .sidebar .brand {
   padding: 18px 6px 14px;
 }
-.semester-switch,
+.library-switch,
 .today-link {
   justify-content: flex-start;
   min-height: 34px;
@@ -397,20 +415,31 @@ async function drop(e: DragEvent, courseID?: string) {
   gap: 9px;
   font-weight: 550;
 }
-.semester-switch {
+.library-switch {
+  min-height: 48px;
   margin-bottom: 8px;
 }
-.semester-switch span {
+.library-label {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
   flex: 1;
   text-align: left;
+}
+.library-label small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.library-label span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.semester-switch svg:first-child,
+.library-switch svg:first-child,
 .today-link svg {
   color: var(--accent);
 }
-.semester-switch svg:last-child {
+.library-switch svg:last-child {
   color: var(--muted);
 }
 .today-link {

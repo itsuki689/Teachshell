@@ -131,7 +131,7 @@ try {
   await check(
     'Collapsing the sidebar expands the canvas and preserves course selection, filters and history navigation',
     async () => {
-      await select('学期', '2026 春季');
+      await select('学期标签', '2026 春季');
       const course = page.locator('.course-row').filter({ hasText: 'Alpha 课程' });
       await course.click();
       await page.getByRole('heading', { name: 'Alpha 课程', exact: true }).waitFor();
@@ -154,7 +154,7 @@ try {
       await page.locator('.sidebar').waitFor({ state: 'visible' });
       assert.equal(await b('隐藏侧栏').getAttribute('aria-expanded'), 'true');
       assert.equal(await course.getAttribute('aria-current'), 'page');
-      assert.equal(await page.getByLabel('学期', { exact: true }).inputValue(), '2026 春季');
+      assert.equal(await page.getByLabel('学期标签', { exact: true }).inputValue(), '2026 春季');
       assert.equal(await page.getByLabel('课程状态', { exact: true }).inputValue(), 'active');
       assert.equal(await page.locator('.course-row').count(), 9);
       await page.waitForFunction(({ x, width }) => {
@@ -165,21 +165,21 @@ try {
       assert.equal(restored.x, before.x);
       assert.equal(restored.width, before.width);
       await nav('全部资料');
-      await select('学期', '全部学期');
+      await select('学期标签', '全部标签');
     },
   );
   await check(
     'Mouse selection filters real courses and compact controls retain 12px type',
     async () => {
-      await select('学期', '2026 秋季');
+      await select('学期标签', '2026 秋季');
       assert.equal(await page.locator('.course-row').count(), 9);
-      const style = await page.getByLabel('学期', { exact: true }).evaluate((n) => ({
+      const style = await page.getByLabel('学期标签', { exact: true }).evaluate((n) => ({
         font: getComputedStyle(n).fontSize,
         appearance: getComputedStyle(n).appearance,
       }));
       assert.equal(style.font, '12px');
       assert.equal(style.appearance, 'none');
-      await select('学期', '全部学期');
+      await select('学期标签', '全部标签');
       assert.equal(await page.locator('.course-row').count(), 18);
     },
   );

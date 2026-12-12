@@ -131,7 +131,7 @@ try {
         () => rows().count(),
         (count) => count === 6,
       );
-      await page.getByLabel('学期', { exact: true }).selectOption('2026 秋季');
+      await page.getByLabel('学期标签', { exact: true }).selectOption('2026 秋季');
       assert.equal(await page.locator('.course-row').count(), 1);
       await until(
         () => rows().count(),
@@ -144,7 +144,7 @@ try {
       );
       await page.getByRole('button', { name: '未分类', exact: true }).first().click();
       assert.equal(await rows().count(), 0);
-      await page.getByLabel('学期', { exact: true }).selectOption('');
+      await page.getByLabel('学期标签', { exact: true }).selectOption('');
       await until(
         () => rows().count(),
         (count) => count === 1,
@@ -501,10 +501,10 @@ try {
       await page.getByRole('button', { name: '计划月历视图', exact: true }).click();
       await sidebarCourse(courseA.name).click();
       await page.getByRole('button', { name: '封面视图', exact: true }).click();
-      await page.getByLabel('学期', { exact: true }).selectOption('2026 秋季');
+      await page.getByLabel('学期标签', { exact: true }).selectOption('2026 秋季');
       await switchLibrary(otherRoot);
       assert.notEqual((await snapshot()).workspaceID, originalWorkspaceID);
-      assert.equal(await page.getByLabel('学期', { exact: true }).inputValue(), '');
+      assert.equal(await page.getByLabel('学期标签', { exact: true }).inputValue(), '');
       await assertActive('封面视图');
       await goPlans();
       await assertActive('计划月历视图');
@@ -517,7 +517,7 @@ try {
       assert.equal(await selectedScheduleMonth(page), today.slice(0, 7));
       await switchLibrary(originalRoot);
       assert.notEqual((await snapshot()).workspaceID, originalWorkspaceID);
-      assert.equal(await page.getByLabel('学期', { exact: true }).inputValue(), '');
+      assert.equal(await page.getByLabel('学期标签', { exact: true }).inputValue(), '');
       await goPlans();
       assert.equal(await selectedScheduleMonth(page), today.slice(0, 7));
       const preferences = await page.evaluate(() =>

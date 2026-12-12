@@ -175,24 +175,25 @@ export const useLibrary = defineStore('library', () => {
     selected.value = [item.id];
     return true;
   }
-  function resetNavigation() {
+  function resetNavigation(home: 'today' | 'all') {
     backHistory.value = [];
     forwardHistory.value = [];
-    applyLocation({ route: 'all' });
+    applyLocation({ route: home });
     selected.value = [];
   }
   function accept(value: Snapshot) {
     // An older IPC reply can arrive after a newer filesystem/MCP change event.
     if (snapshot.value && value.sequence <= snapshot.value.sequence) return false;
-    const switched = !!snapshot.value && workspaceID.value !== (value.workspaceID ?? value.root);
+    const first = !snapshot.value;
+    const switched = !first && workspaceID.value !== (value.workspaceID ?? value.root);
     snapshot.value = value;
     if (switched) {
       decide(false);
       leaveGuard = undefined;
       switchGuard = undefined;
       error.value = '';
-      resetNavigation();
     }
+    if (first || switched) resetNavigation(value.openedAs === 'semester' ? 'today' : 'all');
     backHistory.value = backHistory.value.filter(validLocation);
     forwardHistory.value = forwardHistory.value.filter(validLocation);
     if (courseID.value && !value.state.courses.some((c) => c.id === courseID.value))
@@ -254,7 +255,6 @@ export const useLibrary = defineStore('library', () => {
           : window.teachshelf.openLibrary());
         if (result) {
           accept(result);
-          resetNavigation();
           return result;
         }
       },

@@ -406,7 +406,7 @@ try {
   await check(
     'Choice menu and global search results rebound without scrolling their owners',
     async () => {
-      await page.getByLabel('学期', { exact: true }).click();
+      await page.getByLabel('学期标签', { exact: true }).click();
       await scrollSurface('.choice-popup:popover-open', 'choice-menu', { insetX: 3 });
       await page.keyboard.press('Escape');
       await page.getByRole('combobox', { name: '搜索课程、资料和计划', exact: true }).fill('回弹');

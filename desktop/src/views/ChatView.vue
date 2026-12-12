@@ -29,8 +29,8 @@ const store = useLibrary(),
 const releaseSwitchGuard = store.registerSwitchGuard(async () => {
   if (!input.value.trim() && !streaming.value && !pending.value) return true;
   return store.confirm(
-    '切换学期？',
-    '切换会清空未发送的消息，并停止当前对话中的生成或待确认操作。已保存的对话会留在原学期。',
+    '切换资料库？',
+    '切换会清空未发送的消息，并停止当前对话中的生成或待确认操作。已保存的对话会留在原资料库。',
     '继续切换',
   );
 });

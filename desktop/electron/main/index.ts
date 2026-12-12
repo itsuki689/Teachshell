@@ -10,7 +10,7 @@ import { createIPCContext, type IPCContext } from './ipc/context.ts';
 import { registerCourseIPC } from './ipc/courses.ts';
 import { registerPlanIPC } from './ipc/plans.ts';
 import { registerHomeworkIPC } from './ipc/homework.ts';
-import { registerLibraryIPC } from './ipc/library.ts';
+import { openingSnapshot, registerLibraryIPC } from './ipc/library.ts';
 import { registerMaterialIPC } from './ipc/materials.ts';
 import { createPluginWorkspace } from './ipc/plugins.ts';
 import { startReminders } from './ipc/reminders.ts';
@@ -157,16 +157,16 @@ async function watch() {
     post('changed', repo.snapshot());
   });
 }
-async function switchLibrary(root: string, expectedWorkspace: string, newSemester?: string) {
+async function switchLibrary(root: string, expectedWorkspace: string, newLibraryName?: string) {
   const resolved = await fs.realpath(root);
   // Two directory dialogs may resolve together. Acquire ownership after the
   // asynchronous path check, before opening or closing either repository.
   if (switching || quitting) throw new Error('资料库正在切换或关闭，请稍候');
-  if (expectedWorkspace !== repository.workspaceID) throw new Error('学期已切换，请重新选择');
+  if (expectedWorkspace !== repository.workspaceID) throw new Error('资料库已切换，请重新选择');
   if (resolved === repository.root) return repository.snapshot();
   switching = true;
   try {
-    pendingSwitch = activateLibrary(root, resolved, newSemester);
+    pendingSwitch = activateLibrary(root, resolved, newLibraryName);
     return await pendingSwitch;
   } finally {
     pendingSwitch = undefined;
@@ -174,7 +174,7 @@ async function switchLibrary(root: string, expectedWorkspace: string, newSemeste
     post('plugins-changed', null);
   }
 }
-async function activateLibrary(root: string, resolved: string, newSemester?: string) {
+async function activateLibrary(root: string, resolved: string, newLibraryName?: string) {
   aiConnectionTest.cancel();
   const previous = repository;
   const nextUpgrades = new DataUpgradeService(
@@ -187,13 +187,13 @@ async function activateLibrary(root: string, resolved: string, newSemester?: str
   let paused = false;
   let websitesClosed = false;
   try {
-    const checked = await settings.validateSemesterPath(root);
+    const checked = await settings.validateLibraryPath(root);
     if (checked !== resolved) throw new Error('资料库路径已变化，请重新选择');
-    if (newSemester !== undefined && (await fs.readdir(checked)).length)
-      throw new Error('新学期目录不是空目录，未写入任何文件');
+    if (newLibraryName !== undefined && (await fs.readdir(checked)).length)
+      throw new Error('新资料库目录不是空目录，未写入任何文件');
     await nextUpgrades.preflight(checked);
     next = await Repository.open(checked, {
-      create: newSemester !== undefined,
+      create: newLibraryName !== undefined,
       beforeLoad: (root, existing) => nextUpgrades.prepare(root, existing),
     });
     await nextUpgrades.complete();
@@ -203,8 +203,8 @@ async function activateLibrary(root: string, resolved: string, newSemester?: str
     await plugins.close();
     await plugins.waitForWebsite();
     await settingsSettled();
-    if (quitting) throw new Error('应用正在关闭，未切换学期');
-    rollbackSettings = await settings.setLibraryPath(next.root, newSemester);
+    if (quitting) throw new Error('应用正在关闭，未切换资料库');
+    rollbackSettings = await settings.setLibraryPath(next.root, newLibraryName);
     paused = true;
     await chat?.close();
     await server?.stop();
@@ -242,8 +242,9 @@ async function activateLibrary(root: string, resolved: string, newSemester?: str
     } catch (e) {
       repository.warnings.push('资料库已打开，但后台服务启动失败：' + String(e));
     }
-    post('changed', repository.snapshot());
-    return repository.snapshot();
+    const opened = openingSnapshot(repository, settings);
+    post('changed', opened);
+    return opened;
   } catch (error) {
     if (repository === previous) {
       const issues: string[] = [];
@@ -255,7 +256,7 @@ async function activateLibrary(root: string, resolved: string, newSemester?: str
         }
       }
       if (next) await recover('目标资料库关闭失败：', () => next!.close());
-      if (rollbackSettings) await recover('学期设置恢复失败：', rollbackSettings);
+      if (rollbackSettings) await recover('资料库设置恢复失败：', rollbackSettings);
       if (!quitting && websitesClosed) await recover('插件会话恢复失败：', () => plugins.setup());
       if (!quitting && paused) {
         setupChat();
@@ -269,7 +270,7 @@ async function activateLibrary(root: string, resolved: string, newSemester?: str
       }
     }
     if ((error as NodeJS.ErrnoException).code === 'ELOCKED')
-      throw new Error('该学期的资料库正被其他进程使用，请关闭占用它的应用后重试。', {
+      throw new Error('该资料库正被其他进程使用，请关闭占用它的应用后重试。', {
         cause: error,
       });
     throw error;
@@ -388,7 +389,7 @@ function menu() {
       submenu: [
         { label: '新建课程', accelerator: 'CmdOrCtrl+N', click: action('create-course') },
         { label: '导入资料', accelerator: 'CmdOrCtrl+O', click: action('import') },
-        { label: '切换学期…', click: action('semesters') },
+        { label: '切换资料库…', click: action('libraries') },
         { label: '打开 Desktop 资料库…', click: action('open-library') },
         { label: '复制导入资料库', click: action('import-library') },
         { type: 'separator' },
@@ -451,7 +452,7 @@ async function start() {
         testRoot && !selected && !settings.libraryPath
           ? path.join(testRoot, 'library')
           : await startupLibraryPath(app.getPath('userData'), selected ?? settings.libraryPath);
-      await settings.validateSemesterPath(root, !selected && !settings.libraryPath);
+      await settings.validateLibraryPath(root, !selected && !settings.libraryPath);
       await dataUpgrades.preflight(root);
       repository = await Repository.open(root, {
         create: !selected && !settings.libraryPath,
@@ -464,9 +465,7 @@ async function start() {
       await repository?.close();
       const failed = selected ?? settings.libraryPath;
       if (failed) failedRoots.add(failed);
-      const alternate = settings
-        .knownSemesterLibraries()
-        .find((item) => !failedRoots.has(item.root));
+      const alternate = settings.knownLibraries().find((item) => !failedRoots.has(item.root));
       const result = await dialog.showMessageBox({
         type: 'error',
         title: '资料库需要检查',

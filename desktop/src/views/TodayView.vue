@@ -19,7 +19,7 @@ import { useWorkspaceUI } from '../stores/workspace-ui';
 import TaskEditor from '../components/TaskEditor.vue';
 import ScheduleMeetingDetails from '../components/ScheduleMeetingDetails.vue';
 
-defineProps<{ semesterName?: string }>();
+defineProps<{ libraryName?: string }>();
 const store = useLibrary(),
   ui = useWorkspaceUI();
 const now = ref(Date.now());
@@ -141,7 +141,7 @@ onUnmounted(() => {
         <div class="heading-block">
           <h1>今日概览</h1>
           <p>
-            {{ dateLabel }} · 北京时间<span v-if="semesterName"> · {{ semesterName }}</span>
+            {{ dateLabel }} · 北京时间<span v-if="libraryName"> · {{ libraryName }}</span>
           </p>
         </div>
         <button @click="store.navigate('reminders')"><Bell :size="15" />提醒</button>

@@ -13,8 +13,8 @@ import {
 } from 'lucide-vue-next';
 import type { Course, StudyTask } from '../shared/model';
 import { useLibrary } from './stores/library';
-import { useSemesters } from './stores/semesters';
-import SemesterDialog from './components/SemesterDialog.vue';
+import { useLibraryCatalog } from './stores/library-catalog';
+import LibraryDialog from './components/LibraryDialog.vue';
 import PluginPageOutlet from './components/plugins/PluginPageOutlet.vue';
 import PluginWorkbenchView from './components/plugins/PluginWorkbenchView.vue';
 import PluginNavigation from './components/plugins/PluginNavigation.vue';
@@ -97,7 +97,7 @@ function resizeSidebarKey(event: KeyboardEvent) {
   saveSidebarWidth();
 }
 const TodayView = defineAsyncComponent(() => import('./views/TodayView.vue'));
-const semesters = useSemesters();
+const catalog = useLibraryCatalog();
 const store = useLibrary(),
   courseEditor = ref<Course | null | undefined>(undefined),
   showImport = ref(false),
@@ -227,8 +227,8 @@ function menu(action: string) {
   // Native menu accelerators can reach the renderer while a modal is open.
   if (store.busy || document.querySelector('[role=dialog]')) return;
   switch (action) {
-    case 'semesters':
-      semesters.show();
+    case 'libraries':
+      catalog.show();
       break;
     case 'today':
       void store.navigate('today');
@@ -418,7 +418,7 @@ onUnmounted(() => {
           :key="workbench.activePage.pageID + '/' + workbench.activePage.sessionVersion"
           :page="workbench.activePage"
         />
-        <TodayView v-else-if="store.route === 'today'" :semester-name="semesters.current?.name" />
+        <TodayView v-else-if="store.route === 'today'" :library-name="catalog.current?.name" />
         <LibraryView
           v-else-if="
             ![
@@ -501,7 +501,7 @@ onUnmounted(() => {
       v-if="showWebsite"
       :initial-kind="websiteKind"
       @close="showWebsite = false"
-    /><SemesterDialog v-if="semesters.visible" /><Modal
+    /><LibraryDialog v-if="catalog.visible" /><Modal
       v-if="store.confirmRequest"
       :title="store.confirmRequest.title"
       @close="store.decide(false)"

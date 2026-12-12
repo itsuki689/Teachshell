@@ -7,9 +7,9 @@ import { completionURL } from '../ai/stream.ts';
 import { applyAIEndpoint } from './settings-policy.ts';
 import { atomicWrite } from './atomic.ts';
 import { resolvePortablePath, storePortablePath } from './portable.ts';
-import { findSemester, loadSemesters, SemesterDirectories } from './semester-libraries.ts';
+import { findLibrary, loadLibraries, LibraryDirectories, libraryKind } from './library-catalog.ts';
 import { safePath, exists } from '../filesystem/paths.ts';
-import type { SemesterLibrary, Settings } from '../../../shared/api.ts';
+import type { LibraryEntry, LibraryKind, Settings } from '../../../shared/api.ts';
 export interface SettingsKeyOptions {
   crypto: Pick<
     SafeStorage,
@@ -34,7 +34,7 @@ interface Stored {
   mcpToken: string;
   theme: string;
   libraryPath?: string;
-  semesterLibraries?: SemesterLibrary[];
+  libraries?: LibraryEntry[];
 }
 interface SettingsEffect {
   apply: (next: Settings) => Promise<void>;
@@ -55,23 +55,27 @@ export class SettingsService {
   private key = '';
   private queue: Promise<unknown> = Promise.resolve();
   private options: SettingsKeyOptions;
-  private semesters: SemesterDirectories;
+  private directories: LibraryDirectories;
+  private needsCatalogMigration = false;
   constructor(root: string, options: SettingsKeyOptions) {
     this.root = root;
     this.options = options;
-    this.semesters = new SemesterDirectories(root);
+    this.directories = new LibraryDirectories(root);
   }
 
   async load() {
     await fs.mkdir(this.root, { recursive: true });
     const p = await safePath(this.root, 'desktop-settings.json', true);
     if (await exists(p)) {
-      this.value = { ...this.value, ...JSON.parse(await fs.readFile(p, 'utf8')) };
-      if (this.value.semesterLibraries !== undefined)
-        this.value.semesterLibraries = loadSemesters(
-          this.value.semesterLibraries,
-          this.options.portableRoot,
-        );
+      const { semesterLibraries, ...stored } = JSON.parse(await fs.readFile(p, 'utf8'));
+      this.value = { ...this.value, ...stored };
+      // Read old catalogs in place. Persist only after a successful open or
+      // settings edit, using the same atomic backup as other settings changes.
+      this.needsCatalogMigration = semesterLibraries !== undefined;
+      if (stored.libraries !== undefined)
+        this.value.libraries = loadLibraries(stored.libraries, this.options.portableRoot);
+      else if (this.needsCatalogMigration)
+        this.value.libraries = loadLibraries(semesterLibraries, this.options.portableRoot, true);
       if (this.value.encryptedKey || this.value.aiKeyProfile) await this.restoreKey(false);
     }
 
@@ -172,58 +176,57 @@ export class SettingsService {
     this.queue = result.catch(() => {});
     return result;
   }
-  knownSemesterLibraries(): SemesterLibrary[] {
-    return (this.value.semesterLibraries ?? []).map((item) => ({ ...item }));
+  knownLibraries(): LibraryEntry[] {
+    return (this.value.libraries ?? []).map((item) => ({ ...item }));
   }
-  listSemesterLibraries(currentRoot: string) {
+  listLibraries(currentRoot: string) {
     return this.serial(async () => {
       if (this.libraryPath && this.libraryPath !== currentRoot)
         throw new Error('资料库已切换，请重试');
-      if (this.value.semesterLibraries?.[0]?.root !== currentRoot)
+      if (this.needsCatalogMigration || this.value.libraries?.[0]?.root !== currentRoot)
         await this.registerLibrary(currentRoot);
-      return this.knownSemesterLibraries();
+      return this.knownLibraries();
     });
   }
-  validateSemesterPath(root: string, allowMissing = false) {
+  validateLibraryPath(root: string, allowMissing = false) {
     return this.serial(() =>
-      this.semesters.validate(this.value.semesterLibraries ?? [], root, allowMissing),
+      this.directories.validate(this.value.libraries ?? [], root, allowMissing),
     );
   }
-  semesterLibraryPath(id: string) {
+  resolveLibraryPath(id: string) {
     return this.serial(() => {
-      const records = this.value.semesterLibraries ?? [];
-      return this.semesters.existing(records, findSemester(records, id).root);
+      const records = this.value.libraries ?? [];
+      return this.directories.existing(records, findLibrary(records, id).root);
     });
   }
-  createSemesterDirectory(name: string) {
-    return this.serial(() => this.semesters.create(this.value.semesterLibraries ?? [], name));
+  createLibraryDirectory(name: string, kind: LibraryKind) {
+    return this.serial(() => this.directories.create(this.value.libraries ?? [], name, kind));
   }
-  releaseSemesterDirectory(root: string) {
+  releaseLibraryDirectory(root: string) {
     return this.serial(() =>
-      this.semesters.release(
-        root,
-        !!this.value.semesterLibraries?.some((item) => item.root === root),
-      ),
+      this.directories.release(root, !!this.value.libraries?.some((item) => item.root === root)),
     );
   }
-  renameSemesterLibrary(id: string, name: string) {
+  updateLibrary(id: string, name: string, kind: LibraryKind) {
     return this.serial(async () => {
-      const records = this.knownSemesterLibraries();
-      const entry = findSemester(records, id);
-      const next = this.semesters.name(records, name, entry.root);
-      if (entry.name === next) return;
+      const records = this.knownLibraries();
+      const entry = findLibrary(records, id);
+      const next = this.directories.name(records, name, entry.root);
+      libraryKind.parse(kind);
+      if (entry.name === next && entry.kind === kind) return;
       entry.name = next;
-      await this.save({ ...this.value, semesterLibraries: records });
+      entry.kind = kind;
+      await this.save({ ...this.value, libraries: records });
     });
   }
-  forgetSemesterLibrary(id: string) {
+  forgetLibrary(id: string) {
     return this.serial(async () => {
-      const records = this.value.semesterLibraries ?? [];
-      if (findSemester(records, id).root === this.libraryPath)
-        throw new Error('不能移除当前学期，请先切换学期');
+      const records = this.value.libraries ?? [];
+      if (findLibrary(records, id).root === this.libraryPath)
+        throw new Error('不能移除当前资料库，请先切换资料库');
       await this.save({
         ...this.value,
-        semesterLibraries: records.filter((item) => item.id !== id),
+        libraries: records.filter((item) => item.id !== id),
       });
     });
   }
@@ -232,30 +235,34 @@ export class SettingsService {
   }
   private async registerLibrary(libraryPath: string, name?: string) {
     const previous = this.value;
-    const records = previous.semesterLibraries ?? [];
-    const root = await this.semesters.existing(records, libraryPath);
-    const next = this.semesters.register(records, root, name);
+    const records = previous.libraries ?? [];
+    const root = await this.directories.existing(records, libraryPath);
+    const next = this.directories.register(records, root, name);
     const stored = storePortablePath(root, this.options.portableRoot);
-    if (previous.libraryPath === stored && previous.semesterLibraries === next)
+    if (
+      !this.needsCatalogMigration &&
+      previous.libraryPath === stored &&
+      previous.libraries === next
+    )
       return async () => {};
-    await this.save({ ...previous, libraryPath: stored, semesterLibraries: next });
-    await this.semesters.release(root, true);
+    await this.save({ ...previous, libraryPath: stored, libraries: next });
+    await this.directories.release(root, true);
     // A failed switch must not leave a new entry, reorder the list, or revert unrelated settings.
     return () =>
       this.serial(async () => {
-        if (this.value.semesterLibraries !== next || this.value.libraryPath !== stored)
-          throw new Error('学期资料库列表已变化，无法回退上次切换');
+        if (this.value.libraries !== next || this.value.libraryPath !== stored)
+          throw new Error('资料库列表已变化，无法回退上次切换');
         await this.save({
           ...this.value,
           libraryPath: previous.libraryPath,
-          semesterLibraries: previous.semesterLibraries,
+          libraries: previous.libraries,
         });
       });
   }
   private async save(value: Stored) {
     const serialized = {
       ...value,
-      semesterLibraries: value.semesterLibraries?.map((item) => ({
+      libraries: value.libraries?.map((item) => ({
         ...item,
         root: storePortablePath(item.root, this.options.portableRoot),
       })),
@@ -267,6 +274,7 @@ export class SettingsService {
       true,
     );
     this.value = value;
+    this.needsCatalogMigration = false;
   }
   update(
     input: {

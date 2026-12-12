@@ -1,12 +1,18 @@
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
-import type { SemesterLibrary } from '../../shared/api';
+import type { LibraryEntry, LibraryKind } from '../../shared/api';
 import { useLibrary } from './library';
 
-export const useSemesters = defineStore('semesters', () => {
+export const libraryKindLabels: Record<LibraryKind, string> = {
+  general: '普通资料库',
+  semester: '学期资料库',
+};
+
+export const useLibraryCatalog = defineStore('library-catalog', () => {
   const library = useLibrary();
-  const items = ref<SemesterLibrary[]>([]);
+  const items = ref<LibraryEntry[]>([]);
   const current = computed(() => items.value.find((item) => item.root === library.snapshot?.root));
+  const currentKindLabel = computed(() => current.value && libraryKindLabels[current.value.kind]);
   const visible = ref(false);
   const loading = ref(false);
   const error = ref('');
@@ -17,7 +23,7 @@ export const useSemesters = defineStore('semesters', () => {
     loading.value = true;
     error.value = '';
     try {
-      const result = await window.teachshelf.semesterLibraries();
+      const result = await window.teachshelf.listLibraries();
       if (id === request) items.value = result;
     } catch (cause) {
       if (id === request) error.value = String(cause);
@@ -39,5 +45,5 @@ export const useSemesters = defineStore('semesters', () => {
     visible.value = true;
     void load();
   }
-  return { items, current, visible, loading, error, show, load };
+  return { items, current, currentKindLabel, visible, loading, error, show, load };
 });

@@ -2,57 +2,72 @@ import path from 'node:path';
 import { app, dialog, shell } from 'electron';
 import { z } from 'zod';
 import type { Snapshot, WorkspaceGuard } from '../../../shared/api.ts';
+import { libraryKind } from '../../services/storage/library-catalog.ts';
 import { copyLibrary, type Repository } from '../../services/storage/repository.ts';
 import type { SettingsService } from '../../services/storage/settings.ts';
 import { inspectRestoreSource, type RestoreSource } from '../../services/storage/upgrade-backup.ts';
 import { none, workspaceGuard, type IPCContext } from './context.ts';
 
+export function openingSnapshot(repo: Repository, settings: SettingsService): Snapshot {
+  const snapshot = repo.snapshot();
+  snapshot.openedAs = settings.knownLibraries().find((entry) => entry.root === repo.root)?.kind;
+  return snapshot;
+}
+
 export function registerLibraryIPC(
   { handle, getRepository, mainWindow, chooseDirectory, isUnavailable }: IPCContext,
   settings: SettingsService,
-  switchLibrary: (root: string, workspaceID: string, createSemester?: string) => Promise<Snapshot>,
+  switchLibrary: (root: string, workspaceID: string, newLibraryName?: string) => Promise<Snapshot>,
   restoreLibrary: (
     repo: Repository,
     source: RestoreSource,
     guard: WorkspaceGuard,
   ) => Promise<Snapshot>,
 ) {
-  handle('snapshot', none, () => getRepository().snapshot());
+  handle('snapshot', none, () => openingSnapshot(getRepository(), settings));
   handle('revealLibrary', none, async () => {
     const error = await shell.openPath(getRepository().root);
     if (error) throw new Error(error);
   });
   handle('sync', none, () => getRepository().sync());
   const id = z.string().uuid();
-  const semesterName = z.string().trim().min(1).max(60);
+  const libraryName = z.string().trim().min(1).max(60);
   function checkWorkspace(workspaceID: string) {
     if (isUnavailable() || getRepository().workspaceID !== workspaceID)
-      throw new Error('学期已切换或正在关闭，请在当前学期重试');
+      throw new Error('资料库已切换或正在关闭，请在当前资料库重试');
   }
-  const list = () => settings.listSemesterLibraries(getRepository().root);
-  handle('semesterLibraries', none, list);
-  handle('createSemesterLibrary', z.tuple([semesterName, id]), async (name, workspace) => {
+  const list = () => settings.listLibraries(getRepository().root);
+  handle('listLibraries', none, list);
+  handle(
+    'createLibrary',
+    z.tuple([libraryName, libraryKind, id]),
+    async (name, kind, workspace) => {
+      checkWorkspace(workspace);
+      const root = await settings.createLibraryDirectory(name, kind);
+      try {
+        return await switchLibrary(root, workspace, name);
+      } finally {
+        await settings.releaseLibraryDirectory(root);
+      }
+    },
+  );
+  handle('switchLibrary', z.tuple([id, id]), async (key, workspace) => {
     checkWorkspace(workspace);
-    const root = await settings.createSemesterDirectory(name);
-    try {
-      return await switchLibrary(root, workspace, name);
-    } finally {
-      await settings.releaseSemesterDirectory(root);
-    }
+    return switchLibrary(await settings.resolveLibraryPath(key), workspace);
   });
-  handle('switchSemesterLibrary', z.tuple([id, id]), async (key, workspace) => {
+  handle(
+    'updateLibrary',
+    z.tuple([id, libraryName, libraryKind, id]),
+    async (key, name, kind, workspace) => {
+      checkWorkspace(workspace);
+      await settings.updateLibrary(key, name, kind);
+      checkWorkspace(workspace);
+      return list();
+    },
+  );
+  handle('forgetLibrary', z.tuple([id, id]), async (key, workspace) => {
     checkWorkspace(workspace);
-    return switchLibrary(await settings.semesterLibraryPath(key), workspace);
-  });
-  handle('renameSemesterLibrary', z.tuple([id, semesterName, id]), async (key, name, workspace) => {
-    checkWorkspace(workspace);
-    await settings.renameSemesterLibrary(key, name);
-    checkWorkspace(workspace);
-    return list();
-  });
-  handle('forgetSemesterLibrary', z.tuple([id, id]), async (key, workspace) => {
-    checkWorkspace(workspace);
-    await settings.forgetSemesterLibrary(key);
+    await settings.forgetLibrary(key);
     checkWorkspace(workspace);
     return list();
   });
@@ -67,7 +82,7 @@ export function registerLibraryIPC(
     });
     if (result.canceled || !result.filePath) return null;
     checkWorkspace(workspace);
-    const destination = await settings.validateSemesterPath(result.filePath, true);
+    const destination = await settings.validateLibraryPath(result.filePath, true);
     await copyLibrary(source, destination);
     return switchLibrary(destination, workspace);
   });

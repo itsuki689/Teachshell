@@ -64,7 +64,7 @@ try {
   await check('Dragging within filtered courses preserves hidden positions', async () => {
     await page
       .locator('#workspace-sidebar')
-      .getByLabel('学期', { exact: true })
+      .getByLabel('学期标签', { exact: true })
       .selectOption('秋季');
     const transfer = await page.evaluateHandle(() => new DataTransfer());
     await row(c.id).dispatchEvent('dragstart', { dataTransfer: transfer });

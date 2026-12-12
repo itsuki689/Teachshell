@@ -22,12 +22,12 @@ import {
   Sparkles,
 } from 'lucide-vue-next';
 import { useLibrary } from '../stores/library';
-import { useSemesters } from '../stores/semesters';
+import { useLibraryCatalog } from '../stores/library-catalog';
 import type { AppInfo } from '../../shared/api';
 import { useWorkspaceUI } from '../stores/workspace-ui';
 import { useUnsavedCloseGuard } from '../composables/useUnsavedCloseGuard';
 const ui = useWorkspaceUI();
-const semesters = useSemesters();
+const catalog = useLibraryCatalog();
 const tabs = [
   { id: 'appearance', label: '外观', icon: Palette },
   { id: 'toolbar', label: '顶栏', icon: PanelTop },
@@ -325,14 +325,14 @@ async function copyMCP(mode: 'http' | 'stdio' = 'http') {
           <div class="settings-card">
             <div class="setting-row">
               <div>
-                <strong>当前学期</strong>
-                <p class="path-text">{{ semesters.current?.name }}</p>
+                <strong>当前资料库</strong>
+                <p>{{ catalog.current?.name }} · {{ catalog.currentKindLabel }}</p>
               </div>
-              <button :disabled="!!store.busy" @click="semesters.show()">管理学期</button>
+              <button :disabled="!!store.busy" @click="catalog.show()">管理资料库</button>
             </div>
             <div class="setting-row">
               <div>
-                <strong>当前资料库</strong>
+                <strong>资料库位置</strong>
                 <p class="path-text">{{ store.snapshot?.root }}</p>
                 <p>JSON 索引与真实文件目录，可离线管理。</p>
               </div>

@@ -29,14 +29,18 @@ import type {
   TimetableMeetingInput,
 } from './timetable';
 import type { Course, LibraryState, Material, MaterialFolder, StudyTask } from './model';
-/** Names are local aliases. Library identity and contents do not depend on a display name. */
-export interface SemesterLibrary {
+export type LibraryKind = 'general' | 'semester';
+/** Names and kinds are local catalog metadata. Neither changes the library on disk. */
+export interface LibraryEntry {
   id: string;
   name: string;
   root: string;
+  kind: LibraryKind;
 }
 export interface Snapshot {
   root: string;
+  /** Initial page hint on opening a workspace. Never persisted in library.json. */
+  openedAs?: LibraryKind;
   /** Transient identity/order for IPC observations; never stored in library.json. */
   workspaceID: string;
   sequence: number;
@@ -236,11 +240,16 @@ export interface DesktopAPI {
   sync(): Promise<Snapshot>;
   importLibrary(): Promise<Snapshot | null>;
   openLibrary(): Promise<Snapshot | null>;
-  semesterLibraries(): Promise<SemesterLibrary[]>;
-  createSemesterLibrary(name: string, workspaceID: string): Promise<Snapshot>;
-  switchSemesterLibrary(id: string, workspaceID: string): Promise<Snapshot>;
-  renameSemesterLibrary(id: string, name: string, workspaceID: string): Promise<SemesterLibrary[]>;
-  forgetSemesterLibrary(id: string, workspaceID: string): Promise<SemesterLibrary[]>;
+  listLibraries(): Promise<LibraryEntry[]>;
+  createLibrary(name: string, kind: LibraryKind, workspaceID: string): Promise<Snapshot>;
+  switchLibrary(id: string, workspaceID: string): Promise<Snapshot>;
+  updateLibrary(
+    id: string,
+    name: string,
+    kind: LibraryKind,
+    workspaceID: string,
+  ): Promise<LibraryEntry[]>;
+  forgetLibrary(id: string, workspaceID: string): Promise<LibraryEntry[]>;
   backupLibrary(): Promise<string | null>;
   restoreLibrary(guard: WorkspaceGuard): Promise<Snapshot | null>;
   importTimetable(

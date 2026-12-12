@@ -170,6 +170,26 @@ test('switching workspace dismisses confirmations and invalidates pending naviga
   assert.equal(store.canGoBack, false);
 });
 
+test('the library type selects the first page only when entering a workspace', async (t) => {
+  const { a, b, store } = await setup(t);
+  await store.navigate('plans');
+  const opened = { ...b.snapshot(), openedAs: 'semester' as const };
+  store.accept(opened);
+  assert.equal(store.route, 'today');
+  assert.equal(store.canGoBack, false);
+  await store.navigate('settings');
+  // Reclassifying a library in place must not disrupt the current view.
+  store.accept({ ...b.snapshot(), openedAs: 'general' });
+  assert.equal(store.route, 'settings');
+  await store.goBack();
+  assert.equal(store.route, 'today');
+  store.accept({ ...a.snapshot(), openedAs: 'general' });
+  assert.equal(store.route, 'all');
+  assert.equal(store.canGoForward, false);
+  assert.equal(store.accept(opened), false);
+  assert.equal(store.route, 'all');
+});
+
 test('navigation revalidates a course deleted while the leave confirmation is open', async (t) => {
   const { a, store } = await setup(t);
   store.accept(await a.createCourse({ name: '即将删除' }));

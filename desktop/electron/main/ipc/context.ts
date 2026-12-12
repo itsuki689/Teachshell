@@ -46,8 +46,8 @@ export function createIPCContext(
           'openLibrary',
           'importLibrary',
           'restoreLibrary',
-          'createSemesterLibrary',
-          'switchSemesterLibrary',
+          'createLibrary',
+          'switchLibrary',
         ].includes(name);
       const invoke = async () => fn(...parsed);
       const result = changesWorkspace ? await invoke() : await context.withRequestWorkspace(invoke);
