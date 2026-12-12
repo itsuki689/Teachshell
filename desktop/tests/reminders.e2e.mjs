@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { waitForState } from './wait-for-state.mjs';
+import { ReminderLog } from '../electron/services/reminder-delivery.ts';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-reminders-')));
 const evidence = process.env.TEACHSHELF_SCREENSHOT_DIR || path.join(root, 'evidence');
@@ -51,7 +52,7 @@ try {
     executablePath: process.env.TEACHSHELF_EXECUTABLE || electron,
     args: process.env.TEACHSHELF_EXECUTABLE ? [] : [desktop],
     cwd: desktop,
-    env: { ...process.env, TEACHSHELF_TEST_ROOT: root },
+    env: { ...process.env, TEACHSHELF_TEST_ROOT: root, TEACHSHELL_TEST_NATIVE_NOTIFICATIONS: '0' },
   });
   page = await app.firstWindow();
   page.setDefaultTimeout(10000);
@@ -274,6 +275,40 @@ try {
       const editor = page.getByRole('dialog', { name: '编辑提醒规则', exact: true });
       assert.equal(await editor.getByLabel('检查间隔', { exact: true }).inputValue(), '120');
       await button('取消', editor).click();
+    },
+  );
+  await check(
+    'Local dispatch history distinguishes acceptance and failure, without sending native alerts',
+    async () => {
+      const profile = path.join(root, 'app-data');
+      assert.equal(
+        path.relative(profile, await app.evaluate(({ app }) => app.getPath('userData'))),
+        '',
+      );
+      const [owner] = await page.evaluate(() => window.teachshelf.listLibraries());
+      const log = new ReminderLog(path.join(profile, 'reminder-history'));
+      const item = {
+        fireAt: new Date(Date.now() - 10 * 60000).toISOString(),
+        deadlineAt: Date.now() + 10 * 60000,
+      };
+      log.begin(owner.id, { ...item, title: '课程作业' })('accepted');
+      log.begin(owner.id, { ...item, title: '实验报告' })('failed', '通知权限未开启');
+      await log.flush();
+      await button('刷新', page.locator('.reminder-upcoming')).click();
+      const history = page.locator('.reminder-history');
+      await history.locator('summary').filter({ hasText: '发送失败' }).click();
+      const records = history.getByRole('list', { name: '本库提醒发送记录' });
+      await records.getByText('系统已受理', { exact: true }).waitFor();
+      await records.getByText('通知权限未开启', { exact: true }).waitFor();
+      assert.equal(await records.getByText(/补提醒/).count(), 2);
+      await records.scrollIntoViewIfNeeded();
+      assert.ok(await history.evaluate((n) => n.scrollWidth <= n.clientWidth));
+      await capture('reminder-history-dark.png');
+      const test = button('测试通知');
+      if (await test.isEnabled()) {
+        await test.click();
+        await records.getByText('测试环境未发送', { exact: true }).waitFor();
+      }
     },
   );
   assert.deepEqual(errors, []);

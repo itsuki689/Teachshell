@@ -83,6 +83,8 @@ const api: DesktopAPI = {
   importLibrary: () => invoke('importLibrary'),
   openLibrary: () => invoke('openLibrary'),
   listLibraries: () => invoke('listLibraries'),
+  searchLibraries: (workspace, scope, request) =>
+    invoke('searchLibraries', workspace, scope, request),
   createLibrary: (name, kind, workspace, setup) =>
     invoke('createLibrary', name, kind, workspace, setup),
   switchLibrary: (id, workspace) => invoke('switchLibrary', id, workspace),

@@ -8,6 +8,7 @@ import { initialSemester, semesterSetup } from '../../services/storage/semester-
 import { copyLibrary, type Repository } from '../../services/storage/repository.ts';
 import type { SettingsService } from '../../services/storage/settings.ts';
 import type { RestoreSource } from '../../services/storage/upgrade-backup.ts';
+import { registerSearchIPC } from './search.ts';
 import { registerBackupIPC } from './backups.ts';
 import { none, type IPCContext } from './context.ts';
 
@@ -47,6 +48,7 @@ export function registerLibraryIPC(
   }
   const list = () => settings.listLibraries(getRepository().root);
   handle('listLibraries', none, list);
+  registerSearchIPC(context, settings);
   handle(
     'createLibrary',
     z.tuple([libraryName, libraryKind, id, semesterSetup.optional()]),

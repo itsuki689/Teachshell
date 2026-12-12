@@ -23,6 +23,26 @@ export type RestoreSource = {
   integrity?: z.infer<typeof integritySchema>;
 };
 
+// Directly opening or importing a Library directory must also reject a
+// snapshot still being written. Match only our own reservation here: an
+// unrelated backup.json next to an ordinary Library is not a restore request.
+export const pendingManifest = JSON.stringify({
+  format: 2,
+  complete: false,
+  creator: 'Teachshell',
+});
+export async function assertNotPendingBackup(root: string) {
+  if (path.basename(root).toLowerCase() !== 'library') return;
+  const manifest = path.join(path.dirname(root), 'backup.json');
+  const stat = await fs.lstat(manifest).catch(() => undefined);
+  if (
+    stat?.isFile() &&
+    stat.size === Buffer.byteLength(pendingManifest) &&
+    (await fs.readFile(manifest, 'utf8').catch(() => undefined)) === pendingManifest
+  )
+    throw new Error('资料库备份尚未完成，请选择完整备份');
+}
+
 /** Keep the confirmation bound to the selected upgrade snapshot, including its missing count. */
 export async function inspectRestoreSource(source: string): Promise<RestoreSource> {
   const root = await fs.realpath(await safeExternal(source));

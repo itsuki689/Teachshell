@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const api = window.teachshelf;
-import { computed, nextTick, onMounted, onUnmounted, ref, toRaw, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, toRaw, watch } from 'vue';
 import { planExecutionLabel, planIsOverdue } from '../../shared/schedule-presentation';
 const props = defineProps<{ embedded?: boolean; panel?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
@@ -27,8 +27,13 @@ import {
   Undo2,
   XCircle,
 } from 'lucide-vue-next';
-import { assignmentLabels, assignmentStatus } from '../../shared/assignments';
-import { confirmSubmission, submissionHint } from '../composables/assignment-submission';
+import type { WorkspaceGuard } from '../../shared/api';
+import { assignmentLabels, assignmentStatus, includesAssignment } from '../../shared/assignments';
+import {
+  confirmSubmission,
+  submissionHint,
+  seriesSubmissionHint,
+} from '../composables/assignment-submission';
 import { dateMs } from '../../shared/model';
 import type { AssignmentProgress, StudyTask, SwiftDate } from '../../shared/model';
 import { planAnchor, planSnapshot, readPlan, swiftSeconds } from '../../shared/plans';
@@ -64,9 +69,12 @@ interface Row {
   task: StudyTask;
   occurrence?: PlanOccurrence;
 }
-const operation = ref<{ task: StudyTask; occurrence?: PlanOccurrence; action: Action } | null>(
-    null,
-  ),
+const operation = shallowRef<{
+    task: StudyTask;
+    occurrence?: PlanOccurrence;
+    action: Action;
+    guard?: WorkspaceGuard;
+  } | null>(null),
   operationScope = ref<PlanEditScope>('all');
 const plans = computed(() => store.state.tasks);
 const selectedKey = ref('');
@@ -334,9 +342,19 @@ const actionButtons: Record<Action, string> = {
 const confirmingSubmission = computed(() => {
   const op = operation.value;
   if (!op || op.action !== 'complete') return false;
-  return (
-    (operationScope.value === 'thisOccurrence' ? op.occurrence?.task : op.task)?.kind === '作业'
-  );
+  return operationScope.value === 'thisOccurrence'
+    ? op.occurrence?.task.kind === '作业'
+    : includesAssignment(op.task);
+});
+const archiveHint = computed(() => {
+  const op = operation.value;
+  if (!op || !['archive', 'unarchive'].includes(op.action) || !includesAssignment(op.task))
+    return '';
+  if (op.action === 'archive')
+    return '归档会暂停作业提醒并从作业中心和今日概览中隐藏，提交状态保持不变。';
+  if (op.task.completedAt != null)
+    return '恢复后保留已有的提交记录。旧版本可能在归档时自动标记完成，请在作业中心核对实际提交情况。';
+  return '恢复后保留原作业进度，未提交的作业将按现有提醒设置继续提醒。';
 });
 const scopes = computed<PlanEditScope[]>(() => {
   const op = operation.value;
@@ -355,10 +373,11 @@ const scopeNames: Record<PlanEditScope, string> = {
 };
 async function status(row: Row, action: Action) {
   const task = base(row.task);
+  const guard = store.workspaceGuard();
   if (!task.repeatRule && ['complete', 'reopen'].includes(action)) {
     if (action === 'complete' && task.kind === '作业' && !(await confirmSubmission(task))) return;
     await store.change(
-      () => api.setPlanStatus(task.id, action as PlanStatus, 'all'),
+      () => api.setPlanStatus(task.id, action as PlanStatus, 'all', undefined, guard),
       task.kind === '作业'
         ? action === 'complete'
           ? '已记录提交'
@@ -369,7 +388,7 @@ async function status(row: Row, action: Action) {
     );
     return;
   }
-  operation.value = { task, occurrence: row.occurrence, action };
+  operation.value = { task, occurrence: row.occurrence, action, guard };
   operationScope.value =
     action === 'resetOccurrence' ||
     (row.occurrence && task.repeatRule && !['archive', 'unarchive'].includes(action))
@@ -384,7 +403,7 @@ async function applyOperation() {
     () =>
       op.action === 'delete'
         ? api.deletePlan(op.task.id, scope, op.occurrence?.originalDate)
-        : api.setPlanStatus(op.task.id, op.action, scope, op.occurrence?.originalDate),
+        : api.setPlanStatus(op.task.id, op.action, scope, op.occurrence?.originalDate, op.guard),
     actionNames[op.action] + '已完成',
   );
   if (value) operation.value = null;
@@ -531,7 +550,11 @@ defineExpose({
                     : '标记已提交'
                   : undefined
               "
-              :disabled="row.task.completionRequired === false || row.task.cancelledAt != null"
+              :disabled="
+                row.task.completionRequired === false ||
+                row.task.cancelledAt != null ||
+                row.task.archivedAt != null
+              "
               @click.stop="status(row, row.task.completedAt != null ? 'reopen' : 'complete')"
             >
               <Check v-if="row.task.completedAt != null" :size="15" />
@@ -784,7 +807,10 @@ defineExpose({
           <PlanMaterials :ids="entry.occurrence.task.materialIDs" :origin="origin" />
           <div class="exception-tags">
             <span v-if="entry.change.cancelledAt != null" class="tag">已取消本次</span
-            ><span v-if="entry.occurrence.task.completedAt != null" class="tag">已完成</span
+            ><span v-if="entry.occurrence.task.kind === '作业'" class="tag">{{
+              assignmentLabels[assignmentStatus(entry.occurrence.task)]
+            }}</span
+            ><span v-else-if="entry.occurrence.task.completedAt != null" class="tag">已完成</span
             ><span v-if="entry.change.details" class="tag">内容或时间已调整</span>
           </div>
           <div class="setting-actions">
@@ -824,7 +850,14 @@ defineExpose({
     ><Modal v-if="operation" :title="actionNames[operation.action]" @close="operation = null"
       ><div class="form-stack">
         <p>{{ operation.occurrence?.task.title ?? operation.task.title }}</p>
-        <p class="field-note" v-if="confirmingSubmission">{{ submissionHint }}</p>
+        <p class="field-note" v-if="confirmingSubmission">
+          {{
+            operationScope === 'all' && operation.task.repeatRule
+              ? seriesSubmissionHint
+              : submissionHint
+          }}
+        </p>
+        <p class="field-note" v-if="archiveHint">{{ archiveHint }}</p>
         <label
           >作用范围<select v-choice v-model="operationScope" aria-label="作用范围">
             <option v-for="scope in scopes" :key="scope" :value="scope">

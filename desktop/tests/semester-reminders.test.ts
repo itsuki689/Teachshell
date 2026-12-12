@@ -15,6 +15,7 @@ import {
   upcomingReminders,
   type ScheduledReminder,
 } from '../shared/reminders.ts';
+import { NotificationRejected } from '../electron/services/reminder-delivery.ts';
 import { ReminderRuntime } from '../electron/services/reminders.ts';
 import { backgroundSemester, SemesterReminders } from '../electron/services/semester-reminders.ts';
 
@@ -414,4 +415,77 @@ print('{"trigger":true}')`,
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   assert.deepEqual(delivered, []);
+});
+
+test('a wake during a library switch catches up the rescheduled weekly assignment once, skips the submitted week and retains the next week', async (t) => {
+  const state = library();
+  const week = 7 * 86400000;
+  const task = state.tasks[0];
+  task.repeatRule = { frequency: 'weekly', interval: 1 };
+  task.exceptions = [
+    { originalDate: iso(due), deadline: iso(due + 60 * minute), assignmentProgress: 'ready' },
+    { originalDate: iso(due + week), completedAt: iso(due + week - 60 * minute) },
+  ];
+  const { create, foreground, background, delivered, owners, entry } = await setup(t, state);
+  await create();
+  await foreground.tick(due + 29 * minute);
+  await foreground.leaveWorkspace();
+  await background.tick(due + 51 * minute);
+  assert.deepEqual(owners, [entry.id]);
+  assert.match(delivered[0].body, /补提醒.*9 分钟/);
+  await background.suspend();
+  await foreground.tick(due + 54 * minute);
+  await foreground.tick(due + week - 15 * minute);
+  await foreground.tick(due + 2 * week - 15 * minute);
+  assert.deepEqual(
+    delivered.map((row) => row.plan?.originalDate),
+    [swiftSeconds(iso(due)), swiftSeconds(iso(due + 2 * week))],
+  );
+});
+
+test('a native failure does not block simultaneous alerts and gets just one retry after a restart', async (t) => {
+  const state = library();
+  state.tasks.push({ ...state.tasks[0], id: randomUUID().toUpperCase(), title: '第二项作业' });
+  const { options } = await setup(t, state);
+  let rejected = 0,
+    accepted = 0;
+  const start = () =>
+    new ReminderRuntime({
+      ...options,
+      deliver: async (item) => {
+        if (item.plan?.planID === id) {
+          rejected++;
+          throw new NotificationRejected('不可用');
+        }
+        accepted++;
+      },
+    });
+  let runtime = start();
+  const fire = due - 30 * minute;
+  await runtime.tick(fire);
+  await runtime.tick(fire + 1000);
+  await runtime.stop();
+  assert.equal(rejected, 1);
+  assert.equal(accepted, 1);
+  runtime = start();
+  await runtime.tick(fire + 11000);
+  assert.equal(rejected, 1);
+  await runtime.tick(fire + 16000);
+  await runtime.tick(fire + 56000);
+  await runtime.stop();
+  assert.equal(rejected, 2);
+  assert.equal(accepted, 1);
+});
+
+test('changing the rule that owns an already-fired deadline stage does not send it again', async (t) => {
+  const { foreground, delivered, state, repo } = await setup(t);
+  await foreground.tick(due - 30 * minute);
+  state.tasks[0].deadlineReminder = 30;
+  repo.revision = 'individual';
+  await foreground.tick(due - 26 * minute);
+  assert.equal(delivered.length, 1);
+  state.tasks[0].deadlineReminder = 15;
+  repo.revision = 'second-stage';
+  await foreground.tick(due - 15 * minute);
+  assert.equal(delivered.length, 2);
 });

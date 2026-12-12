@@ -1,6 +1,6 @@
 {
   "name": "teachshell-desktop",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "Teachshell 本地课程资料与学习计划管理",
@@ -14,6 +14,7 @@
     "build": "vue-tsc --noEmit && vite build && node scripts/build.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "test:e2e": "node scripts/test-e2e.mjs",
+    "benchmark:search": "node --experimental-strip-types scripts/benchmark-search.mjs",
     "benchmark:library:ui": "node --experimental-strip-types scripts/benchmark-library-ui.mjs",
     "benchmark:library": "node --experimental-strip-types scripts/benchmark-library.mjs",
     "start": "electron .",
@@ -62,6 +63,7 @@
       "dist/**/*",
       "dist-electron/**/*",
       "package.json",
+      "!dist-electron/search-worker.cjs",
       "!dist-electron/teaching-session-keychain",
       "!dist-electron/scroll-contact.node"
     ],
@@ -128,6 +130,10 @@
       "compression": "gz"
     },
     "extraResources": [
+      {
+        "from": "dist-electron/search-worker.cjs",
+        "to": "search-worker.cjs"
+      },
       {
         "from": "dist-electron/mcp-stdio.cjs",
         "to": "mcp-stdio.cjs"

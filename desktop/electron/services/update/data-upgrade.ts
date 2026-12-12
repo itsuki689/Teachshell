@@ -3,7 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { atomicWrite, digest, digestFile, flushPrivateCopy } from '../storage/atomic.ts';
-import { missingManagedIDs, upgradeIntegrity } from '../storage/upgrade-backup.ts';
+import { missingManagedIDs, pendingManifest, upgradeIntegrity } from '../storage/upgrade-backup.ts';
 import { resolvePortablePath, storePortablePath } from '../storage/portable.ts';
 import { exists, safePath, safeExternal } from '../filesystem/paths.ts';
 import { compareVersions } from './releases.ts';
@@ -97,6 +97,9 @@ export async function copyVerifiedLibrary(from: string, destination: string) {
   const before = await fs.readFile(index);
   const beforeIndex = digest(before);
   const missing = await missingManagedIDs(from, before);
+  // Reserve the manifest before copying the first file. A process death
+  // must not turn a half-copied Library into an unverified legacy backup.
+  await atomicWrite(destination, 'backup.json', pendingManifest);
   const copy = path.join(destination, 'Library');
   const verified = new Map<string, string>();
   await copyTree(from, copy, true, verified);

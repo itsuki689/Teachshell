@@ -47,7 +47,18 @@ export interface ScheduledReminder {
 }
 // This source lives on the plan. It cannot collide with user-defined rule UUIDs.
 export const CUSTOM_DEADLINE_SOURCE = 'customDeadline';
+export interface ReminderDispatch {
+  id: string;
+  title: string;
+  attemptedAt: number;
+  scheduledAt: SwiftDate;
+  catchUp: boolean;
+  state: 'requested' | 'accepted' | 'failed' | 'clicked' | 'suppressed';
+  reason?: string;
+}
 export interface ReminderStatus {
+  history?: ReminderDispatch[];
+  historyError?: string;
   supported: boolean;
   status: string;
   upcoming: ScheduledReminder[];

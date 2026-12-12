@@ -11,11 +11,18 @@ import {
   readReminderSettings,
   reminderSummary,
 } from '../../shared/reminders';
-import type { ReminderRule, ReminderStatus } from '../../shared/reminders';
+import type { ReminderDispatch, ReminderRule, ReminderStatus } from '../../shared/reminders';
 
 const store = useLibrary(),
   catalog = useLibraryCatalog(),
   api = window.teachshelf;
+const dispatchLabels: Record<ReminderDispatch['state'], string> = {
+  requested: '已请求，未确认',
+  accepted: '系统已受理',
+  clicked: '已点击',
+  failed: '发送失败',
+  suppressed: '测试环境未发送',
+};
 const primary = computed(() => catalog.items.find((entry) => entry.currentSemester));
 const settings = computed(() => readReminderSettings(store.state.reminders));
 const status = ref<ReminderStatus>(),
@@ -75,7 +82,7 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', visibility);
 });
 watch(
-  () => [store.snapshot?.revision, catalog.current?.archived, primary.value?.id],
+  () => [store.workspaceID, store.snapshot?.revision, catalog.current?.archived, primary.value?.id],
   () => {
     void refresh();
   },
@@ -291,6 +298,37 @@ async function testNotification() {
           </li>
         </ol>
       </section>
+      <details :key="store.workspaceID" class="reminder-history">
+        <summary>
+          发送记录
+          <span v-if="status?.historyError" class="reminder-load-error">{{
+            status.historyError
+          }}</span>
+          <span
+            v-else-if="status?.history?.length"
+            :class="{ failed: status.history[0].state === 'failed' }"
+          >
+            最近一次 · {{ dispatchLabels[status.history[0].state] }}
+          </span>
+          <span v-else>暂无记录</span>
+        </summary>
+        <p class="reminder-footnote">
+          本机仅保留这个资料库最近 30 次请求。系统受理后，通知仍可能被专注模式或系统设置隐藏。
+        </p>
+        <ol v-if="status?.history?.length" aria-label="本库提醒发送记录">
+          <li v-for="row in status.history" :key="row.id">
+            <time :datetime="new Date(dateMs(row.attemptedAt)).toISOString()">{{
+              date(row.attemptedAt)
+            }}</time>
+            <div>
+              <strong :title="row.title">{{ row.title }}</strong>
+              <p v-if="row.catchUp" class="muted">补提醒 · 原定 {{ date(row.scheduledAt) }}</p>
+              <p v-if="row.reason" class="failed">{{ row.reason }}</p>
+            </div>
+            <span :class="{ failed: row.state === 'failed' }">{{ dispatchLabels[row.state] }}</span>
+          </li>
+        </ol>
+      </details>
       <p class="reminder-footnote">
         “计划开始”适用于有开始时间的计划与课表。“计划截止”跟随截止时间，即使未安排执行时间也能提醒。已完成、已取消和已归档的安排会跳过。应用运行时持续检查未来
         30 天内的计划提醒与指定时间规则；退出 Teachshell 后不会发送提醒。Python
@@ -431,19 +469,61 @@ async function testNotification() {
   padding: 24px;
   text-align: center;
 }
+.reminder-history summary {
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  padding-block: 3px;
+}
+.reminder-history summary span {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.reminder-history .reminder-footnote {
+  margin-top: 7px;
+}
+.reminder-history .failed,
+.reminder-history .reminder-load-error {
+  color: var(--danger);
+}
+.reminder-history ol {
+  max-height: 280px;
+  overflow: auto;
+}
+.reminder-history li {
+  grid-template-columns: 140px minmax(0, 1fr) auto;
+  font-size: 12px;
+}
+.reminder-history strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.reminder-history p {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  margin: 3px 0 0;
+  user-select: text;
+}
+.reminder-history ol,
 .reminder-upcoming ol {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 .reminder-upcoming li {
-  display: grid;
   grid-template-columns: 140px minmax(100px, 1fr) minmax(80px, 1fr);
+}
+.reminder-history li,
+.reminder-upcoming li {
+  display: grid;
   align-items: center;
   gap: 14px;
   padding: 13px 0;
   border-bottom: 1px solid var(--border);
 }
+.reminder-history time,
 .reminder-upcoming time {
   font-size: 12px;
   color: var(--muted);

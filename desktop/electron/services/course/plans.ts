@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { includesAssignment } from '../../../shared/assignments.ts';
 import {
   assignmentProgressValues,
   assertID,
@@ -176,11 +177,12 @@ export function validatePlan(input: StudyTask, state: LibraryState): void {
     if (end < start || end - start > 3660 * 86400)
       throw new Error('执行结束时间须在开始之后，且跨度不能超过十年');
   }
-  if (
-    plan.archivedAt != null &&
-    (plan.completedAt == null || date(plan.completedAt) > date(plan.archivedAt))
-  )
-    throw new Error('归档计划必须已完成且完成时间不晚于归档时间');
+  if (plan.archivedAt != null) {
+    if (plan.completedAt == null && !includesAssignment(plan))
+      throw new Error('普通计划归档前必须已完成');
+    if (plan.completedAt != null && date(plan.completedAt) > date(plan.archivedAt))
+      throw new Error('完成时间不能晚于归档时间');
+  }
   if (plan.courseID != null && !state.courses.some((c) => c.id === identifier(plan.courseID)))
     throw new Error('计划关联的课程不存在');
   if (
@@ -524,6 +526,8 @@ export function changePlanStatus(
   const index = planIndex(state, id, status !== 'archive' && status !== 'unarchive');
   const next = readPlan(state.tasks[index]);
   if (status === 'unarchive') {
+    // Legacy records do not say whether a matching completedAt was explicit.
+    // Never infer or erase a submission from timestamps alone.
     delete next.archivedAt;
     state.tasks[index] = next;
     return;
@@ -532,7 +536,8 @@ export function changePlanStatus(
     if (next.archivedAt != null) return;
     if (date(next.startsAt) > now || (next.completedAt != null && date(next.completedAt) > now))
       throw new Error('开始时间或完成时间晚于当前归档时间');
-    next.completedAt = next.completedAt ?? now;
+    // On assignments completedAt means submitted. Archiving only pauses reminders.
+    if (!includesAssignment(next)) next.completedAt ??= now;
     next.archivedAt = now;
     validatePlan(next, state);
     state.tasks[index] = next;

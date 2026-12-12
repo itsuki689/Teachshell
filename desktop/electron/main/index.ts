@@ -312,6 +312,7 @@ async function restoreLibrary(
     await watcher?.close();
     if (timer) clearTimeout(timer);
     await guarded(guard, (active) => active.restoreBackup(source));
+    if (quitting || mainWindow.isDestroyed()) return repo.snapshot();
     if (process.platform === 'darwin') mainWindow.closeFilePreview();
     clearMaterials();
     plugins.clearProposals();
@@ -331,7 +332,7 @@ async function restoreLibrary(
       );
   } finally {
     repo.onChanged = onChanged;
-    if (!restoreBlocked) {
+    if (!restoreBlocked && !quitting) {
       if (websitesClosed) {
         try {
           await plugins.setup();
@@ -358,9 +359,16 @@ async function restoreLibrary(
 function installIPC() {
   const ipc = createIPCContext(mainWindow, rendererURL, workspace);
   clearMaterials = registerMaterialIPC(ipc);
-  registerLibraryIPC(ipc, settings, switchLibrary, (repo, source, guard) =>
-    restoreLibrary(repo, source, guard, ipc.guarded),
-  );
+  registerLibraryIPC(ipc, settings, switchLibrary, async (repo, source, guard) => {
+    // In-place recovery replaces the workspace too. Normal quit must not
+    // close its services or release the writer lease midway through it.
+    pendingSwitch = restoreLibrary(repo, source, guard, ipc.guarded);
+    try {
+      return await pendingSwitch;
+    } finally {
+      pendingSwitch = undefined;
+    }
+  });
   registerCourseIPC(ipc, plugins.importProposal);
   registerPlanIPC(ipc);
   registerHomeworkIPC(ipc);

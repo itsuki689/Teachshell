@@ -11,6 +11,7 @@ import {
   swiftSeconds,
   type Plan,
   type PlanOccurrence,
+  type PlanDetails,
 } from './plans.ts';
 import { shanghaiDayKey } from './timetable.ts';
 
@@ -23,6 +24,23 @@ export const assignmentLabels = {
 export type AssignmentStatus = AssignmentProgress | 'complete';
 export function assignmentStatus(task: StudyTask): AssignmentStatus {
   return task.completedAt == null ? (task.assignmentProgress ?? 'notStarted') : 'complete';
+}
+
+// A normal series may contain a single occurrence edited into an assignment.
+// Its parent completion would otherwise leak into that occurrence on restore.
+export function includesAssignment(task: StudyTask): boolean {
+  return (
+    task.kind === '作业' ||
+    (Array.isArray(task.exceptions) &&
+      task.exceptions.some((e) => {
+        const details = e?.details as PlanDetails | undefined;
+        return (
+          details?.kind === '作业' &&
+          (details.overriddenFields == null ||
+            (Array.isArray(details.overriddenFields) && details.overriddenFields.includes('kind')))
+        );
+      }))
+  );
 }
 
 export function assignmentDeadline(task: Plan) {

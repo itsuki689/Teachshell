@@ -1,3 +1,4 @@
+import type { SearchPage, SearchRequest } from './workspace-search';
 import type { QuickPlanInput } from './schedule-quick-add';
 import type { NativeScrollSample } from './scroll-contact';
 import type { WebsiteAdapterInfo } from './website';
@@ -274,6 +275,7 @@ export interface DesktopAPI {
   importLibrary(): Promise<Snapshot | null>;
   openLibrary(): Promise<Snapshot | null>;
   listLibraries(): Promise<LibraryEntry[]>;
+  searchLibraries(workspaceID: string, scope: string, request: SearchRequest): Promise<SearchPage>;
   createLibrary(
     name: string,
     kind: LibraryKind,

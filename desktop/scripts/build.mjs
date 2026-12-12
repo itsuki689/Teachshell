@@ -66,12 +66,16 @@ await fs.writeFile(
   ) + '\n',
 );
 await build({
-  entryPoints: ['electron/main/index.ts'],
+  entryPoints: {
+    main: 'electron/main/index.ts',
+    'search-worker': 'electron/services/storage/search-worker.ts',
+  },
   bundle: true,
   platform: 'node',
   target: 'node22',
   format: 'cjs',
-  outfile: 'dist-electron/main.cjs',
+  outdir: 'dist-electron',
+  outExtension: { '.js': '.cjs' },
   external: ['electron'],
   sourcemap: true,
 });

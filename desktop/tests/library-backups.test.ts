@@ -4,7 +4,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { Repository } from '../electron/services/storage/repository.ts';
+import { copyLibrary, Repository } from '../electron/services/storage/repository.ts';
+import { copyVerifiedLibrary } from '../electron/services/update/data-upgrade.ts';
 import { SettingsService, type SettingsKeyOptions } from '../electron/services/storage/settings.ts';
 import {
   backupHistory,
@@ -221,4 +222,38 @@ test('a missing item in an inactive library is preserved as missing without touc
   assert.equal(restored.materials[0].id, material.id);
   assert.equal(restored.materials[0].isMissing, true);
   assert.equal(await fs.readFile(path.join(idle.root, 'library.json'), 'utf8'), raw);
+});
+
+test('an interrupted snapshot is never accepted as a legacy library before its manifest commits', async (t) => {
+  const { idle, repo, destination } = await fixture(t);
+  const snapshot = path.join(destination, 'incomplete');
+  await fs.mkdir(snapshot);
+  // Model process death between copying the bytes and finalizing the manifest.
+  // Legacy imports may lack a manifest, so the unfinished state must be explicit.
+  const { copy } = await copyVerifiedLibrary(idle.root, snapshot);
+  assert.equal(
+    JSON.parse(await fs.readFile(path.join(snapshot, 'backup.json'), 'utf8')).complete,
+    false,
+  );
+  await assert.rejects(previewBackup(snapshot), /未完成/);
+  await assert.rejects(previewBackup(copy), /未完成/);
+  await assert.rejects(repo.restoreBackup(copy), /未完成/);
+  await assert.rejects(Repository.open(copy), /未完成/);
+  const target = path.join(destination, 'blocked-import');
+  await assert.rejects(copyLibrary(copy, target), /未完成/);
+  await assert.rejects(fs.stat(target), { code: 'ENOENT' });
+  await assert.rejects(fs.stat(path.join(copy, '.desktop-writer.lock')), { code: 'ENOENT' });
+  // Unrelated sibling files must not break a regular local workspace.
+  await fs.writeFile(path.join(snapshot, 'backup.json'), JSON.stringify({ unrelated: true }));
+  const ordinary = await Repository.open(copy);
+  await ordinary.close();
+  const lstat = fs.lstat.bind(fs);
+  const denied = t.mock.method(fs, 'lstat', async (file, ...args) => {
+    if (file === path.join(snapshot, 'backup.json'))
+      throw Object.assign(new Error('private'), { code: 'EACCES' });
+    return lstat(file, ...args);
+  });
+  await copyLibrary(copy, target);
+  denied.mock.restore();
+  assert.equal(repo.state.courses[0].name, '独立课程');
 });

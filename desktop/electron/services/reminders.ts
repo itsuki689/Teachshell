@@ -20,6 +20,7 @@ import { dateMs } from '../../shared/model.ts';
 import type { LibraryState } from '../../shared/model.ts';
 import type { Repository } from './storage/repository.ts';
 import { atomicWrite } from './storage/atomic.ts';
+import { NotificationRejected } from './reminder-delivery.ts';
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export const reminderScriptIdentity = (rule: ReminderRule) =>
@@ -35,6 +36,7 @@ interface Runtime {
   trusted: string[];
   rules: Record<string, History>;
   sent: Record<string, number>;
+  rejected?: Record<string, { at: number; attempts: number; expires: number }>;
 }
 type ReminderRepository = Pick<Repository, 'root' | 'workspaceID' | 'revision' | 'reminderState'>;
 interface ReminderInput {
@@ -340,21 +342,45 @@ export class ReminderRuntime {
     for (const item of this.pending) {
       const due = dateMs(item.fireAt);
       if (due > now) continue;
-      if (this.runtime.sent[item.id] != null) {
-        // Older journals only kept the dispatch instant, even for long leads.
-        if (item.deadlineAt != null && this.runtime.sent[item.id] < item.deadlineAt)
-          this.runtime.sent[item.id] = item.deadlineAt;
+      // Replacing a global rule with an equivalent per-assignment reminder
+      // must not notify the same occurrence at the same instant a second time.
+      const key =
+        item.deadlineAt != null && item.plan
+          ? `deadline/${item.plan.planID}/${item.plan.originalDate}/${due}`
+          : item.id;
+      const sent = this.runtime.sent[key] ?? this.runtime.sent[item.id];
+      if (sent != null) {
+        // Older journals used the rule ID and kept only the dispatch instant.
+        this.runtime.sent[key] = Math.max(sent, item.deadlineAt ?? sent);
         continue;
       }
+      const rejected = this.runtime.rejected?.[key];
+      if (rejected && (rejected.attempts >= 2 || now - rejected.at < 15000)) continue;
       const missed = due < now - 60000;
       if (missed && (item.deadlineAt == null || item.deadlineAt < now)) continue;
       if (!current()) return;
       // Defer marking as sent until delivery succeeds. A switch or offline
       // volume while checking the background index must not consume an alert.
-      await this.options.deliver(item);
+      try {
+        await this.options.deliver(item);
+      } catch (error) {
+        // A rejected notification must neither consume the sent ID nor prevent
+        // simultaneous alerts. Retry once on a later tick, even across a switch.
+        if (!(error instanceof NotificationRejected)) throw error;
+        this.runtime.rejected ??= {};
+        this.runtime.rejected[key] = {
+          at: now,
+          attempts: (rejected?.attempts ?? 0) + 1,
+          expires: Math.max(now, item.deadlineAt ?? now) + 86400000,
+        };
+        await this.persist();
+        if (!current()) return;
+        continue;
+      }
+      if (this.runtime.rejected) delete this.runtime.rejected[key];
       // Keep each deadline through its actual due time plus a day. Repeating
       // minute timers still expire after a day instead of growing for a week.
-      this.runtime.sent[item.id] = Math.max(now, item.deadlineAt ?? now);
+      this.runtime.sent[key] = Math.max(now, item.deadlineAt ?? now);
       await this.persist();
       if (!current()) return;
     }
@@ -404,6 +430,14 @@ export class ReminderRuntime {
         delete this.runtime.sent[id];
         changed = true;
       }
+    if (this.runtime.rejected) {
+      for (const [id, failure] of Object.entries(this.runtime.rejected)) {
+        if (failure.expires <= now) {
+          delete this.runtime.rejected[id];
+          changed = true;
+        }
+      }
+    }
     if (current() && changed) await this.persist();
     this.failure = '';
   }
@@ -435,10 +469,8 @@ export class ReminderRuntime {
       if (result.trigger && fresh && ready) {
         if (history.keys.length >= 10000)
           throw new Error('去重记录已达 10000 条，请编辑规则开始新周期');
-        if (result.key) history.keys.push(result.key);
-        history.lastSent = now;
-        await this.persist();
-        if (!current()) return;
+        // Do not consume an edge, key or cooldown when the system rejects it.
+        history.wasTrue = false;
         await this.options.deliver({
           id: `python-${rule.id}-${now}`,
           ruleID: rule.id,
@@ -447,8 +479,13 @@ export class ReminderRuntime {
           body: result.body || rule.body,
           sound: rule.sound,
         });
-      }
-      if (current()) await this.persist();
+        history.wasTrue = true;
+        if (result.key) history.keys.push(result.key);
+        history.lastSent = now;
+        // leaveWorkspace waits for this handoff before another workspace
+        // reads the journal, even if the renderer has started switching.
+        if (this.runtime.rules[rule.id] === history) await this.persist();
+      } else if (current()) await this.persist();
     } catch (error) {
       if (current())
         this.statuses[rule.id] = error instanceof Error ? error.message : String(error);

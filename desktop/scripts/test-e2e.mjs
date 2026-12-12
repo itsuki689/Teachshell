@@ -40,6 +40,7 @@ const tests = [
   'keyboard-routing.e2e.mjs',
   'page-refresh.e2e.mjs',
   'inline-search.e2e.mjs',
+  'library-search.e2e.mjs',
   'website-login-ui.e2e.mjs',
   'website-access.e2e.mjs',
   'plugins.e2e.mjs',

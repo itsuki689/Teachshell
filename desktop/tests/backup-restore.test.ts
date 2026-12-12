@@ -397,3 +397,51 @@ test('a source restore beginning during copy rejects publication without changin
   );
   await live.createCourse({ name: '仍可保存' });
 });
+
+test('journal publication followed by an I/O error keeps the recovery stage intact on restart', async (t) => {
+  const { live, backup } = await fixture(t);
+  const original = await index(live.root);
+  const journal = path.join(live.root, '.desktop-restore.json');
+  const rename = fs.rename.bind(fs);
+  const injected = t.mock.method(fs, 'rename', async (from, to) => {
+    await rename(from, to);
+    if (to === journal) throw new Error('directory sync failed after rename');
+  });
+  await assert.rejects(live.restoreBackup(backup), /directory sync failed/);
+  injected.mock.restore();
+  await live.close();
+  const reopened = await Repository.open(live.root);
+  t.after(() => reopened.close());
+  assert.equal(await index(live.root), original);
+  assert.equal(
+    await fs.readFile(path.join(live.root, reopened.state.materials[0].storedPath), 'utf8'),
+    'current bytes',
+  );
+  await assert.rejects(fs.stat(journal), { code: 'ENOENT' });
+  await reopened.createCourse({ name: '恢复后可写' });
+});
+
+test('an error after verified restore journal removal cannot leave the repository showing old data', async (t) => {
+  const { live, backup } = await fixture(t);
+  const workspace = live.workspaceID;
+  const journal = path.join(live.root, '.desktop-restore.json');
+  const unlink = fs.unlink.bind(fs);
+  const injected = t.mock.method(fs, 'unlink', async (file) => {
+    await unlink(file);
+    if (file === journal) throw new Error('cleanup sync failed after unlink');
+  });
+  await live.restoreBackup(backup);
+  injected.mock.restore();
+  assert.notEqual(live.workspaceID, workspace);
+  assert.equal(live.state.courses[0].name, '备份课程');
+  assert.equal(
+    await fs.readFile(path.join(live.root, live.state.materials[0].storedPath), 'utf8'),
+    'backup bytes',
+  );
+  assert.equal((await archives(live.root)).length, 1);
+  await live.createCourse({ name: '新内容可写' });
+  await live.close();
+  const reopened = await Repository.open(live.root);
+  t.after(() => reopened.close());
+  assert.equal(reopened.state.courses.length, 2);
+});

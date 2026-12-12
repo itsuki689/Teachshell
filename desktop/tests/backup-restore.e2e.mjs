@@ -242,6 +242,58 @@ try {
     );
     assert.equal((await fs.readdir(s.root)).includes('.desktop-restore.json'), false);
   });
+  await check(
+    'Quit waits for an in-flight restore, then releases its lock and reopens the restored workspace',
+    async () => {
+      const { root: directory, revision } = await snapshot();
+      const index = path.join(directory, 'library.json');
+      // Hold the real index replacement until will-quit so this exercises
+      // normal teardown inside the journalled operation without killing a process.
+      await dialogs();
+      await app.evaluate(({ app }, file) => {
+        const fs = process.getBuiltinModule('node:fs/promises');
+        const original = fs.rename;
+        fs.rename = async (from, to) => {
+          if (to === file && String(from).includes('.desktop-restore-')) {
+            fs.rename = original;
+            await new Promise((resolve) => {
+              app.once('will-quit', () => setTimeout(resolve, 150));
+              setImmediate(() => app.quit());
+            });
+          }
+          return original(from, to);
+        };
+      }, index);
+      const closed = app.waitForEvent('close', { timeout: 15000 });
+      await page.evaluate(
+        (guard) => {
+          void window.teachshelf.restoreLibrary(guard).catch(() => {});
+        },
+        { root: directory, revision },
+      );
+      await closed;
+      app = undefined;
+      for (const file of ['.desktop-writer.lock', '.desktop-restore.json'])
+        await assert.rejects(fs.stat(path.join(directory, file)), { code: 'ENOENT' });
+      assert.equal(
+        (await fs.readdir(directory)).some((name) => name.startsWith('.desktop-restore-')),
+        false,
+      );
+      assert.deepEqual(
+        JSON.parse(await fs.readFile(index, 'utf8')).courses.map((c) => c.name),
+        ['备份中的课程'],
+      );
+      await launch();
+      assert.deepEqual(
+        (await snapshot()).state.courses.map((c) => c.name),
+        ['备份中的课程'],
+      );
+      const edited = await page.evaluate(() =>
+        window.teachshelf.createCourse({ name: '退出后仍可写' }),
+      );
+      assert.equal(edited.state.courses.length, 2);
+    },
+  );
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ passed: checks.length, rendererErrors: errors, evidence }));
 } catch (e) {

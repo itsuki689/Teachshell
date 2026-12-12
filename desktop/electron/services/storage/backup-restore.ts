@@ -265,6 +265,7 @@ export async function restoreBackupTransaction(
     stage = '.desktop-restore-' + id,
     archive = 'History/Restore-' + id;
   let published = false;
+  let installed: Journal | undefined;
   try {
     await options.prepare(actual, path.join(root, stage));
     await validateBackupChat(path.join(root, stage));
@@ -341,19 +342,33 @@ export async function restoreBackupTransaction(
       await safePath(root, 'library.json', true),
     );
     await syncDirectory(root);
+    installed = j;
     options.fault?.('index');
     await recoverBackupRestore(root);
     return archive;
   } catch (error) {
     if (error instanceof RestoreInterruption) throw error;
-    if (published) {
+    const journal = await safePath(root, journalName, true);
+    if (await exists(journal)) {
+      // atomicWrite can fail *after* the journal rename, for example while
+      // syncing the directory. Its recovery stage must survive the error.
+      if (!published) throw error;
       const index = await digestFile(path.join(root, 'library.json'));
-      const j = validJournal(JSON.parse(await fs.readFile(path.join(root, journalName), 'utf8')));
+      const j = validJournal(JSON.parse(await fs.readFile(journal, 'utf8')));
       const committed =
         index === j.after && (await itemIdentity(root, 'library.json')) === j.newIndex;
       await recoverBackupRestore(root);
       if (committed) return archive;
-    } else if (await exists(path.join(root, stage)))
+    } else if (installed) {
+      // Final cleanup may have removed its journal before reporting a sync
+      // error. The index was already installed and flushed. Rebind the live
+      // repository to it instead of leaving the old workspace writable.
+      if (
+        (await itemIdentity(root, 'library.json')) === installed.newIndex &&
+        (await digestFile(path.join(root, 'library.json'))) === installed.after
+      )
+        return archive;
+    } else if (!published && (await exists(path.join(root, stage))))
       await fs.rm(path.join(root, stage), { recursive: true });
     throw error;
   }

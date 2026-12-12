@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { app, dialog, Notification, shell, type BrowserWindow } from 'electron';
+import { app, dialog, Notification, powerMonitor, shell, type BrowserWindow } from 'electron';
 import { z } from 'zod';
 import { swiftNow } from '../../../shared/model.ts';
 import { readReminderSettings, validateReminderRule } from '../../../shared/reminders.ts';
@@ -11,6 +11,7 @@ import {
   evaluateReminderPython,
   reminderPythonContext,
 } from '../../services/reminders.ts';
+import { ReminderLog, submitNotification } from '../../services/reminder-delivery.ts';
 import { backgroundSemester, SemesterReminders } from '../../services/semester-reminders.ts';
 import { none, workspaceGuard, type IPCContext, type WorkspaceAccess } from './context.ts';
 
@@ -27,33 +28,66 @@ export function startReminders(
     await Promise.allSettled([...reminderTests.values()]);
   }
   const activeNotifications = new Set<Notification>();
+  const submissions = new Set<Promise<void>>();
   const activeLibrary = () => libraries().find((entry) => entry.root === getRepository().root);
+  const history = new ReminderLog(path.join(app.getPath('userData'), 'reminder-history'));
+  let testedNative = false;
   async function deliverReminder(value: ScheduledReminder, owner = activeLibrary()) {
-    if (!Notification.isSupported()) throw new Error('当前系统不支持桌面通知');
-    if (testRoot) return;
+    if (!owner) throw new Error('找不到提醒所属的资料库');
     const workspaceID = getRepository().workspaceID;
-    const notification = new Notification({
-      title: owner && value.plan ? `${owner.name} · ${value.title}` : value.title,
-      body: value.body,
-      silent: !value.sound,
+    const record = history.begin(owner.id, value);
+    const submission = submitNotification(record, (signal) => {
+      if (!Notification.isSupported()) throw new Error('当前系统不支持桌面通知');
+      if (testRoot) {
+        // CI stays silent. The opt-in isolated desktop check can submit exactly one labeled notification.
+        if (testedNative || process.env.TEACHSHELL_TEST_NATIVE_NOTIFICATIONS !== '1') {
+          signal('suppressed');
+          return;
+        }
+        testedNative = true;
+      }
+      const title = value.plan ? `${owner.name} · ${value.title}` : value.title;
+      const notification = new Notification({
+        title: testRoot ? '【测试】' + title : title,
+        body: value.body,
+        silent: !!testRoot || !value.sound,
+      });
+      const release = () => activeNotifications.delete(notification);
+      activeNotifications.add(notification);
+      notification.once('close', release);
+      notification.once('show', () => signal('accepted'));
+      notification.once('failed', (_event, error) => {
+        release();
+        signal('failed', error);
+      });
+      notification.once('click', () => {
+        release();
+        signal('clicked');
+        if (isUnavailable()) return;
+        const target = value.plan ? { libraryID: owner.id, ...value.plan } : undefined;
+        if (
+          target &&
+          !libraries().some((entry) => entry.id === owner.id && entry.root === owner.root)
+        )
+          return;
+        if (!target && getRepository().workspaceID !== workspaceID) return;
+        getWindow()?.show();
+        getWindow()?.focus();
+        openReminders(target);
+      });
+      try {
+        notification.show();
+      } catch (error) {
+        release();
+        throw error;
+      }
     });
-    activeNotifications.add(notification);
-    notification.on('close', () => activeNotifications.delete(notification));
-    notification.on('failed', () => activeNotifications.delete(notification));
-    notification.on('click', () => {
-      if (isUnavailable()) return;
-      const target = owner && value.plan ? { libraryID: owner.id, ...value.plan } : undefined;
-      if (
-        target &&
-        !libraries().some((entry) => entry.id === owner?.id && entry.root === owner.root)
-      )
-        return;
-      if (!target && getRepository().workspaceID !== workspaceID) return;
-      getWindow()?.show();
-      getWindow()?.focus();
-      openReminders(target);
-    });
-    notification.show();
+    submissions.add(submission);
+    try {
+      await submission;
+    } finally {
+      submissions.delete(submission);
+    }
   }
   async function authorizeReminderScript(rule: ReminderRule) {
     const active = getRepository();
@@ -91,17 +125,23 @@ export function startReminders(
   });
   // Both clocks resume on the first tick after sleep. Do not wait for a
   // background disk probe before checking the open repository.
-  const reminderTimer = setInterval(() => {
+  const check = () => {
     if (isUnavailable()) return;
     void reminderRuntime.tick();
     void semester.tick();
-  }, 1000);
+  };
+  powerMonitor.on('resume', check);
+  const reminderTimer = setInterval(check, 1000);
   reminderTimer.unref();
   function registerIPC({ handle, guarded }: IPCContext) {
-    handle('reminderStatus', none, () => {
+    handle('reminderStatus', none, async () => {
+      const owner = activeLibrary();
+      const workspace = getRepository().workspaceID;
       const status = reminderRuntime.status();
       if (status.supported && semester.status) status.status += ' · ' + semester.status;
-      return status;
+      const records = owner && (await history.list(owner.id));
+      if (workspace !== getRepository().workspaceID) throw new Error('资料库已切换，请重试');
+      return { ...status, ...records };
     });
     handle('saveReminders', z.tuple([z.unknown(), workspaceGuard]), async (input, guard) => {
       const active = getRepository();
@@ -173,11 +213,13 @@ export function startReminders(
       ]),
     stop() {
       clearInterval(reminderTimer);
+      powerMonitor.off('resume', check);
       return Promise.allSettled([
+        ...submissions,
         cancelReminderTests(),
         reminderRuntime.stop(),
         semester.suspend(),
-      ]);
+      ]).then(() => history.flush());
     },
   };
 }

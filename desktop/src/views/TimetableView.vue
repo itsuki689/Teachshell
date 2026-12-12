@@ -1,6 +1,12 @@
 <script setup lang="ts">
-import { confirmSubmission, submissionHint } from '../composables/assignment-submission';
-import { computed, nextTick, ref } from 'vue';
+import { includesAssignment } from '../../shared/assignments';
+import type { WorkspaceGuard } from '../../shared/api';
+import {
+  confirmSubmission,
+  submissionHint,
+  seriesSubmissionHint,
+} from '../composables/assignment-submission';
+import { computed, nextTick, ref, shallowRef } from 'vue';
 import type { StudyTask } from '../../shared/model';
 import type { TimetableOccurrence } from '../../shared/timetable';
 import { scheduleClock, type ScheduleEvent } from '../../shared/schedule';
@@ -111,11 +117,23 @@ async function openDay(day: string) {
   ui.day = day;
   ui.setScheduleMode('agenda');
 }
-const statusOperation = ref<{ event: PlanOccurrence; action: 'complete' | 'reopen' | 'cancel' }>();
+const statusOperation = shallowRef<{
+  event: PlanOccurrence;
+  action: 'complete' | 'reopen' | 'cancel';
+  guard?: WorkspaceGuard;
+  seriesHasAssignment: boolean;
+}>();
 const statusScope = ref<'all' | 'thisOccurrence' | 'thisAndFuture'>('all');
+const confirmingSubmission = computed(() => {
+  const op = statusOperation.value;
+  return (
+    op?.action === 'complete' &&
+    (statusScope.value === 'all' ? op.seriesHasAssignment : op.event.task.kind === '作业')
+  );
+});
 const statusTitle = computed(() =>
   statusOperation.value?.action === 'complete'
-    ? statusOperation.value.event.task.kind === '作业'
+    ? confirmingSubmission.value
       ? '确认作业已提交？'
       : '完成计划'
     : statusOperation.value?.action === 'reopen'
@@ -124,6 +142,7 @@ const statusTitle = computed(() =>
 );
 async function eventStatus(entry: ScheduleEvent, action: 'complete' | 'reopen' | 'cancel') {
   if (!entry.plan) return;
+  const guard = store.workspaceGuard();
   if (!entry.plan.task.repeatRule && action !== 'cancel') {
     if (
       entry.plan.task.kind === '作业' &&
@@ -132,19 +151,32 @@ async function eventStatus(entry: ScheduleEvent, action: 'complete' | 'reopen' |
     )
       return;
     await store.change(
-      () => api.setPlanStatus(entry.plan!.task.id, action, 'all'),
+      () => api.setPlanStatus(entry.plan!.task.id, action, 'all', undefined, guard),
       '计划状态已更新',
     );
     return;
   }
-  statusOperation.value = { event: entry.plan, action };
+  const parent = store.state.tasks.find((t) => t.id === entry.plan!.task.id);
+  statusOperation.value = {
+    event: entry.plan,
+    action,
+    guard,
+    seriesHasAssignment: includesAssignment(parent ?? entry.plan.task),
+  };
   statusScope.value = entry.plan.task.repeatRule ? 'thisOccurrence' : 'all';
 }
 async function applyStatus() {
   const op = statusOperation.value;
   if (!op) return;
   const value = await store.change(
-    () => api.setPlanStatus(op.event.task.id, op.action, statusScope.value, op.event.originalDate),
+    () =>
+      api.setPlanStatus(
+        op.event.task.id,
+        op.action,
+        statusScope.value,
+        op.event.originalDate,
+        op.guard,
+      ),
     '计划状态已更新',
   );
   if (value) statusOperation.value = undefined;
@@ -263,11 +295,8 @@ async function applyStatus() {
     <Modal v-if="statusOperation" :title="statusTitle" @close="statusOperation = undefined"
       ><div class="form-stack">
         <p>{{ statusOperation.event.task.title }}</p>
-        <p
-          v-if="statusOperation.action === 'complete' && statusOperation.event.task.kind === '作业'"
-          class="field-note"
-        >
-          {{ submissionHint }}
+        <p v-if="confirmingSubmission" class="field-note">
+          {{ statusScope === 'all' ? seriesSubmissionHint : submissionHint }}
         </p>
         <label
           >作用范围<select v-choice v-model="statusScope" aria-label="作用范围">
@@ -288,7 +317,7 @@ async function applyStatus() {
           ><button class="primary" :disabled="!!store.busy" @click="applyStatus">
             {{
               statusOperation.action === 'complete'
-                ? statusOperation.event.task.kind === '作业'
+                ? confirmingSubmission
                   ? '确认已提交'
                   : '确认完成'
                 : statusOperation.action === 'cancel'

@@ -50,6 +50,7 @@ import type { FileOp } from './atomic.ts';
 import { assertNativeLibrarySettled } from './native-transactions.ts';
 import { recoverBackupRestore, restoreBackupTransaction } from './backup-restore.ts';
 import {
+  assertNotPendingBackup,
   inspectRestoreSource,
   prepareUpgradeRestore,
   type RestoreSource,
@@ -290,6 +291,7 @@ export class Repository {
   ): Promise<Repository> {
     await fs.mkdir(input, { recursive: true });
     const root = await fs.realpath(input);
+    await assertNotPendingBackup(root);
     await assertNativeLibrarySettled(root);
     const repo = new Repository(root);
     const index = await safePath(root, 'library.json', true);
@@ -1225,6 +1227,7 @@ export async function copyLibrary(
     if ((await fs.readdir(to)).length) throw new Error('目标目录必须为空');
   }
   const assertSourceSettled = async () => {
+    if (!confirmed && !owned) await assertNotPendingBackup(from);
     await assertNativeLibrarySettled(from);
     for (const name of ['.desktop-transaction.json', '.desktop-restore.json'])
       if (await exists(await safePath(from, name, true)))

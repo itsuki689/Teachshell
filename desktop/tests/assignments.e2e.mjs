@@ -54,6 +54,13 @@ try {
       repeatRule: { frequency: 'weekly', interval: 1, until: '2026-11-25T12:00:00+08:00' },
     });
     await repo.savePlan({ ...common, title: '课堂笔记', kind: '任务' });
+    await repo.savePlan({
+      ...common,
+      title: '旧库归档',
+      startsAt: 1,
+      completedAt: 2,
+      archivedAt: 2,
+    });
   } finally {
     await repo.close();
   }
@@ -140,10 +147,41 @@ try {
   await button('保存', editor).click();
   await row('实验设计').waitFor();
   await button('待完成计划').click();
-  await button('标记已提交 微分练习', page.locator('.plan-list-workspace')).click();
+  const list = page.locator('.plan-list-workspace');
+  await button('标记已提交 微分练习', list).click();
   await button('取消', confirm).click();
+  await button('标记已提交 每周报告', list).click();
+  const group = dialog('完成计划');
+  await group.getByText(/含未来各次/).waitFor();
+  await button('确认已提交', group).waitFor();
+  await button('返回', group).click();
+  const exercise = list.locator('.plan-row').filter({ hasText: '微分练习' });
+  const archive = dialog('归档计划');
+  await button('归档计划', exercise).click();
+  await archive.getByText(/暂停作业提醒/).waitFor();
+  await button('返回', archive).click();
+  await button('归档计划', exercise).click();
+  await button('确认归档', archive).click();
+  await exercise.waitFor({ state: 'detached' });
+  await list.getByLabel('计划状态筛选', { exact: true }).selectOption('archived');
+  await exercise.getByText('已完成待提交', { exact: true }).waitFor();
+  assert.equal(await button('标记已提交 微分练习', exercise).isDisabled(), true);
+  const restore = dialog('恢复归档计划');
+  const old = list.locator('.plan-row').filter({ hasText: '旧库归档' });
+  await button('恢复归档计划', old).click();
+  await restore.getByText(/核对实际提交情况/).waitFor();
+  await button('返回', restore).click();
+  await button('恢复归档计划', exercise).click();
+  await restore.getByText(/保留原作业进度/).waitFor();
+  await button('恢复归档', restore).click();
+  await exercise.waitFor({ state: 'detached' });
+  await button('今日概览').click();
+  await button('确认已提交 微分练习', today).waitFor();
   await button('作业中心').click();
   await statusIs('微分练习', 'ready');
+  console.log(
+    'PASS archiving pauses reminders without confirming submission; old archives and whole-series submission request review',
+  );
   assert.deepEqual(errors, []);
   console.log(
     'PASS today term settings, next class, materials, explicit submission, undo and assignment creation',

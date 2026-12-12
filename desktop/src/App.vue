@@ -32,7 +32,7 @@ import AppearanceHost from './components/AppearanceHost.vue';
 import { useWorkspaceUI } from './stores/workspace-ui';
 const ui = useWorkspaceUI();
 import type { ToolbarRequest } from '../shared/toolbar';
-import type { WorkspaceSearchResult } from './composables/workspace-search';
+import type { WorkspaceSearchResult } from '../shared/workspace-search';
 import LibraryView from './views/LibraryView.vue';
 import PlansView from './views/PlansView.vue';
 import TimetableView from './views/TimetableView.vue';
@@ -208,14 +208,37 @@ function editCourse(course?: Course) {
 }
 async function activateSearch(result: WorkspaceSearchResult): Promise<boolean> {
   if (store.busy || document.querySelector('[role=dialog]')) return false;
+  const workspace = store.workspaceID;
+  if (!workspace) return false;
+  if (result.libraryID) {
+    const entry = catalog.items.find((item) => item.id === result.libraryID);
+    if (!entry || !(await store.requestSwitch()) || workspace !== store.workspaceID) return false;
+    const next = await store.run(
+      () => api.switchLibrary(entry.id, workspace),
+      '已打开「' + entry.name + '」',
+      false,
+    );
+    if (!next) return false;
+    store.accept(next);
+    // The change event can precede the IPC reply. Never resolve by item ID alone.
+    if (next.workspaceID !== store.workspaceID || entry.root !== store.snapshot?.root) return false;
+    await nextTick();
+    if (next.workspaceID !== store.workspaceID) return false;
+  }
+  const records =
+    result.kind === 'material'
+      ? store.state.materials
+      : result.kind === 'course'
+        ? store.state.courses
+        : store.state.tasks;
+  if (!records.some((item) => item.id === result.id)) {
+    store.error = '此搜索结果已移除，请重新搜索。';
+    return false;
+  }
   if (result.kind === 'material') {
     if (!(await store.revealMaterial(result.id))) return false;
   } else if (result.kind === 'course') {
-    if (
-      !store.state.courses.some((c) => c.id === result.id) ||
-      !(await store.navigate('course:' + result.id))
-    )
-      return false;
+    if (!(await store.navigate('course:' + result.id))) return false;
     store.searchNavigationID++;
   } else {
     if (!(await store.requestLeave())) return false;

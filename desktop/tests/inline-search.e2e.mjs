@@ -232,6 +232,13 @@ try {
           .evaluate((el) => el.scrollWidth <= el.clientWidth),
       );
       await page.screenshot({ path: path.join(evidence, 'inline-search-minimum-dark.png') });
+      await input().press('Tab');
+      await page.keyboard.press('Tab');
+      const typeFilter = page.getByRole('combobox', { name: '结果类型', exact: true });
+      assert.ok(await typeFilter.evaluate((el) => el === document.activeElement));
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+      assert.equal(await options().getByRole('option').count(), 8);
       await input().press('Escape');
       await page.locator('.day-night-toggle').click({ button: 'right' });
       const menu = page.getByRole('menu', { name: '外观模式菜单', exact: true });

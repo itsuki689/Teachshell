@@ -1,11 +1,8 @@
-import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import path from 'node:path';
 import type { LibraryEntry } from '../../shared/api.ts';
-import { decodeLibrary, emptyLibrary, type LibraryState } from '../../shared/model.ts';
+import { emptyLibrary, type LibraryState } from '../../shared/model.ts';
 import type { ScheduledReminder } from '../../shared/reminders.ts';
-import { exists, safeExternal } from './filesystem/paths.ts';
-import { assertNativeLibrarySettled } from './storage/native-transactions.ts';
+import { libraryIndexRevision, readLibraryIndex } from './storage/read-only-library.ts';
 import { ReminderRuntime } from './reminders.ts';
 
 export function backgroundSemester(libraries: LibraryEntry[], activeRoot: string) {
@@ -18,30 +15,8 @@ export function backgroundSemester(libraries: LibraryEntry[], activeRoot: string
   );
 }
 
-// Never open a Repository in the background. Opening one can migrate files,
-// take a writer lock, restore journals or create a missing directory.
-async function indexRevision(root: string) {
-  await safeExternal(root);
-  await assertNativeLibrarySettled(root);
-  for (const name of [
-    '.desktop-restore.json',
-    '.desktop-transaction.json',
-    '.desktop-writer.lock',
-  ]) {
-    if (await exists(path.join(root, name))) throw new Error('当前学期资料库正在使用或需要恢复');
-  }
-  const marker = await fs.lstat(path.join(root, '.teachshelf-electron.json'));
-  const index = await fs.lstat(path.join(root, 'library.json'), { bigint: true });
-  if (!marker.isFile() || !index.isFile()) throw new Error('当前学期资料库索引不可用');
-  return [index.dev, index.ino, index.size, index.mtimeNs, index.ctimeNs].join(':');
-}
-
 async function readDeadlines(root: string, revision: string) {
-  const data = JSON.parse(
-    await fs.readFile(await safeExternal(path.join(root, 'library.json')), 'utf8'),
-  );
-  if ((await indexRevision(root)) !== revision) throw new Error('当前学期已变化');
-  const { tasks, reminders } = decodeLibrary(data);
+  const { tasks, reminders } = await readLibraryIndex(root, revision);
   return { ...emptyLibrary(), tasks, reminders };
 }
 
@@ -130,7 +105,7 @@ export class SemesterReminders {
         deliver: async (item) => {
           // Recheck even on a cached tick. A completed or moved task must never
           // notify from an old snapshot, and offline volumes must not consume it.
-          if ((await indexRevision(entry.root)) !== source.revision || !current()) {
+          if ((await libraryIndexRevision(entry.root)) !== source.revision || !current()) {
             throw new Error('当前学期已变化');
           }
           await this.options.deliver(item, this.options.semester()!);
@@ -140,7 +115,7 @@ export class SemesterReminders {
     }
     if (now < session.checkedAt || now - session.checkedAt >= 15000) {
       session.checkedAt = now;
-      const revision = await indexRevision(entry.root);
+      const revision = await libraryIndexRevision(entry.root);
       if (!current()) return;
       if (session.source.revision !== revision) {
         const state = await readDeadlines(entry.root, revision);

@@ -77,10 +77,8 @@ async function inspect(directory) {
   assert.ok(rendererFiles.length >= 2, 'Missing renderer assets');
   for (const name of rendererFiles)
     assert.equal(digest(extract(archive, name)), await hash(name), name);
-  assert.equal(
-    await hash(path.join(resources, 'mcp-stdio.cjs')),
-    await hash('dist-electron/mcp-stdio.cjs'),
-  );
+  for (const name of ['mcp-stdio.cjs', 'search-worker.cjs'])
+    assert.equal(await hash(path.join(resources, name)), await hash('dist-electron/' + name));
   if (mac) {
     assert.equal(process.platform, 'darwin', 'Verify Mac archives on a Mac');
     run('/usr/bin/codesign', ['--verify', '--deep', '--strict', directory]);
