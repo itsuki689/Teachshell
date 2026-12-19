@@ -26,8 +26,14 @@ const choose = async () => {
   await switcher().click();
   await manager().waitFor();
 };
-const active = (title, kind) =>
-  switcher().filter({ hasText: title }).filter({ hasText: kind }).waitFor();
+const active = async (title, kind) => {
+  await switcher()
+    .and(page.locator(`[aria-description^="${kind}"]`))
+    .filter({ hasText: title })
+    .waitFor();
+  assert.equal(await switcher().textContent(), `资料库-“${title}”`);
+  assert.equal(await switcher().locator('svg').count(), 0);
+};
 const allMaterials = () => page.getByRole('heading', { name: '全部资料', exact: true }).waitFor();
 const kindOption = (scope, name) => scope.getByRole('radio', { name, exact: true });
 const capture = async (name) => {

@@ -1,15 +1,7 @@
 <script setup lang="ts">
 const api = window.teachshelf;
 import { computed, nextTick, ref, watch } from 'vue';
-import {
-  Archive,
-  Bell,
-  CalendarDays,
-  ClipboardList,
-  ChevronsUpDown,
-  GraduationCap,
-  LibraryBig,
-} from 'lucide-vue-next';
+import { Archive, Bell } from 'lucide-vue-next';
 import { orderedCourses } from '../../shared/course-order';
 import CourseSelectionEffect from './CourseSelectionEffect.vue';
 import PluginNavigation from './plugins/PluginNavigation.vue';
@@ -24,6 +16,12 @@ import { storeToRefs } from 'pinia';
 defineProps<{ topNavigation?: boolean }>();
 const store = useLibrary();
 const catalog = useLibraryCatalog();
+const libraryDescription = computed(() => {
+  const library = catalog.current;
+  if (!library) return;
+  const status = library.currentSemester ? '当前学期' : library.archived ? '已归档' : '';
+  return [catalog.currentKindLabel, status, library.name].filter(Boolean).join(' · ');
+});
 const emit = defineEmits<{ editCourse: [course?: Course] }>();
 const ui = useWorkspaceUI();
 const workbench = usePluginWorkbench();
@@ -179,6 +177,8 @@ const materialCounts = computed(() => {
   return counts;
 });
 const nav = [
+  { id: 'today', title: '今日概览', icon: 'calendar-today' },
+  { id: 'assignments', title: '作业中心', icon: 'clipboard-list' },
   { id: 'all', title: '全部资料', icon: 'tray-full' },
   { id: 'favorites', title: '我的收藏', icon: 'star' },
   { id: 'recent', title: '最近打开', icon: 'clock' },
@@ -218,50 +218,21 @@ async function drop(e: DragEvent, courseID?: string) {
       class="library-switch"
       aria-label="切换资料库"
       aria-haspopup="dialog"
-      :aria-description="catalog.current && catalog.currentKindLabel + ' · ' + catalog.current.name"
+      :aria-description="libraryDescription"
       :title="
         catalog.current
-          ? catalog.current.name + ' · 切换资料库\n' + catalog.current.root
+          ? libraryDescription + ' · 切换资料库\n' + catalog.current.root
           : '切换资料库'
       "
       :disabled="!!store.busy"
       @click="catalog.show()"
     >
-      <GraduationCap v-if="catalog.current?.kind === 'semester'" :size="19" />
-      <LibraryBig v-else :size="19" />
-      <span class="library-label">
-        <small
-          >{{ catalog.currentKindLabel || '资料库'
-          }}{{
-            catalog.current?.currentSemester
-              ? ' · 当前学期'
-              : catalog.current?.archived
-                ? ' · 已归档'
-                : ''
-          }}</small
-        >
-        <span>{{ catalog.current?.name || '切换资料库' }}</span>
-      </span>
-      <ChevronsUpDown :size="15" />
+      <template v-if="catalog.current"
+        >资料库-“<span class="library-label">{{ catalog.current.name }}</span
+        >”</template
+      >
+      <template v-else>切换资料库</template>
     </button>
-    <div class="study-links">
-      <button
-        class="today-link"
-        aria-label="今日概览"
-        :aria-current="store.route === 'today' ? 'page' : undefined"
-        @click="store.navigate('today')"
-      >
-        <CalendarDays :size="17" />今日概览
-      </button>
-      <button
-        class="today-link"
-        aria-label="作业中心"
-        :aria-current="store.route === 'assignments' ? 'page' : undefined"
-        @click="store.navigate('assignments')"
-      >
-        <ClipboardList :size="17" />作业中心
-      </button>
-    </div>
     <nav class="shortcuts" aria-label="快捷入口">
       <button
         v-for="n in nav"
@@ -424,70 +395,37 @@ async function drop(e: DragEvent, courseID?: string) {
 </template>
 
 <style scoped>
-.sidebar .brand {
-  padding: 18px 6px 14px;
-}
-.library-switch,
-.today-link {
-  justify-content: flex-start;
-  min-height: 34px;
-  padding: 0 10px;
-  gap: 9px;
-  font-weight: 550;
-}
 .library-switch {
-  min-height: 48px;
-  margin-bottom: 8px;
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: 26px;
+  margin-bottom: 9px;
+  padding: 0 6px;
+  gap: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--text) 75%, var(--sidebar));
 }
 .library-label {
   min-width: 0;
-  display: grid;
-  gap: 2px;
-  flex: 1;
-  text-align: left;
-}
-.library-label small {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 400;
+  font-weight: 500;
 }
-.library-label span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.library-switch svg:first-child,
-.today-link svg {
-  color: var(--accent);
-}
-.library-switch svg:last-child {
-  color: var(--muted);
-}
-.study-links {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px;
-}
-.today-link {
-  justify-content: center;
-  padding: 0 3px;
-  gap: 5px;
-  font-size: 13px;
+.library-switch:is(:hover, :focus-visible):not(:disabled) {
   background: transparent;
-  border-color: transparent;
-  margin-bottom: 3px;
-}
-.today-link[aria-current] {
   color: var(--accent);
-  background: var(--selection);
+}
+.library-switch:hover:not(:disabled) .library-label {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .semester-filter {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 14px;
   color: var(--muted);
   font-size: 11px;
   white-space: nowrap;

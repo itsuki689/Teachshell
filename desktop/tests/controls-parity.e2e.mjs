@@ -81,7 +81,16 @@ try {
     const symbols = await page
       .locator('.shortcuts svg')
       .evaluateAll((nodes) => nodes.map((n) => n.dataset.symbol));
-    assert.deepEqual(symbols, ['tray-full', 'star', 'clock', 'tray', 'folder', 'checklist']);
+    assert.deepEqual(symbols, [
+      'calendar-today',
+      'clipboard-list',
+      'tray-full',
+      'star',
+      'clock',
+      'tray',
+      'folder',
+      'checklist',
+    ]);
     assert.equal(
       await page.locator('[data-toolbar-action=settings] [data-symbol=gear]').count(),
       1,

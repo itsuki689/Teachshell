@@ -38,6 +38,52 @@ try {
   page.setDefaultTimeout(10000);
   page.on('pageerror', (e) => errors.push(e.message));
   await page.waitForSelector('.app-body');
+  await check(
+    'Eight icon shortcuts fit the narrow sidebar and expose their destinations',
+    async () => {
+      const handle = page.getByRole('separator', { name: '调整侧栏宽度' });
+      await handle.press('Home');
+      const shortcuts = page.getByRole('navigation', { name: '快捷入口', exact: true });
+      const entries = await shortcuts.getByRole('button').evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const box = button.getBoundingClientRect();
+          return {
+            label: button.getAttribute('aria-label'),
+            title: button.title,
+            text: button.textContent.trim(),
+            top: box.top,
+            width: box.width,
+            fits: button.scrollWidth <= button.clientWidth && button.querySelector('svg') !== null,
+          };
+        }),
+      );
+      assert.deepEqual(
+        entries.map((entry) => entry.label),
+        [
+          '今日概览',
+          '作业中心',
+          '全部资料',
+          '我的收藏',
+          '最近打开',
+          '未分类',
+          '作业文件夹',
+          '待完成计划',
+        ],
+      );
+      for (const entry of entries) {
+        assert.equal(entry.title, entry.label);
+        assert.equal(entry.text, '');
+        assert.equal(entry.top, entries[0].top);
+        assert.ok(entry.fits && entry.width >= 24, entry.label);
+      }
+      for (const name of ['今日概览', '作业中心', '全部资料']) {
+        const entry = shortcuts.getByRole('button', { name, exact: true });
+        await entry.click();
+        await page.getByRole('heading', { name, exact: true }).first().waitFor();
+        assert.equal(await entry.getAttribute('aria-current'), 'page');
+      }
+    },
+  );
   await check('Course keyboard navigation and context actions stay reachable', async () => {
     await row(a.id).focus();
     await page.keyboard.press('ArrowDown');

@@ -95,6 +95,15 @@ async function testPluginSettingsShortcut() {
     assert.ok(
       Math.max(...boxes.map((box) => box.width)) - Math.min(...boxes.map((box) => box.width)) <= 1,
     );
+    const margins = await row.evaluate((nav) => {
+      const sidebar = nav.closest('.sidebar').getBoundingClientRect();
+      const labels = document.createRange();
+      labels.selectNodeContents(nav.firstElementChild.lastChild);
+      const left = labels.getBoundingClientRect().left - sidebar.left;
+      labels.selectNodeContents(nav.lastElementChild.lastChild);
+      return [left, sidebar.right - labels.getBoundingClientRect().right];
+    });
+    assert.ok(Math.abs(margins[0] - margins[1]) < 1, `Unbalanced label margins: ${margins}`);
   }
   await entry.click();
   const manager = page.getByRole('region', { name: '插件管理' });

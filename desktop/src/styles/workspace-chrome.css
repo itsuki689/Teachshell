@@ -52,7 +52,7 @@
 }
 .sidebar .brand {
   gap: 12px;
-  padding: 24px 6px 20px;
+  padding: 20px 6px 4px;
 }
 .sidebar .brand-symbol {
   width: 27px;
@@ -72,34 +72,47 @@
   min-height: 32px;
   margin-bottom: 12px;
 }
+.sidebar .shortcuts,
+.sidebar .paired-nav {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
 .sidebar .shortcuts {
-  gap: 2px;
-  margin-bottom: 6px;
+  /* Eight targets stay at least 24px wide even in the 210px sidebar. */
+  margin: 0 -6px 7px;
 }
 .sidebar .shortcuts button {
-  min-height: 36px;
-  color: color-mix(in srgb, var(--text) 80%, transparent);
+  padding: 0;
+  min-height: 34px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: color-mix(in srgb, var(--text) 82%, transparent);
+}
+.sidebar .shortcuts button.active {
+  border-color: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
 }
 .sidebar .paired-nav {
-  gap: 6px;
-  padding-bottom: 12px;
+  margin-inline: -4px;
+  gap: 1px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
 }
 .sidebar .paired-nav button {
+  min-width: 0;
+  background: transparent;
+  border: 0;
   flex-direction: column;
-  justify-content: center;
-  gap: 4px;
-  height: 48px;
+  gap: 5px;
+  height: 50px;
   font-size: 11px;
-  padding: 4px;
-}
-.sidebar .paired-nav.with-plugin-settings {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
+  padding: 4px 0;
 }
 .sidebar .paired-nav.with-plugin-settings button {
-  min-width: 0;
-  padding-inline: 0;
+  /* Center the text edges: 插件设置 is two characters wider than 计划. */
+  position: relative;
+  inset-inline-end: 0.5em;
 }
 .sidebar .sidebar-section {
   margin: 12px 0 10px;
