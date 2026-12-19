@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue';
-import { File } from 'lucide-vue-next';
+import MaterialFormatIcon from './MaterialFormatIcon.vue';
 import type { Material } from '../../shared/model';
 import { useLibrary } from '../stores/library';
 const props = defineProps<{ material: Material }>(),
@@ -56,11 +56,8 @@ onUnmounted(() => {
 </script>
 <template>
   <div ref="element" class="cover-sheet">
-    <img v-if="url" :src="url" :alt="material.title + ' 缩略图'" /><template v-else
-      ><File :size="46" /><span>{{
-        material.originalName.split('.').pop()?.toUpperCase()
-      }}</span></template
-    >
+    <img v-if="url" :src="url" :alt="material.title + ' 缩略图'" />
+    <MaterialFormatIcon v-else :name="material.originalName" cover />
   </div>
 </template>
 <style scoped>

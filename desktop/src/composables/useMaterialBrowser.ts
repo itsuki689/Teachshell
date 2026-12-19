@@ -8,7 +8,8 @@ import { useLibrary } from '../stores/library';
 import { useWorkspaceUI } from '../stores/workspace-ui';
 
 export function extension(name: string) {
-  return name.includes('.') ? name.split('.').at(-1)!.toUpperCase() : '文件';
+  const dot = name.lastIndexOf('.');
+  return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toUpperCase() : '文件';
 }
 
 export function useMaterialBrowser() {

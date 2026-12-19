@@ -139,15 +139,6 @@
 .material-name strong {
   font-weight: 600;
 }
-.materials-table .file-badge {
-  width: 34px;
-  height: 40px;
-  border: 0;
-  border-radius: 8px;
-  color: var(--file-color, var(--accent));
-  background: color-mix(in srgb, var(--file-color, var(--accent)) 9%, var(--bg));
-  font-size: 8px;
-}
 .material-category {
   display: inline-block;
   max-width: 100%;

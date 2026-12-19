@@ -7,7 +7,7 @@ import type { MaterialFolder } from '../../../shared/model';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { ChevronRight, Folder, MoreHorizontal, Star } from 'lucide-vue-next';
 import { dateMs } from '../../../shared/model';
-import { extension } from '../../composables/useMaterialBrowser';
+import MaterialFormatIcon from '../MaterialFormatIcon.vue';
 const props = defineProps<{
   browser: MaterialBrowser;
   selection: MaterialSelection;
@@ -274,12 +274,7 @@ onUnmounted(() => stopColumnResize?.());
             }"
             :aria-selected="store.selected.includes(row.id)"
             :data-browser-id="row.id"
-            :style="{
-              '--row-depth': row.ancestors.length,
-              '--file-color':
-                store.state.courses.find((c) => c.id === row.material?.courseID)?.colorHex ||
-                'var(--accent)',
-            }"
+            :style="{ '--row-depth': row.ancestors.length }"
             tabindex="0"
             draggable="true"
             @pointerdown="prepareDrag($event, row.material)"
@@ -307,9 +302,7 @@ onUnmounted(() => stopColumnResize?.());
             </td>
             <td class="tree-name-cell">
               <div class="material-name">
-                <div class="file-badge" :data-extension="extension(row.material.originalName)">
-                  {{ extension(row.material.originalName).slice(0, 5) }}
-                </div>
+                <MaterialFormatIcon :name="row.material.originalName" />
                 <span
                   ><strong>{{ row.material.title }}</strong
                   ><small

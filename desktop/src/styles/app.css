@@ -671,37 +671,6 @@ button.primary:hover:not(:disabled) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.file-badge {
-  width: 31px;
-  height: 39px;
-  flex-shrink: 0;
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
-  background: color-mix(in srgb, var(--accent) 4%, var(--bg));
-  border-radius: 4px 8px 4px 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 650;
-  font-size: 8px;
-  color: var(--accent);
-}
-.file-badge[data-extension='PDF'] {
-  color: #b45b51;
-  border-color: #cfa8a1;
-  background: #fff4f210;
-}
-.file-badge[data-extension='PPTX'],
-.file-badge[data-extension='PPT'] {
-  color: #bc8051;
-  border-color: #d4bba4;
-  background: #fff6ed10;
-}
-.file-badge.large {
-  width: 65px;
-  height: 81px;
-  font-size: 13px;
-  margin: 3px auto 19px;
-}
 .star-cell {
   text-align: center;
   padding: 0 6px !important;
@@ -818,13 +787,6 @@ button.primary:hover:not(:disabled) {
   justify-content: center;
   gap: 9px;
   color: var(--accent);
-}
-.cover-sheet > svg {
-  stroke-width: 1;
-}
-.cover-sheet > span {
-  font-size: 9px;
-  letter-spacing: 1px;
 }
 .folder-cover > svg {
   height: 108px;

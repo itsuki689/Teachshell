@@ -7,6 +7,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Repository } from '../electron/services/storage/repository.ts';
+import { contrastRatio } from '../shared/appearance.ts';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-selection-')));
@@ -28,6 +29,23 @@ for (const [index, name] of ['习题一', '习题二', '高等数学补充笔记
   });
 }
 await repo.savePlan({ title: '复习积分换元法', courseID });
+await repo.createCourse({ name: '多媒体课件', colorHex: '#FFFFFF' });
+const formats = [
+  'pdf',
+  'PpTx',
+  'docx',
+  'xlsx',
+  'txt',
+  'png',
+  'mp4',
+  'mp3',
+  'zip',
+  'epub',
+  'unknown',
+];
+const samples = formats.map((ext) => path.join(root, `示例.${ext}`));
+for (const file of samples) await fs.writeFile(file, '格式标识测试');
+await repo.importFiles(samples, { courseID: repo.state.courses.at(-1).id });
 await repo.close();
 let app, page;
 const errors = [];
@@ -279,6 +297,48 @@ try {
       await button('完成资料编辑').click();
     },
   );
+  await check('Format badges keep distinct, readable labels on the same course', async () => {
+    await page.locator('.course-row').filter({ hasText: '多媒体课件' }).click();
+    await page.locator('.file-badge[data-extension="PPTX"]').waitFor();
+    for (const appearance of ['light', 'dark']) {
+      await theme(appearance);
+      for (const contrast of ['more', 'no-preference']) {
+        await page.emulateMedia({ contrast });
+        const badges = await page
+          .locator('.materials-table .file-badge')
+          .evaluateAll((elements) => {
+            // Resolve Chromium's color-mix() and light-dark() output to actual sRGB channels.
+            const ctx = document
+              .createElement('canvas')
+              .getContext('2d', { willReadFrequently: true });
+            const rgb = (color) => {
+              ctx.fillStyle = color;
+              ctx.fillRect(0, 0, 1, 1);
+              return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => v / 255);
+            };
+            return elements.map((badge) => {
+              const label = badge.querySelector('span');
+              const style = getComputedStyle(label);
+              return {
+                ext: label.textContent,
+                ink: rgb(style.color),
+                paper: rgb(getComputedStyle(badge).backgroundColor),
+                size: style.fontSize,
+                clipped: label.scrollWidth > label.clientWidth,
+              };
+            });
+          });
+        assert.equal(badges.length, formats.length);
+        assert.equal(new Set(badges.map((badge) => badge.ink.join())).size, formats.length);
+        for (const badge of badges) {
+          assert.equal(badge.size, '9px');
+          if (badge.ext.length <= 4) assert.ok(!badge.clipped, badge.ext);
+          const ratio = contrastRatio(badge.ink, badge.paper);
+          assert.ok(ratio >= (contrast === 'more' ? 7 : 6), `${appearance} ${badge.ext}: ${ratio}`);
+        }
+      }
+    }
+  });
   await check('Plan selection controls and status buttons remain separate', async () => {
     await page.locator('.sidebar').getByRole('button', { name: '待完成计划', exact: true }).click();
     const selected = checkbox('选择计划 复习积分换元法');
