@@ -39,28 +39,12 @@
 }
 .materials-table th.check-cell,
 .materials-table td.check-cell {
-  padding: 0;
-  text-align: center;
+  padding: 0 0 0 8px;
   vertical-align: middle;
 }
 .materials-table .check-cell input {
-  display: block;
+  display: grid;
   margin-inline: auto;
-  opacity: 0;
-}
-.materials-table tr:hover .check-cell input,
-.materials-table tr:focus-within .check-cell input,
-.materials-table .check-cell input:checked,
-.materials-table .check-cell input:indeterminate {
-  opacity: 1;
-}
-.materials-editing .materials-table .check-cell input:not(:disabled) {
-  opacity: 1;
-}
-.materials-editing .materials-table .check-cell input:disabled,
-.materials-table tr:hover .check-cell input:disabled,
-.materials-table tr:focus-within .check-cell input:disabled {
-  opacity: 0.45;
 }
 .materials-table tr.selected > td {
   box-shadow:

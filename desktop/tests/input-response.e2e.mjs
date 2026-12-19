@@ -307,7 +307,12 @@ try {
     'Changing the file selection invalidates a pending preview without locking selection',
     async () => {
       await startPreview();
-      await page.getByRole('checkbox', { name: '选择 慢预览', exact: true }).uncheck();
+      await page
+        .getByRole('table')
+        .getByText('慢预览', { exact: true })
+        .click({
+          modifiers: ['ControlOrMeta'],
+        });
       assert.equal(await page.locator('tbody tr.selected').count(), 0);
       await release();
       await idle();

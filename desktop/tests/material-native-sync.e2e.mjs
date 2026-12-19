@@ -114,8 +114,8 @@ try {
   await check(
     'Folder selection includes nested real materials and copies actual native file references',
     async () => {
-      await page.getByLabel('选择文件夹内资料 第一章 中文资料', { exact: true }).check();
       await page.getByRole('button', { name: '编辑资料', exact: true }).click();
+      await page.getByLabel('选择文件夹内资料 第一章 中文资料', { exact: true }).check();
       await page.getByRole('button', { name: '复制文件', exact: true }).click();
       await page.getByText('文件已复制，可粘贴到系统文件管理器', { exact: true }).waitFor();
       assert.deepEqual((await clipboardFiles()).sort(), files.sort());

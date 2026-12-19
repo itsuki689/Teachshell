@@ -56,6 +56,7 @@ export function useMaterialSelection(
     // A click held by the pointerdown leave guard resumes in prepareDrag.
     if (selectionPending) return;
     if (
+      !editingMaterials.value &&
       !e.shiftKey &&
       !e.ctrlKey &&
       !e.metaKey &&

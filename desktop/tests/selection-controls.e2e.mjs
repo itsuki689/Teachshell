@@ -1,5 +1,4 @@
-/** Browser checked the production CSS fixture first. This suite verifies the real
- * Electron selection flow and native hit targets against a disposable library. */
+/** Verify Electron selection and native hit targets against a disposable library. */
 import { _electron } from 'playwright';
 import electron from 'electron';
 import assert from 'node:assert/strict';
@@ -80,7 +79,32 @@ try {
   await page.waitForSelector('.app-body');
   await page.locator('.course-row').filter({ hasText: '高等数学 A' }).click();
   await button('列表视图').click();
-  await button('编辑资料').click();
+  await check(
+    'Normal selection keeps the row highlight and inspector without edit controls',
+    async () => {
+      const row = page.locator('.materials-table tbody tr').filter({ hasText: '高等数学补充笔记' });
+      const controls = page.locator('.materials-table .selection-checkbox');
+      await row.hover();
+      await row.focus();
+      assert.equal(await controls.count(), 0);
+      await row.locator('.check-cell').click();
+      await page.locator('.material-inspector-drawer').waitFor();
+      assert.equal(await row.getAttribute('aria-selected'), 'true');
+      await button('编辑资料').hover();
+      await page.waitForFunction(() => {
+        const highlight = document.querySelector('.materials-table tr.selected .row-surface');
+        return highlight && getComputedStyle(highlight).backgroundColor !== 'rgba(0, 0, 0, 0)';
+      });
+      assert.equal(await controls.count(), 0);
+      const name = row.locator('.material-name');
+      const nameLeft = (await name.boundingBox()).x;
+      await button('编辑资料').click();
+      assert.equal(await checkbox('选择 高等数学补充笔记').isChecked(), true);
+      assert.equal((await name.boundingBox()).x, nameLeft);
+      await checkbox('选择 高等数学补充笔记').uncheck();
+      await selectionState(false, false);
+    },
+  );
   await check(
     'All/partial/none selection follows checkbox Space and nested-folder contents',
     async () => {
@@ -107,7 +131,7 @@ try {
     },
   );
   await check(
-    'Header and row checkboxes remain centered, fully hit-testable and unclipped across themes and zoom',
+    'Header and row checkboxes keep their inset, centered marks and hit targets across themes and zoom',
     async () => {
       await all().check();
       for (const appearance of ['light', 'dark']) {
@@ -139,9 +163,12 @@ try {
               await control.evaluate((input) => {
                 const rect = input.getBoundingClientRect(),
                   cell = input.closest('.check-cell').getBoundingClientRect();
+                const style = getComputedStyle(input);
                 const pseudo = getComputedStyle(input, '::after');
                 return {
                   label: input.getAttribute('aria-label'),
+                  display: style.display,
+                  placeItems: style.placeItems,
                   width: rect.width,
                   height: rect.height,
                   left: rect.left - cell.left,
@@ -163,9 +190,11 @@ try {
             assert.equal(control.width, 16, control.label);
             assert.equal(control.height, 16, control.label);
             assert.ok(
-              control.left >= 4 && control.right >= 4 && Math.abs(control.left - control.right) < 1,
+              control.right >= 4 && Math.abs(control.left - control.right - 8) < 1,
               JSON.stringify(control),
             );
+            assert.equal(control.display, 'grid', control.label);
+            assert.equal(control.placeItems, 'center', control.label);
             assert.ok(
               control.top >= 4 &&
                 control.bottom >= 4 &&
@@ -206,32 +235,43 @@ try {
       await all().uncheck();
       await checkbox('选择 习题一').check();
       await button('完成资料编辑').click();
+      assert.equal(await page.locator('.materials-table .selection-checkbox').count(), 0);
       await button('封面视图').click();
       await button('编辑资料').click();
       assert.equal(await folder().evaluate((input) => input.indeterminate), true);
       const file = page.locator('.material-cover').filter({ hasText: '高等数学补充笔记' });
-      const shapes = await page
-        .locator('.cover-select, .cover-selection-mark.editing')
-        .evaluateAll((nodes) =>
-          nodes.map((node) => {
-            const rect = node.getBoundingClientRect(),
-              parent = node.closest('.material-cover').getBoundingClientRect();
-            return {
-              width: rect.width,
-              height: rect.height,
-              x: rect.x - parent.x,
-              y: rect.y - parent.y,
-            };
-          }),
-        );
+      const shapes = await page.locator('.material-cover .cover-select').evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const rect = node.getBoundingClientRect(),
+            parent = node.closest('.material-cover').getBoundingClientRect();
+          return {
+            width: rect.width,
+            height: rect.height,
+            x: rect.x - parent.x,
+            y: rect.y - parent.y,
+          };
+        }),
+      );
       assert.ok(shapes.length >= 3);
       for (const shape of shapes) assert.deepEqual(shape, shapes[0]);
       assert.equal(shapes[0].width, 16);
+      await button('取消选择').click();
+      await file.click();
+      assert.equal(await file.locator('.selection-checkbox.checked').count(), 1);
+      await file.click();
+      assert.equal(await file.getAttribute('aria-selected'), 'false');
       await folder().check();
       await file.click();
       assert.equal(await file.getAttribute('aria-selected'), 'true');
       await page.screenshot({ path: path.join(evidence, 'selection-covers-dark.png') });
       await button('完成资料编辑').click();
+      assert.equal(await file.getAttribute('aria-selected'), 'true');
+      assert.equal(
+        await page
+          .locator('.material-cover .selection-checkbox, .material-cover .lucide-check')
+          .count(),
+        0,
+      );
       await button('列表视图').click();
       await button('编辑资料').click();
       await selectionState(true, false);

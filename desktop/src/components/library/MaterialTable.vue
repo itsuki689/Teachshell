@@ -23,6 +23,7 @@ const nameColumnWidth = defineModel<number>('nameColumnWidth');
 const surface = ref<HTMLElement>();
 const { browserRows, openFolder, toggleExpanded, canReorder } = props.browser;
 const {
+  editingMaterials,
   folderMaterials,
   folderSelected,
   folderPartial,
@@ -149,6 +150,7 @@ onUnmounted(() => stopColumnResize?.());
         <tr>
           <th class="check-cell">
             <input
+              v-if="editingMaterials"
               class="selection-checkbox"
               type="checkbox"
               aria-label="选择全部资料"
@@ -200,15 +202,18 @@ onUnmounted(() => stopColumnResize?.());
             @drop="drop($event, row.id)"
             @contextmenu.prevent="emit('folderMenu', $event, row.folder)"
           >
-            <td class="check-cell" @click.stop @dblclick.stop>
+            <td class="check-cell">
               <span class="row-surface" aria-hidden="true" />
               <input
+                v-if="editingMaterials"
                 class="selection-checkbox"
                 type="checkbox"
                 :aria-label="'选择文件夹内资料 ' + row.folder.name"
                 :checked="folderSelected(row.id)"
                 :indeterminate="folderPartial(row.id)"
                 :disabled="!folderMaterials(row.id).length"
+                @click.stop
+                @dblclick.stop
                 @change="toggleFolder(row.id, $event)"
               />
             </td>
@@ -287,13 +292,16 @@ onUnmounted(() => stopColumnResize?.());
             @dragleave="reorderTargetID = ''"
             @drop="drop($event, row.material.folderID, row.id)"
           >
-            <td class="check-cell" @click.stop>
+            <td class="check-cell">
               <span class="row-surface" aria-hidden="true" />
               <input
+                v-if="editingMaterials"
                 class="selection-checkbox"
                 type="checkbox"
                 :checked="store.selected.includes(row.id)"
                 :aria-label="'选择 ' + row.material.title"
+                @click.stop
+                @dblclick.stop
                 @change="toggle(row.id, $event)"
               />
             </td>

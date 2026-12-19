@@ -52,7 +52,7 @@ const {
   category,
   format,
 } = browser;
-const { editingMaterials, inspectorVisible, selectedMaterial, setInspector } = selection;
+const { inspectorVisible, selectedMaterial, setInspector } = selection;
 const {
   contextMenu,
   materialAction,
@@ -144,7 +144,6 @@ async function dissolveFolder(folder: MaterialFolder) {
     :class="{
       'drop-active': dropActive,
       'window-inactive': !windowFocused,
-      'materials-editing': editingMaterials,
     }"
     @dragover.prevent="dropActive = true"
     @dragleave="leaveDrop"

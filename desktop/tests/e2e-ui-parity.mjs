@@ -259,17 +259,14 @@ try {
       await confirm.getByRole('button', { name: '取消', exact: true }).click();
       assert.equal(await selected().getAttribute('data-browser-id'), materials[0].id);
       assert.equal(await notes.inputValue(), '拖动前保留草稿');
-      const checkbox = second.locator('input[type="checkbox"]');
-      await checkbox.click();
+      await second.click({ modifiers: ['ControlOrMeta'] });
       await confirm.waitFor();
       await confirm.getByRole('button', { name: '取消', exact: true }).click();
-      assert.equal(await checkbox.isChecked(), false);
       assert.equal(await second.getAttribute('aria-selected'), 'false');
-      const all = page.getByRole('checkbox', { name: '选择全部资料', exact: true });
-      await all.click();
+      await first.press('ControlOrMeta+a');
       await confirm.waitFor();
       await confirm.getByRole('button', { name: '取消', exact: true }).click();
-      assert.equal(await all.isChecked(), false);
+      assert.equal(await notes.inputValue(), '拖动前保留草稿');
       assert.equal(await selected().count(), 1);
 
       const sourceBox = await second.boundingBox(),

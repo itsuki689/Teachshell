@@ -117,7 +117,7 @@ try {
         .waitFor();
       assert.deepEqual(await page.locator('.material-canvas').boundingBox(), before);
       await page.getByRole('button', { name: '关闭资料信息', exact: true }).click();
-      await page.getByLabel('选择全部资料', { exact: true }).check();
+      await row(loose.id).press('ControlOrMeta+a');
       await page.getByRole('button', { name: '资料信息', exact: true }).click();
       await page.getByText('已选择多份资料，请选择一份查看详细信息。', { exact: true }).waitFor();
       await page.getByRole('button', { name: '编辑资料', exact: true }).click();
@@ -148,6 +148,7 @@ try {
   await check(
     'Folder hover covers left controls and collapse moves rows continuously',
     async () => {
+      await page.getByRole('button', { name: '编辑资料', exact: true }).click();
       await row(child.id).locator('.folder-open').hover();
       await delay(180);
       const highlight = await row(child.id).evaluate((row) => {
@@ -165,6 +166,7 @@ try {
       assert.notEqual(highlight.background, 'rgba(0, 0, 0, 0)');
       assert.equal(highlight.button, 'rgba(0, 0, 0, 0)', 'No partial button-only highlight');
       assert.ok(highlight.left <= highlight.checkbox, 'Highlight includes checkbox and disclosure');
+      await page.getByRole('button', { name: '完成资料编辑', exact: true }).click();
       const frames = await page.evaluate(
         async ({ childID, nestedID, siblingID }) => {
           const row = (id) => document.querySelector(`tr[data-browser-id="${id}"]`);
@@ -278,9 +280,9 @@ try {
       await row(nested.id).waitFor();
       await row(loose.id).waitFor({ state: 'detached' });
       await page.getByLabel('类别筛选', { exact: true }).selectOption('');
-      await page.getByLabel('选择全部资料', { exact: true }).check();
       assert.equal(await page.locator('.library-heading .subtle-count').innerText(), '3 份');
       await page.getByRole('button', { name: '编辑资料', exact: true }).click();
+      await page.getByLabel('选择全部资料', { exact: true }).check();
       assert.match(await page.locator('.selection-bar').innerText(), /已选择 3 份/);
       await page.getByRole('button', { name: '取消选择', exact: true }).click();
       await page.getByRole('button', { name: '完成资料编辑', exact: true }).click();

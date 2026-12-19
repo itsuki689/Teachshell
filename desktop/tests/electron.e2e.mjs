@@ -274,8 +274,8 @@ try {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
       }, destination);
       await page.getByRole('button', { name: '全部资料', exact: true }).click();
-      await page.getByLabel('选择全部资料', { exact: true }).check();
       await page.getByRole('button', { name: '编辑资料', exact: true }).click();
+      await page.getByLabel('选择全部资料', { exact: true }).check();
       async function exportAndWait(count) {
         await page.getByRole('button', { name: '导出副本…', exact: true }).click();
         const deadline = Date.now() + 15000;

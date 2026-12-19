@@ -5,7 +5,7 @@ import type { MaterialFileActions } from '../../composables/useMaterialFileActio
 import { useLibrary } from '../../stores/library';
 import type { MaterialFolder } from '../../../shared/model';
 import { computed } from 'vue';
-import { Check, Folder, Star } from 'lucide-vue-next';
+import { Folder, Star } from 'lucide-vue-next';
 import MaterialThumbnail from '../MaterialThumbnail.vue';
 const props = defineProps<{
   browser: MaterialBrowser;
@@ -53,8 +53,8 @@ const coverMaterials = computed(() =>
       @contextmenu.prevent="emit('folderMenu', $event, f)"
     >
       <input
+        v-if="editingMaterials"
         class="cover-select selection-checkbox"
-        v-show="editingMaterials"
         type="checkbox"
         :aria-label="'选择文件夹内资料 ' + f.name"
         :checked="folderSelected(f.id)"
@@ -90,15 +90,11 @@ const coverMaterials = computed(() =>
       @drop="drop($event, m.folderID, m.id)"
     >
       <span
-        class="cover-selection-mark"
-        :class="{
-          checked: store.selected.includes(m.id),
-          editing: editingMaterials,
-          'selection-checkbox': editingMaterials,
-        }"
+        v-if="editingMaterials"
+        class="cover-select selection-checkbox"
+        :class="{ checked: store.selected.includes(m.id) }"
         aria-hidden="true"
-        ><Check v-if="store.selected.includes(m.id) && !editingMaterials" :size="14"
-      /></span>
+      />
       <MaterialThumbnail :material="m" />
       <strong>{{ m.title }}</strong
       ><span>{{
@@ -139,32 +135,11 @@ const coverMaterials = computed(() =>
 .folder-cover:hover .folder-cover-art svg {
   transform: translateY(-3px);
 }
-.cover-select,
-.cover-selection-mark {
+.cover-select {
   position: absolute;
   left: 16px;
   top: 16px;
   z-index: 1;
-  width: 16px;
-  height: 16px;
-}
-.cover-selection-mark {
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--muted);
-  border-radius: 4px;
-  background: var(--bg);
-  font-size: 11px;
-  color: var(--accent);
-}
-.cover-selection-mark.checked {
-  border-color: var(--accent);
-  background: var(--selection);
-}
-@media (prefers-reduced-motion: reduce) {
-  .folder-cover:hover .folder-cover-art svg {
-    transform: none;
-  }
 }
 .material-grid {
   grid-template-columns: repeat(auto-fill, minmax(155px, 200px));
@@ -197,34 +172,6 @@ const coverMaterials = computed(() =>
 .material-cover.selected {
   background: var(--selection);
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-}
-.cover-selection-mark {
-  left: auto;
-  right: 16px;
-  width: 21px;
-  height: 21px;
-  border-radius: 50%;
-  border: 0;
-  color: white;
-  background: var(--accent);
-  opacity: 0;
-  transition: opacity 180ms ease-out;
-}
-.cover-selection-mark.checked {
-  color: white;
-  background: var(--accent);
-  opacity: 1;
-}
-.cover-selection-mark.editing {
-  left: 16px;
-  right: auto;
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-  opacity: 1;
-  border: 1px solid var(--muted);
-  background: var(--bg);
-  color: var(--accent);
 }
 @media (prefers-reduced-motion: reduce) {
   .material-cover:hover .cover-sheet,
