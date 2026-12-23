@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const api = window.teachshelf;
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch, watchPostEffect } from 'vue';
 import { Archive, Bell } from 'lucide-vue-next';
 import { orderedCourses } from '../../shared/course-order';
 import CourseSelectionEffect from './CourseSelectionEffect.vue';
@@ -28,6 +28,24 @@ const workbench = usePluginWorkbench();
 const pluginSettingsActive = computed(
   () => store.route === 'settings' && ui.settingsTab === 'plugins',
 );
+const planLabel = ref<HTMLElement>();
+const pluginLabel = ref<HTMLElement>();
+const workspaceInset = ref(0);
+watchPostEffect((onCleanup) => {
+  const first = planLabel.value,
+    last = pluginLabel.value;
+  if (!first || !last) return;
+  // Each label extends half its width past its center. Split the difference
+  // between both edges, keeping all four button hit areas equal.
+  const measure = () => {
+    workspaceInset.value =
+      (last.getBoundingClientRect().width - first.getBoundingClientRect().width) / 4;
+  };
+  const observer = new ResizeObserver(measure);
+  observer.observe(first);
+  observer.observe(last);
+  onCleanup(() => observer.disconnect());
+});
 async function openPluginSettings() {
   if (!(await store.navigate('settings'))) return;
   ui.pluginDetailID = undefined;
@@ -236,6 +254,7 @@ async function drop(e: DragEvent, courseID?: string) {
     <nav
       class="paired-nav"
       :class="{ 'with-plugin-settings': !!workbench.pluginSettingsIcon }"
+      :style="{ '--workspace-inset': workspaceInset + 'px' }"
       aria-label="工作区"
     >
       <button
@@ -243,7 +262,7 @@ async function drop(e: DragEvent, courseID?: string) {
         :aria-current="store.route === 'plans' || store.route === 'timetable' ? 'page' : undefined"
         @click="ui.openSchedule()"
       >
-        <AppSymbol name="calendar" :size="17" />计划</button
+        <AppSymbol name="calendar" :size="17" /><span ref="planLabel">计划</span></button
       ><button
         :class="{ active: store.route === 'reminders' }"
         :aria-current="store.route === 'reminders' ? 'page' : undefined"
@@ -263,7 +282,8 @@ async function drop(e: DragEvent, courseID?: string) {
         :aria-current="pluginSettingsActive ? 'page' : undefined"
         @click="openPluginSettings"
       >
-        <component :is="shortcutSymbols[workbench.pluginSettingsIcon].icon" :size="17" />插件设置
+        <component :is="shortcutSymbols[workbench.pluginSettingsIcon].icon" :size="17" />
+        <span ref="pluginLabel">插件设置</span>
       </button>
     </nav>
     <nav class="shortcuts" aria-label="快捷入口">

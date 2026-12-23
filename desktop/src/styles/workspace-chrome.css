@@ -111,9 +111,8 @@
   padding: 4px 0;
 }
 .sidebar .paired-nav.with-plugin-settings button {
-  /* Center the text edges: 插件设置 is two characters wider than 计划. */
   position: relative;
-  inset-inline-end: 0.5em;
+  inset-inline-end: var(--workspace-inset);
 }
 .sidebar .sidebar-section {
   margin: 12px 0 10px;

@@ -83,6 +83,17 @@ async function testPluginSettingsShortcut() {
   );
 
   const resize = page.getByRole('separator', { name: '调整侧栏宽度' });
+  async function checkLabelMargins() {
+    const margins = await row.evaluate((nav) => {
+      const sidebar = nav.closest('.sidebar').getBoundingClientRect();
+      const labels = document.createRange();
+      labels.selectNodeContents(nav.firstElementChild.lastChild);
+      const left = labels.getBoundingClientRect().left - sidebar.left;
+      labels.selectNodeContents(nav.lastElementChild.lastChild);
+      return [left, sidebar.right - labels.getBoundingClientRect().right];
+    });
+    assert.ok(Math.abs(margins[0] - margins[1]) < 1, `Unbalanced label margins: ${margins}`);
+  }
   for (const key of ['Home', 'End']) {
     await resize.press(key);
     const boxes = await buttons.evaluateAll((items) =>
@@ -95,15 +106,22 @@ async function testPluginSettingsShortcut() {
     assert.ok(
       Math.max(...boxes.map((box) => box.width)) - Math.min(...boxes.map((box) => box.width)) <= 1,
     );
-    const margins = await row.evaluate((nav) => {
-      const sidebar = nav.closest('.sidebar').getBoundingClientRect();
-      const labels = document.createRange();
-      labels.selectNodeContents(nav.firstElementChild.lastChild);
-      const left = labels.getBoundingClientRect().left - sidebar.left;
-      labels.selectNodeContents(nav.lastElementChild.lastChild);
-      return [left, sidebar.right - labels.getBoundingClientRect().right];
-    });
-    assert.ok(Math.abs(margins[0] - margins[1]) < 1, `Unbalanced label margins: ${margins}`);
+    await checkLabelMargins();
+  }
+  // Simulate a narrower fallback font without depending on the runner's installed fonts.
+  const narrow = await page.addStyleTag({
+    content: '.paired-nav button { letter-spacing: -2.75px; }',
+  });
+  try {
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        }),
+    );
+    await checkLabelMargins();
+  } finally {
+    await narrow.evaluate((el) => el.remove());
   }
   await entry.click();
   const manager = page.getByRole('region', { name: '插件管理' });
