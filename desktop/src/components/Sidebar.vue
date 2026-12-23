@@ -233,21 +233,6 @@ async function drop(e: DragEvent, courseID?: string) {
       >
       <template v-else>切换资料库</template>
     </button>
-    <nav class="shortcuts" aria-label="快捷入口">
-      <button
-        v-for="n in nav"
-        :key="n.id"
-        :title="n.title"
-        :aria-label="n.title"
-        :aria-current="store.route === n.id ? 'page' : undefined"
-        :class="{ active: store.route === n.id }"
-        @click="store.navigate(n.id)"
-        @dragover.prevent
-        @drop="n.id === 'unassigned' && drop($event)"
-      >
-        <AppSymbol :name="n.icon" :size="18" />
-      </button>
-    </nav>
     <nav
       class="paired-nav"
       :class="{ 'with-plugin-settings': !!workbench.pluginSettingsIcon }"
@@ -279,6 +264,21 @@ async function drop(e: DragEvent, courseID?: string) {
         @click="openPluginSettings"
       >
         <component :is="shortcutSymbols[workbench.pluginSettingsIcon].icon" :size="17" />插件设置
+      </button>
+    </nav>
+    <nav class="shortcuts" aria-label="快捷入口">
+      <button
+        v-for="n in nav"
+        :key="n.id"
+        :title="n.title"
+        :aria-label="n.title"
+        :aria-current="store.route === n.id ? 'page' : undefined"
+        :class="{ active: store.route === n.id }"
+        @click="store.navigate(n.id)"
+        @dragover.prevent
+        @drop="n.id === 'unassigned' && drop($event)"
+      >
+        <AppSymbol :name="n.icon" :size="18" />
       </button>
     </nav>
     <PluginNavigation v-if="!topNavigation" />

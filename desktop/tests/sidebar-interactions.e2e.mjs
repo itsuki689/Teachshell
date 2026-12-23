@@ -43,7 +43,22 @@ try {
     async () => {
       const handle = page.getByRole('separator', { name: '调整侧栏宽度' });
       await handle.press('Home');
+      const brand = page.locator('.sidebar .brand');
+      const wordmark = brand.locator('strong');
+      assert.equal(await wordmark.innerText(), 'Teachshell');
+      assert.equal(await wordmark.evaluate((el) => getComputedStyle(el).fontSize), '24px');
+      assert.ok(await brand.evaluate((el) => el.scrollWidth <= el.clientWidth));
+      const workspace = page.getByRole('navigation', { name: '工作区', exact: true });
       const shortcuts = page.getByRole('navigation', { name: '快捷入口', exact: true });
+      const upper = await workspace.boundingBox();
+      assert.ok(upper.y + upper.height <= (await shortcuts.boundingBox()).y);
+      await workspace.getByRole('button').last().press('Tab');
+      assert.ok(
+        await shortcuts
+          .getByRole('button')
+          .first()
+          .evaluate((el) => el === document.activeElement),
+      );
       const entries = await shortcuts.getByRole('button').evaluateAll((buttons) =>
         buttons.map((button) => {
           const box = button.getBoundingClientRect();
