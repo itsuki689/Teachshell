@@ -5,6 +5,7 @@ import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { unregisterApp } from './macos-bundle.mjs';
 const exec = promisify(execFile),
   desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
   repo = path.dirname(desktop);
@@ -19,8 +20,11 @@ if (
   throw new Error('Use --installers [--windows] to build distribution packages');
 const commit = (await exec('git', ['rev-parse', 'HEAD'], { cwd: repo })).stdout.trim();
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-release-'));
-const output = path.join(desktop, 'release'),
-  snapshot = path.join(temporary, 'desktop');
+// Keep the unpacked app in the disposable snapshot, outside Spotlight's search paths.
+const snapshot = path.join(temporary, 'desktop'),
+  output = path.join(snapshot, 'release'),
+  destination = path.join(desktop, 'release');
+let built;
 async function run(command, args, options = {}) {
   await new Promise((resolve, reject) => {
     const p = spawn(command, args, {
@@ -54,8 +58,6 @@ try {
   );
   await exec('/usr/bin/tar', ['-xf', path.join(temporary, 'source.tar'), '-C', temporary]);
   await fs.symlink(path.join(desktop, 'node_modules'), path.join(snapshot, 'node_modules'), 'dir');
-  await fs.mkdir(output, { recursive: true });
-  await fs.symlink(output, path.join(snapshot, 'release'), 'dir');
   console.log('Building committed Release ' + commit);
   await run('npm', ['run', 'build']);
   // Daily .app builds can reuse npm's already installed runtime. Require the
@@ -93,7 +95,7 @@ try {
     ...runtime,
   ]);
   const metadata = JSON.parse(await fs.readFile(path.join(snapshot, 'package.json'), 'utf8'));
-  const built = path.join(
+  built = path.join(
     output,
     process.arch === 'arm64' ? 'mac-arm64' : 'mac',
     metadata.build.productName + '.app',
@@ -131,13 +133,19 @@ try {
         'x64',
       ]);
     }
+    await fs.mkdir(destination, { recursive: true });
     await run(process.execPath, [path.join(snapshot, 'scripts/test-release.mjs')], {
       env: {
         ...process.env,
         TEACHSHELL_BUILD_COMMIT: commit,
-        TEACHSHELF_SCREENSHOT_DIR: path.join(output, 'qa-release-' + commit.slice(0, 7)),
+        TEACHSHELF_SCREENSHOT_DIR: path.join(destination, 'qa-release-' + commit.slice(0, 7)),
       },
     });
+    // Preserve distribution files and manifests, never the unpacked test applications.
+    for (const entry of await fs.readdir(output, { withFileTypes: true })) {
+      if (entry.isFile())
+        await fs.copyFile(path.join(output, entry.name), path.join(destination, entry.name));
+    }
   }
   await run(process.execPath, [path.join(desktop, 'scripts/install-macos.mjs'), built], {
     cwd: desktop,
@@ -150,5 +158,6 @@ try {
       ')',
   );
 } finally {
+  if (built) await unregisterApp(built).catch((error) => console.warn(error.message));
   await fs.rm(temporary, { recursive: true, force: true });
 }

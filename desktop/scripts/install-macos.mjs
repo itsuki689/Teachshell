@@ -6,6 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { exists, registerApp, restoreBundle, saveBundle, unregisterApp } from './macos-bundle.mjs';
 const exec = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const target = '/Applications/Teachshell.app';
@@ -13,22 +14,11 @@ const target = '/Applications/Teachshell.app';
 const legacyTarget = '/Applications/Techshell.app';
 const currentID = 'com.teachshell.desktop';
 const legacyID = 'com.teachshelf.desktop';
-const register =
-  '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';
 const source = path.resolve(
   process.argv[2] ??
     path.join(root, 'release', process.arch === 'arm64' ? 'mac-arm64' : 'mac', 'Teachshell.app'),
 );
 if (process.platform !== 'darwin') throw new Error('macOS installation requires macOS');
-async function exists(file) {
-  try {
-    await fs.lstat(file);
-    return true;
-  } catch (e) {
-    if (e.code === 'ENOENT') return false;
-    throw e;
-  }
-}
 async function hash(file) {
   const h = createHash('sha256');
   for await (const b of createReadStream(file)) h.update(b);
@@ -98,8 +88,14 @@ try {
       new Date().toISOString().replace(/[:.]/g, '-') + '-' + randomUUID(),
     );
     await fs.mkdir(folder, { mode: 0o700 });
-    const backup = path.join(folder, path.basename(original));
-    await fs.rename(original, backup);
+    const backup = path.join(folder, path.basename(original) + '.backup');
+    await unregisterApp(original);
+    try {
+      await saveBundle(original, backup);
+    } catch (error) {
+      await registerApp(original);
+      throw error;
+    }
     backups.push({ original, backup });
   }
   await fs.rename(stage, target);
@@ -107,7 +103,7 @@ try {
   await verify(target);
   if ((await hash(path.join(target, 'Contents/Resources/app.asar'))) !== expected)
     throw new Error('Installed application checksum mismatch');
-  await exec(register, ['-f', '-R', target]);
+  await registerApp(target);
   await exec('/usr/bin/open', ['-a', target]);
   let pids = [];
   for (let i = 0; i < 30; i++) {
@@ -136,14 +132,15 @@ try {
 } catch (error) {
   if (installed) {
     await quitNormally();
-    const failed = '/Applications/.Teachshell-failed-' + randomUUID() + '.app';
-    await fs.rename(target, failed);
+    const failed = '/Applications/.Teachshell-failed-' + randomUUID() + '.app.backup';
+    await unregisterApp(target).catch((cause) => console.warn(cause.message));
+    await saveBundle(target, failed);
     console.error('Preserved unsuccessful new bundle at ' + failed);
   }
   for (const { original, backup } of backups) {
     if (!(await exists(backup)) || (await exists(original))) continue;
-    await fs.rename(backup, original);
-    await exec(register, ['-f', '-R', original]);
+    await restoreBundle(backup, original);
+    await registerApp(original);
     await exec('/usr/bin/open', ['-a', original]);
     console.error('Restored the previous application.');
   }

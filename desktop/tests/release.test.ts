@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { exists, restoreBundle, saveBundle } from '../scripts/macos-bundle.mjs';
 import {
   expectedReleaseFiles,
   mergeReleaseManifests,
@@ -13,6 +14,50 @@ import {
 } from '../scripts/release-manifest.mjs';
 const version = '0.3.8',
   commit = 'a'.repeat(40);
+
+test('macOS backup removes the recognizable bundle layout and restores it intact', async (t) => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-backup-'));
+  t.after(() => fs.rm(folder, { recursive: true, force: true }));
+  for (const name of ['Teachshell.app', 'Techshell.app']) {
+    const app = path.join(folder, name);
+    const backup = app + '.backup';
+    const plist = path.join(app, 'Contents', 'Info.plist');
+    await fs.mkdir(path.dirname(plist), { recursive: true });
+    await fs.writeFile(plist, name);
+    const before = await fs.stat(plist);
+    await saveBundle(app, backup);
+    assert.equal(await exists(app), false);
+    assert.equal(await exists(path.join(backup, 'Contents')), false);
+    assert.equal(
+      await fs.readFile(path.join(backup, 'Contents.saved', 'Info.plist'), 'utf8'),
+      name,
+    );
+    await restoreBundle(backup, app);
+    assert.equal(await exists(backup), false);
+    assert.equal((await fs.stat(plist)).ino, before.ino);
+    assert.equal(await fs.readFile(plist, 'utf8'), name);
+  }
+});
+
+test('macOS backup and rollback refuse collisions without replacing existing files', async (t) => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-collision-'));
+  t.after(() => fs.rm(folder, { recursive: true, force: true }));
+  const app = path.join(folder, 'Teachshell.app');
+  const backup = app + '.backup';
+  await fs.mkdir(path.join(app, 'Contents'), { recursive: true });
+  await fs.mkdir(backup);
+  await assert.rejects(saveBundle(app, backup), /Refusing to overwrite/);
+  await fs.rmdir(backup);
+  await fs.mkdir(path.join(app, 'Contents.saved'));
+  await assert.rejects(saveBundle(app, backup), /Refusing to overwrite/);
+  await fs.rmdir(path.join(app, 'Contents.saved'));
+  await saveBundle(app, backup);
+  await fs.mkdir(app);
+  await assert.rejects(restoreBundle(backup, app), /Refusing to overwrite/);
+  assert.ok(await exists(path.join(backup, 'Contents.saved')));
+  assert.deepEqual(await fs.readdir(app), []);
+});
+
 const manifests = () =>
   releaseTargets.map((t) => ({
     ...t,

@@ -195,7 +195,13 @@ npm run package:win
 npm run verify:release -- win32 x64
 ```
 
-Windows 安装包可在 Mac 交叉构建并解包校验，但实际 Windows 运行验收由 Windows runner 完成。Mac helper 与应用均为 ARM64，不再构建或发布 Intel 版本；本地更新仍使用 `npm run release:mac` 备份替换 Teachshell，不修改原生课屿。发布版本 0.3.8 起附件名称包含平台和架构。macOS 当前为 ad-hoc 签名、未公证；Windows 未配置发布者证书。
+Windows 安装包可在 Mac 交叉构建并解包校验，实际 Windows 运行验收由 Windows runner 完成。Mac helper 与应用均为 ARM64，仅支持 Apple Silicon。发布版本 0.3.8 起附件名称包含平台和架构。macOS 当前为 ad-hoc 签名、未公证，Windows 未配置发布者证书。
+
+### macOS 本地更新与恢复
+
+`npm run release:mac` 从当前提交在临时目录构建并安装 `/Applications/Teachshell.app`，保留原生课屿。安装结束时注销并清理临时应用，避免聚焦搜索收录第二份。安装回执保存在 `release/installed-macos.json`，其中 `source` 是构建时的临时路径。加上 `--installers` 时，分发文件、验证清单和测试截图保留在 `release/`。如需保留独立的可运行测试包，可单独执行 `npm run package:dir`。
+
+安装脚本先注销旧版，再将其保存到 `/Applications/.Teachshell-backups/` 下的独立目录。备份名以 `.app.backup` 结尾，内部的 `Contents` 改名为 `Contents.saved`，避免被 macOS 当作应用。安装失败时脚本自动还原。需要手动检查备份时，按回执中的 `backup` 路径复制一份到临时目录，在副本内将 `Contents.saved` 改回 `Contents`，再去掉外层的 `.backup` 后缀，并用 `codesign --verify --deep --strict` 校验该应用。
 
 Windows 文件监听使用 500ms 目录/文本轮询与 1000ms 二进制文件轮询，避免系统子目录监听句柄阻止应用内改名或资源管理器移动。大型资料库的 CPU/磁盘开销可能高于原生事件监听；Windows/Linux 保留 Chokidar 的 350ms 写入稳定检查，所有平台由主进程 500ms 合并后扫描。macOS 不依赖逐目录扫描注册，不把事件路径当作改名事实。
 
