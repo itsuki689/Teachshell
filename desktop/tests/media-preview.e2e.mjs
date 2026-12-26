@@ -126,6 +126,33 @@ try {
     await page.screenshot({ path: path.join(evidence, 'media-' + name + '.png') });
     await dialog.getByRole('button', { name: '关闭', exact: true }).click();
   }
+  // Request more than a full cache of URLs while one media stream is being read.
+  const issue = (count) =>
+    page.evaluate(async (count) => {
+      const { materials } = (await window.teachshelf.snapshot()).state;
+      const { id } = materials.find((m) => m.originalName === '测试音频.wav');
+      const urls = [];
+      for (let i = 0; i < count; i++) urls.push((await window.teachshelf.previewMaterial(id)).url);
+      return urls;
+    }, count);
+  const readRange = (url, start) =>
+    app.evaluate(
+      async ({ net }, { url, start }) => {
+        const response = await net.fetch(url, {
+          headers: { Range: 'bytes=' + start + '-' + (start + 3) },
+        });
+        const bytes = await response.arrayBuffer();
+        // Chromium can serve file ranges with status 200. Check the exact slice.
+        return response.ok ? Buffer.from(bytes).toString('ascii') : response.status;
+      },
+      { url, start },
+    );
+  const [playing, idle] = await issue(100);
+  assert.equal(await readRange(playing, 0), 'RIFF');
+  const [newest] = await issue(1);
+  assert.equal(await readRange(playing, 8), 'WAVE');
+  assert.equal(await readRange(idle, 0), 404);
+  assert.equal(await readRange(newest, 0), 'RIFF');
   const disguised = path.join(root, '伪装文档.pdf');
   await fs.writeFile(disguised, '<html><script>window.previewExecuted=true</script></html>');
   await app.evaluate(({ dialog }, file) => {
@@ -145,7 +172,7 @@ try {
   assert.equal(rejected, true);
   assert.deepEqual(errors, []);
   console.log(
-    'PASS PDF viewer renders one page with no renderer API; image decodes; audio loads; disguised PDF rejected',
+    'PASS PDF viewer renders one page with no renderer API; image decodes; audio Range requests survive token eviction; disguised PDF rejected',
   );
   await fs.writeFile(
     path.join(evidence, 'media-preview-e2e.json'),

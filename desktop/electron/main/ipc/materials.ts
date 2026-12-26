@@ -1,12 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { randomUUID } from 'node:crypto';
 import { clipboard, ClipboardItem, dialog, nativeImage, net, protocol, shell } from 'electron';
 import { z } from 'zod';
 import { exportMaterialZip } from '../../services/resource/zip-export.ts';
 import { copyWindowsFiles, fileClipboardFormats } from '../../services/resource/clipboard-files.ts';
 import { exportMaterials } from '../../services/resource/export.ts';
+import { PreviewTokens } from '../../services/resource/preview-tokens.ts';
 import { MaterialThumbnails } from '../../services/resource/thumbnails.ts';
 import { canOpenDocument } from '../../services/resource/openable.ts';
 import { safePath, folderDirectory } from '../../services/filesystem/paths.ts';
@@ -48,7 +48,7 @@ async function validatePreviewFile(file: string, mime: string) {
 export function registerMaterialIPC(ctx: IPCContext) {
   const { handle, guarded, getRepository, mainWindow, chooseDirectory, isUnavailable } = ctx;
   const clearVersions = installMaterialVersionIPC({ handle, repository: getRepository });
-  const previews = new Map<string, { id: string; root: string; mime: string }>();
+  const previews = new PreviewTokens();
   const thumbnails = new MaterialThumbnails(getRepository, async (file) => {
     if (!['darwin', 'win32'].includes(process.platform)) return null;
     const image = await nativeImage.createThumbnailFromPath(file, { width: 420, height: 560 });
@@ -171,9 +171,7 @@ export function registerMaterialIPC(ctx: IPCContext) {
     if (repo !== getRepository()) throw new Error('资料库已切换，请重试');
     const name = repo.materialOriginalName(id);
     if (name === undefined) throw new Error('资料不存在');
-    const token = randomUUID();
-    if (previews.size > 100) previews.clear();
-    previews.set(token, { id, root: repo.root, mime });
+    const token = previews.issue({ id, root: repo.root, mime });
     return {
       url: 'shelf-preview://' + token + '/content',
       mime,
@@ -226,14 +224,13 @@ export function registerMaterialIPC(ctx: IPCContext) {
   protocol.handle('shelf-preview', async (request) => {
     try {
       const url = new URL(request.url);
-      const item = previews.get(url.hostname);
       const repo = getRepository();
-      if (!item || item.root !== repo.root || url.pathname !== '/content')
-        return new Response('Not found', { status: 404 });
+      const item = url.pathname === '/content' && previews.resolve(url.hostname, repo.root);
+      if (!item) return new Response('Not found', { status: 404 });
       const file = await repo.resolveMaterial(item.id);
       await validatePreviewFile(file, item.mime);
       const response = await net.fetch(pathToFileURL(file).href, { headers: request.headers });
-      if (repo !== getRepository() || previews.get(url.hostname) !== item) {
+      if (repo !== getRepository() || previews.resolve(url.hostname, repo.root) !== item) {
         await response.body?.cancel();
         return new Response('Not found', { status: 404 });
       }
