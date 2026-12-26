@@ -20,23 +20,28 @@ Teachshell 是一款本地课程资料与学习计划管理应用。按课程整
 
 ## 下载 / Download
 
-当前公开版本 **[v0.3.24](https://github.com/itsuki689/Teachshell/releases/tag/v0.3.24)** · [最新 Release / Latest release](https://github.com/itsuki689/Teachshell/releases/latest) · [更新说明 / Release notes](desktop/release-notes/0.3.24.md)
+**[下载最新正式版 / Download latest release](https://github.com/itsuki689/Teachshell/releases/latest)** · [v0.5.0 更新说明与直达下载](desktop/release-notes/0.5.0.md) · [所有版本 / All releases](https://github.com/itsuki689/Teachshell/releases)
 
-| 平台 / Platform | 下载 / Download | 使用方式 / Usage |
+在发布页的 **Assets** 中按文件名末尾选择下载项。文件名中的版本号以该页面为准。
+
+Choose the file in **Assets** that ends with the suffix below.
+
+| 平台 / Platform | 文件名末尾 / File suffix | 使用方式 / Usage |
 | --- | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/itsuki689/Teachshell/releases/download/v0.3.24/Teachshell-0.3.24-mac-arm64.dmg) · [ZIP](https://github.com/itsuki689/Teachshell/releases/download/v0.3.24/Teachshell-0.3.24-mac-arm64.zip) | M 系列 Mac，拖入 Applications / Drag the app into Applications |
-| Windows · x64 | [安装版 / Installer](https://github.com/itsuki689/Teachshell/releases/download/v0.3.24/Teachshell-0.3.24-win-x64.exe) | 安装后运行 / Install and run |
-| Windows · x64 | **[便携版 / Portable](https://github.com/itsuki689/Teachshell/releases/download/v0.3.24/Teachshell-0.3.24-win-x64-portable.exe)** | 无需安装，双击运行 / Run without installation |
-| Linux | [从源码构建 / Build from source](desktop/README.md#构建) | 当前 Release 未提供 Linux 分发包 / No Linux binary in this release |
+| macOS · Apple Silicon | `-mac-arm64.dmg` 或 `-mac-arm64.zip` | M 系列 Mac，拖入 Applications / Drag the app into Applications |
+| Windows · x64 | `-win-x64.exe` | 安装后运行 / Install and run |
+| Windows · x64 便携版 / Portable | `-win-x64-portable.exe` | 无需安装，双击运行 / Run without installation |
+| Linux | [从源码构建 / Build from source](desktop/README.md#构建) | 正式版暂未提供 Linux 安装包 / No Linux installer in Releases |
 
 便携版的设置和默认资料库保存在 EXE 旁的 `TeachshellData`，移动时请一起携带。[迁移与更新说明](desktop/README.md#windows-便携版)。Portable settings and the default library live in `TeachshellData` beside the EXE; move them together.
 
-macOS 当前使用 ad-hoc 签名、未公证；Windows 暂无发布者签名。macOS builds are ad-hoc signed, not notarized; Windows builds are unsigned. [SHA-256 校验 / Checksums](https://github.com/itsuki689/Teachshell/releases/download/v0.3.24/SHA256SUMS.txt)
+macOS 当前使用 ad-hoc 签名、未公证；Windows 暂无发布者签名。macOS builds are ad-hoc signed, not notarized; Windows builds are unsigned. [SHA-256 校验 / Checksums](https://github.com/itsuki689/Teachshell/releases/latest/download/SHA256SUMS.txt)
 
 ## 为一个学期，整理好每一天
 
-当前源码 **[0.5.0](desktop/release-notes/0.5.0.md)** 支持[跨资料库搜索](docs/usage.md#跨资料库搜索)，修复了作业归档、提醒和备份恢复问题。0.4.0 引入了[独立学期资料库](docs/usage.md#资料库与学期)、[作业中心](docs/usage.md#作业中心)、[今日概览](docs/usage.md#今日概览)和[多库备份](docs/usage.md#多库备份与恢复)。可指定当前学期，切换到其他资料库后继续接收该学期的截止提醒。上方 0.3.24 下载包不含这些更新。
+**[v0.5.0](desktop/release-notes/0.5.0.md)** 支持[跨资料库搜索](docs/usage.md#跨资料库搜索)。按 ⌘K 或 Ctrl+K，在当前学期或全部资料库中查找课程、资料、作业和计划。每个学期可使用[独立资料库](docs/usage.md#资料库与学期)，切换后仍可接收当前学期的截止提醒。
 
+- **跟进每天的任务**　[今日概览](docs/usage.md#今日概览)汇总课程和截止时间，[作业中心](docs/usage.md#作业中心)区分进行中、已完成待提交和已提交。可[批量备份并还原多个资料库](docs/usage.md#多库备份与恢复)。
 - **按课程找资料**：嵌套文件夹、标签、收藏和搜索；文件可以复制入库，也可以引用原位置，支持批量管理与 ZIP 导出。
 - **课表与 DDL 一起看**：月、周、日与列表视图，分别安排执行时间和截止时间；支持重复计划、单次调课、完成状态与撤销。
 - **资料留在本机**：文件与 JSON 索引组成资料库，支持备份、恢复和迁移，离线即可使用核心功能。
@@ -57,7 +62,7 @@ macOS 当前使用 ad-hoc 签名、未公证；Windows 暂无发布者签名。m
 
 ## 插件与工作台
 
-公开版 **v0.3.24** 已支持本地签名插件。要试用新版插件目录、快捷入口、右键操作和工作台，请[从当前源码运行](desktop/README.md#开发)。
+使用 **v0.5.0** 可管理本地签名插件，配置快捷入口、右键操作和工作台。
 
 从「设置 → 插件」按名称、标识或发布者搜索。点开插件，在「详情」核对来源和版本，在「设置」选择允许的操作。安装[插件设置快捷入口](docs/usage.md#添加插件设置快捷入口)后，可以从「计划」「提醒」「AI 助手」旁直接打开目录。
 
@@ -75,7 +80,7 @@ macOS 当前使用 ad-hoc 签名、未公证；Windows 暂无发布者签名。m
 
 Teachshell brings course files, timetables, assignments and personal plans into one desktop workspace. Organize materials with nested folders and tags, plan your week alongside deadlines, and keep your library on your own disk. Core features work offline without a Teachshell account.
 
-Switch between month, week, day and list views. Back up your library or import an NJU undergraduate timetable or a compatible JSON timetable. Optional AI and MCP integrations connect to services you configure. The v0.3.24 release supports signed local plugins for school timetables. [Run the current source](desktop/README.md#开发) to try the searchable plugin catalog, sidebar shortcut, selection actions, interactive pages, themes, motion and workspace layouts.
+Switch between month, week, day and list views. Back up your library or import an NJU undergraduate timetable or a compatible JSON timetable. Optional AI and MCP integrations connect to services you configure. Version 0.5.0 adds cross-library search. It includes semester libraries, a daily overview, assignment tracking and a searchable catalog of signed local plugins with sidebar shortcuts, selection actions and workspace layouts.
 
 Download macOS Apple Silicon or Windows x64 builds above. Windows also has a portable edition. Linux can be built from source. The [plugin SDK](desktop/plugin-sdk/) includes English API documentation and examples.
 

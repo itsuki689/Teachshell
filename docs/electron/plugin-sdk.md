@@ -55,7 +55,7 @@
 
 ## 插件工作台与 API 兼容
 
-当前源码使用 [SDK 2.1.0](../../desktop/plugin-sdk/package.json)，接受 API v1 和 v2 清单。旧签名包可按原声明验证，无需重签。公开版 v0.3.24 只识别早期的 v1 字段。即使 `apiVersion` 仍为 1，使用 `actions` 的新包也需要支持该字段的宿主。
+当前源码使用 [SDK 2.1.0](../../desktop/plugin-sdk/package.json)，接受 API v1 和 v2 清单。旧签名包可按原声明验证，无需重签。旧版 v0.3.24 只识别早期的 v1 字段。即使 `apiVersion` 仍为 1，使用 `actions` 的新包也需要支持该字段的宿主。
 
 增加独立页面、主题、动效、布局或快捷入口时，使用 `apiVersion: 2`，提高插件自身版本并用原密钥签名。安装程序与离线验包命令共用校验器。参见[工作台接口](plugin-workbench.md#作者接口)和[已签名快捷入口示例](plugin-workbench.md#核验快捷入口示例)。
 

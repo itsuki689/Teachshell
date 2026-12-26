@@ -4,7 +4,7 @@
 
 Teachshell 使用 Electron、Vue 3、Pinia 和 TypeScript。桌面端支持 macOS Apple Silicon、Windows x64 和 Linux。课程、文件索引、课表和计划都保存在本地资料库。原生 Teachshelf 仅供可选的只读差分验证，日常开发不依赖原版工程。
 
-**如何确认当前构建**　当前源码为 [v0.5.0](release-notes/0.5.0.md)，公开版 [v0.3.24](release-notes/0.3.24.md) 保留独立的更新记录。打开「设置 → 关于」查看构建提交与执行路径。插件目录、选择操作、独立页面、主题、动效、工作台布局和快捷入口已在当前源码中实现，详见[使用指南](../docs/usage.md#插件操作)和[跨平台验证](../docs/electron/validation.md)。
+**如何确认当前构建**　当前源码为 [v0.5.0](release-notes/0.5.0.md)。可在 [Releases](https://github.com/itsuki689/Teachshell/releases/latest) 核对最新公开版本和安装包。打开「设置 → 关于」查看构建提交与执行路径。插件目录、选择操作、独立页面、主题、动效、工作台布局和快捷入口已在当前源码中实现，详见[使用指南](../docs/usage.md#插件操作)和[跨平台验证](../docs/electron/validation.md)。
 
 ## 开发
 
@@ -37,6 +37,13 @@ npm start
 | 主进程与 IPC     | [主入口](electron/main/index.ts) 负责窗口、应用生命周期和注册顺序。[共享上下文](electron/main/ipc/context.ts) 校验调用来源和参数，[业务模块](electron/main/ipc/) 分别处理课程、资料、作业、计划、插件、提醒、设置和更新。                                                                                                             |
 | 插件目录与工作台 | [PluginSettings](src/components/PluginSettings.vue) 显示目录和详情。[插件组件](src/components/plugins/) 提供授权与独立设置，[工作台状态](src/stores/plugin-workbench.ts) 处理页面、主题、动效、布局和快捷图标。                                                                                                                       |
 | 插件执行与数据   | [插件 IPC](electron/main/ipc/plugins.ts) 连接[安装、授权和沙箱服务](electron/services/plugins/)。[选择操作](electron/main/ipc/plugin-actions.ts) 与[独立页面](electron/main/ipc/plugin-pages.ts) 各自核验权限和资料库状态。持久化事务见 [Repository](electron/services/storage/repository.ts)。                                       |
+
+### 存储与界面边界
+
+- [Repository](electron/services/storage/repository.ts) 保留 IPC、插件和 MCP 使用的公开方法。[StorageEngine](electron/services/storage/storage-engine.ts) 统一管理写锁、操作队列、事务日志、修订号和恢复流程。[领域操作](electron/services/storage/operations/) 通过同一个 `OperationStore` 更新资料库，撤销信息在提交成功后生效。MCP 的[工具入口](electron/services/mcp/repository-tools.ts) 负责工作区校验和撤销记录，[查询、写入与参数处理](electron/services/mcp/repository/) 分开维护。
+- [App](src/App.vue) 组合工作区、[弹窗](src/components/WorkspaceDialogs.vue)和[快捷键](src/composables/useWorkspaceShortcuts.ts)。[计划](src/components/plans/)和[作业文件](src/components/homework/)共用[多选与范围选择逻辑](src/composables/useListSelection.ts)，各自处理快捷键和操作菜单。[今日概览](src/components/today/)按摘要和列表拆分。
+- 组件专用样式放在 Vue 的 `<style scoped>` 内。跨组件布局按工作区放入 [styles](src/styles/)，用 `:where(.工作区类名)` 限定范围并保持选择器优先级。`app.css` 只保留主题、基础元素和共用样式。加载顺序见 [main.ts](src/main.ts)。
+- 内置南京大学课表解析器只维护 [timetable.js](electron/services/website/scripts/timetable.js)，与同目录的许可和 NOTICE 一起打包。[离线回归](tests/nju-parser.test.ts)直接执行这份脚本。JSON 导入和窗口测试使用[同一份人工示例](tests/fixtures/Sample-undergraduate.json)。
 
 开发第三方插件可直接从 [MIT SDK 与示例](plugin-sdk/) 开始。先[核验已有签名包](../docs/electron/plugin-workbench.md#核验快捷入口示例)，或按[签名指南](../docs/electron/plugin-sdk.md#签名)为自己的插件生成包。第三方脚本运行在隔离的 Chromium 渲染进程，只能通过已授权的 SDK 接口访问宿主功能。
 
@@ -85,7 +92,11 @@ MCP 默认关闭，启用后只监听 `127.0.0.1:53142/mcp`（与原版端口分
 
 ## 测试
 
+`npm run lint` 使用 [ESLint 配置](eslint.config.mjs) 检查 Vue 模板、应用和 SDK 的 TypeScript。将静态导入放在执行代码前，Node 内置模块和第三方依赖放在相对路径之前。等待需要结果的 Promise，异步事件处理应明确处理异常。仅对已在内部处理失败、无需等待的调用使用 `void`。桌面 CI 和发布构建均执行此检查。
+
 ```sh
+npm run lint
+npm run format:check
 npm test
 npm run build
 npm run test:e2e
@@ -214,6 +225,19 @@ Windows 本机执行 `verify:release` 需要完整 7-Zip（默认 `C:\Program Fi
 产品名为 **Teachshell**，包名 `teachshell-desktop`，应用标识 `com.teachshell.desktop`，维护者为 **Teachshell contributors**，联系入口为 [Issues](https://github.com/itsuki689/Teachshell/issues)，不公开维护者邮箱。仓库地址和已发布附件保持原地址。发布附件统一为 `Teachshell-*`，与已发布版本的名称一致，不再生成重复附件。
 
 旧用户数据目录、Windows 安装 GUID、Electron 加密命名空间、Keychain service/helper 签名标识、MCP 工具名、插件协议与配置键属于兼容标识，保留以读取已有资料、密钥和第三方插件。运行时的内部 `app.name` 保留为 `teachshelf-desktop` 以保持系统加密服务一致；窗口、应用菜单、关于信息与安装包使用 Teachshell。更名不会自动搬移资料或重新授权第三方资源。依据：[Electron 45 加密服务初始化](https://github.com/electron/electron/blob/v45.0.0/shell/browser/electron_browser_main_parts.cc#L667-L712)、[NSIS 安装 GUID](https://www.electron.build/v26/docs/nsis/)。
+
+### 兼容性锁定的旧标识
+
+| 边界             | 保留的标识                                                                                                                                      | 用途                                     |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| 渲染进程与主进程 | `window.teachshelf`、`teachshelf:*`、`shelf-preview:`                                                                                           | preload 桥、IPC 调用与事件、受限资料预览 |
+| 资料库和本机凭据 | `.teachshelf-electron.json`、`teachshelf-desktop`、`com.teachshelf.desktop.teaching-session-keychain`                                           | 库标记、旧数据目录、系统加密和钥匙串访问 |
+| 对外协议         | `teachshelf_*`、`mcpServers.teachshelf`、已发布的插件 ID 与配置键                                                                               | 已配置的 MCP 客户端、签名插件和授权记录  |
+| 开发与验证       | `TEACHSHELF_DEV_URL`、`TEACHSHELF_TEST_*`、`TEACHSHELF_EXECUTABLE`、`TEACHSHELF_SCREENSHOT_DIR`、`TEACHSHELF_REFERENCE_ROOT` 和既有差分验证变量 | 本地启动脚本、CI、隔离测试与只读参考工程 |
+
+### 新代码命名
+
+界面与文档用 `Teachshell`，新增独立命名空间、目录及包名用 `teachshell`，新增环境变量用 `TEACHSHELL_*`。扩展既有 IPC、MCP 或插件协议时沿用上表对应的前缀，通过统一注册入口新增方法。变更已持久化或已发布的标识时先提供兼容读取、迁移与回归测试。
 
 ## 早期迁移记录
 

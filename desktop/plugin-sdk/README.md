@@ -13,9 +13,9 @@ Standalone TypeScript contracts, manifest validation and examples under the [MIT
 
 ## 选择示例 / Examples
 
-SDK 2.1.0 支持 API v1 与 v2。包格式保持 `formatVersion: 1`。公开版 v0.3.24 支持早期 v1 学校适配器。要试用选择操作或 v2 示例，请[从当前源码启动应用](../README.md#开发)。
+SDK 2.1.0 支持 API v1 与 v2。包格式保持 `formatVersion: 1`。v0.3.24 支持早期 v1 学校适配器。选择操作和 v2 示例可使用 [Teachshell v0.5.0](https://github.com/itsuki689/Teachshell/releases/tag/v0.5.0) 或[从源码启动应用](../README.md#开发)。
 
-SDK 2.1.0 accepts v1 and v2 manifests. The package format stays at version 1. Use a build from this branch for selection actions and v2 examples. The v0.3.24 release supports the earlier v1 school adapter contract.
+SDK 2.1.0 accepts v1 and v2 manifests. The package format stays at version 1. Use Teachshell v0.5.0 or a build from this branch for selection actions and v2 examples. The v0.3.24 release supports the earlier v1 school adapter contract.
 
 | 示例 / Example                                                                    | API | 接口 / Interface                     | 用途 / Behavior                                                                                                                 |
 | --------------------------------------------------------------------------------- | --- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
