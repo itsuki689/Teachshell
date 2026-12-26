@@ -1,8 +1,8 @@
 <script setup lang="ts">
-const api = window.teachshelf;
 import { computed } from 'vue';
 import Modal from './Modal.vue';
 import { useLibrary } from '../stores/library';
+const api = window.teachshelf;
 const props = defineProps<{ preview: { url: string; mime: string; name: string }; id: string }>(),
   emit = defineEmits<{ close: [] }>(),
   store = useLibrary();
@@ -44,3 +44,27 @@ const type = computed(() => {
     </div></Modal
   >
 </template>
+
+<style scoped>
+.preview-stage {
+  height: min(68vh, 660px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.preview-stage img,
+.preview-stage video {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.preview-stage iframe {
+  border: 0;
+  width: 100%;
+  height: 100%;
+  background: #fff;
+}
+.preview-stage audio {
+  width: min(100%, 500px);
+}
+</style>

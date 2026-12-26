@@ -1,0 +1,135 @@
+.sidebar {
+  width: 235px;
+  flex-shrink: 0;
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 0 14px;
+}
+@media (max-width: 1150px) {
+  .sidebar {
+    width: 215px;
+  }
+}
+@media (max-width: 900px) {
+  .sidebar {
+    width: 190px;
+    padding: 0 10px;
+  }
+}
+:where(.sidebar) {
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 23px 6px 20px;
+    color: var(--accent);
+  }
+  .brand div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .brand strong {
+    font-size: 20px;
+    font-weight: 660;
+    letter-spacing: -0.5px;
+    color: var(--text);
+  }
+  .brand span {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.5px;
+  }
+  .semester {
+    width: 100%;
+    background: var(--bg);
+    font-size: 12px;
+    margin-bottom: 12px;
+  }
+  .sidebar-section {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 13px 0 8px;
+  }
+  .sidebar-section select {
+    flex: 1;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    min-height: 30px;
+    padding: 4px 8px;
+    color: var(--text);
+    font-size: 12px;
+  }
+  .course-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0 -3px;
+    padding: 0 3px 12px;
+  }
+  .course-row {
+    display: flex;
+    text-align: left;
+    width: 100%;
+    border: 1px solid transparent;
+    background: transparent;
+    margin-bottom: 6px;
+    gap: 10px;
+    min-height: 38px;
+    padding: 7px 9px;
+  }
+  .course-row.active {
+    border-color: color-mix(in srgb, var(--course-color) 22%, transparent);
+  }
+  .course-marker {
+    background: var(--course-color);
+    flex-shrink: 0;
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+  }
+  .course-label {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+  }
+  .course-label > span {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    font-weight: 500;
+    font-size: 13px;
+  }
+  .course-label small {
+    font-size: 10px;
+    color: var(--muted);
+    display: none;
+  }
+  .count {
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .sidebar-empty {
+    font-size: 11px;
+    color: var(--muted);
+    padding: 10px 5px;
+    line-height: 1.7;
+  }
+  @media (max-width: 900px) {
+    .brand {
+      gap: 7px;
+    }
+    .brand strong {
+      font-size: 18px;
+    }
+    .brand span {
+      font-size: 9px;
+    }
+  }
+}

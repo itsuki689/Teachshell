@@ -1,0 +1,240 @@
+/* The weekly canvas fits the window; long inspector content scrolls independently. */
+.timetable-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(224px, 26%, 300px);
+  grid-template-rows: 48px minmax(0, 1fr);
+}
+.timetable-workspace > .timetable-scroll,
+.timetable-workspace > .empty-state {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+}
+.timetable-workspace > .timetable-scroll {
+  padding: 0;
+}
+.timetable-workspace :is(.timeline-board, .timeline-ghost-board) {
+  min-width: 0;
+  border-radius: 0;
+  border: 0;
+}
+.timetable-workspace .timeline-header {
+  grid-template-columns: 76px repeat(7, minmax(0, 1fr));
+}
+/* One schedule shell owns date navigation and the inspector for month/week/day. */
+.schedule-workspace > .month-board,
+.schedule-workspace > .schedule-day-view {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+}
+:where(.schedule-workspace) {
+  .schedule-options {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    min-width: 0;
+    border-left: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .schedule-options .workspace-header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 16px 14px;
+  }
+  .schedule-options h1 {
+    font-size: 18px;
+  }
+  .schedule-options .heading-block > p {
+    display: none;
+  }
+  .schedule-options .toolbar-controls {
+    gap: 6px;
+    margin: 0 0 0 auto;
+    flex-wrap: nowrap;
+  }
+  .schedule-options .toolbar-controls button {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    padding: 4px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+  }
+  .schedule-options .filter-bar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 8px 14px 14px;
+    gap: 10px;
+  }
+  .schedule-options .filter-bar > select {
+    max-width: none;
+  }
+  .schedule-options .timeline-selection {
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    overflow: visible;
+    white-space: normal;
+    padding: 18px 14px;
+    min-height: 0;
+  }
+  .schedule-options .timeline-selection > strong {
+    max-width: none;
+    white-space: normal;
+    font-size: 15px;
+  }
+  .schedule-options .timeline-selection .spacer {
+    display: none;
+  }
+  .schedule-datebar {
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 12px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .schedule-datebar > .spacer:first-child {
+    display: none;
+  }
+  .schedule-options .workspace-header .toolbar-controls {
+    position: absolute;
+    right: 10px;
+    top: 12px;
+    margin: 0;
+    flex-wrap: nowrap;
+  }
+  .schedule-options .workspace-header .toolbar-controls > button {
+    font-size: 0;
+    width: 28px;
+    min-width: 28px;
+    padding: 4px;
+    gap: 0;
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+  }
+  .schedule-view-switch {
+    margin: 4px 14px 12px;
+    display: flex;
+    align-self: stretch;
+  }
+  .schedule-view-switch button {
+    min-width: 38px;
+    flex: 1;
+  }
+  .schedule-create {
+    margin-top: auto;
+    padding: 14px;
+    border-top: 1px solid var(--border);
+    position: sticky;
+    bottom: 0;
+    background: var(--surface);
+  }
+  .schedule-create button {
+    width: 100%;
+    border-radius: 20px;
+  }
+  .schedule-options-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+  .schedule-kind-toggles {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+  .schedule-kind-toggles label {
+    font-size: 12px;
+  }
+  .schedule-filters input {
+    width: 100%;
+    min-width: 0;
+  }
+  .schedule-options .selected-day-plans {
+    padding: 16px 14px;
+  }
+  .schedule-notice {
+    margin: 10px 14px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.6;
+  }
+  .schedule-datebar input[type='date'],
+  .schedule-datebar input[type='month'] {
+    width: 128px;
+    min-width: 0;
+    font-size: 11px;
+    padding: 4px;
+    min-height: 28px;
+  }
+  .schedule-date-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 13px;
+    color: var(--text);
+  }
+  .schedule-datebar .icon-button {
+    width: 26px;
+    min-width: 26px;
+    height: 28px;
+    padding: 3px;
+  }
+  .schedule-day-view {
+    overflow: auto;
+    padding: 22px;
+  }
+  .schedule-day-view > header h2 {
+    font-size: 20px;
+    margin-bottom: 6px;
+  }
+  .schedule-day-section {
+    display: grid;
+    gap: 10px;
+    margin-top: 24px;
+  }
+  .schedule-day-section h3 {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .schedule-day-empty {
+    padding: 28px 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .loose-plan {
+    display: grid;
+    gap: 5px;
+    width: 100%;
+    text-align: left;
+  }
+  .loose-plan small {
+    color: var(--muted);
+  }
+  @media (max-width: 1150px) {
+    .schedule-datebar {
+      gap: 4px;
+      padding: 0 8px;
+    }
+    .schedule-date-title {
+      font-size: 12px;
+    }
+  }
+}

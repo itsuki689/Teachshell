@@ -1,5 +1,4 @@
 <script setup lang="ts">
-const api = window.teachshelf;
 import { computed, reactive, ref, toRaw } from 'vue';
 import {
   dateMs,
@@ -17,6 +16,7 @@ import { normalizeHex } from '../../shared/appearance';
 import Modal from './Modal.vue';
 import { useLibrary } from '../stores/library';
 import { useUnsavedCloseGuard } from '../composables/useUnsavedCloseGuard';
+const api = window.teachshelf;
 const props = defineProps<{
     task?: StudyTask;
     occurrence?: PlanOccurrence;
@@ -507,3 +507,22 @@ async function save() {
     </form></Modal
   >
 </template>
+
+<style scoped>
+.material-select {
+  min-height: 90px;
+}
+.scope-editor,
+.repeat-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.scope-editor .field-note {
+  font-size: 10px;
+}
+</style>

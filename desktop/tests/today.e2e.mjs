@@ -74,6 +74,14 @@ try {
   }
   const due = view.locator('.due');
   const agenda = view.locator('.agenda');
+  const editor = page.getByRole('dialog', { name: '编辑计划', exact: true });
+  await view.locator('.spotlight').click();
+  assert.equal(await editor.getByLabel('计划名称', { exact: true }).inputValue(), '课堂练习');
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+n' : 'Control+n');
+  assert.equal(await page.getByRole('dialog').count(), 1);
+  await button('取消', editor).click();
+  await editor.waitFor({ state: 'detached' });
+  console.log('PASS Today spotlight opens the selected plan and blocks workspace shortcuts');
   await button('标记完成（仅本次） 课堂练习', due).click();
   await button('恢复待完成（仅本次） 课堂练习', agenda).waitFor();
   assert.match(await view.locator('.progress').innerText(), /已完成 1 \/ 1/);
@@ -82,7 +90,6 @@ try {
   await button('恢复待完成（仅本次） 课堂练习', agenda).click();
   await button('标记完成（仅本次） 课堂练习', due).waitFor();
   await button('编辑计划 课堂练习', due).click();
-  const editor = page.getByRole('dialog', { name: '编辑计划', exact: true });
   assert.equal(await editor.getByLabel('修改范围', { exact: true }).inputValue(), 'thisOccurrence');
   await button('取消', editor).click();
   await editor.waitFor({ state: 'detached' });
