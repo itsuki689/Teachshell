@@ -690,7 +690,7 @@ try {
   await check(
     'Preview, undo and reimport undergraduate JSON, configure term and cancel/restore one class',
     async () => {
-      const fixture = path.resolve(desktop, '../Resources/Timetable/Sample-undergraduate.json');
+      const fixture = path.resolve(desktop, 'tests/fixtures/Sample-undergraduate.json');
       await selectTimetableJSON(app, fixture, 0);
       const before = await snapshot();
       assert.equal(await page.evaluate(() => window.teachshelf.importTimetable()), null);

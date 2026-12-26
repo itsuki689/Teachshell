@@ -398,7 +398,7 @@ try {
       assert.match(await page.getByLabel('选中日期安排', { exact: true }).innerText(), /9月16日/);
       await selectTimetableJSON(
         app,
-        path.join(desktop, '../Resources/Timetable/Sample-undergraduate.json'),
+        path.join(desktop, 'tests/fixtures/Sample-undergraduate.json'),
       );
       const imported = await page.evaluate(() => window.teachshelf.importTimetable());
       await page.evaluate(

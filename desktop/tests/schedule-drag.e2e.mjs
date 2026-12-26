@@ -121,7 +121,7 @@ try {
       assert.match(await page.title(), /Teachshell|课屿/);
       await selectTimetableJSON(
         app,
-        path.join(desktop, '../Resources/Timetable/Sample-undergraduate.json'),
+        path.join(desktop, 'tests/fixtures/Sample-undergraduate.json'),
       );
       await page.locator('.paired-nav').getByRole('button', { name: '计划', exact: true }).click();
       await page.locator('.timeline-board').waitFor();

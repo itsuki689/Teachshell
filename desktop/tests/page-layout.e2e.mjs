@@ -199,7 +199,7 @@ try {
       await button('查看课表').click();
       await selectTimetableJSON(
         app,
-        path.join(desktop, '../Resources/Timetable/Sample-undergraduate.json'),
+        path.join(desktop, 'tests/fixtures/Sample-undergraduate.json'),
       );
       await button('导入课表 JSON').first().click();
       const editor = page.getByRole('dialog', { name: '学期设置' });

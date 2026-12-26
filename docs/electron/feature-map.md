@@ -99,7 +99,7 @@
 ### 可复用的实际 JS
 
 1. `Resources/TeachingWebsite/parser.js` 是 `(doc, href) => JSON.stringify(page)`，只读当前 DOM，无网络/cookie/登录表单访问。精确限制 `https://selearning.nju.edu.cn` 与四种路径：`/course/view.php`、`/mod/folder/view.php`、`/mod/assign/view.php`、`/mod/resource/view.php`。
-2. `Resources/Timetable/njubksjw2.js` 为 IIFE；只在 `https://ehallapp.nju.edu.cn/jwapp/sys/wdkb/` 下读 DOM。返回 `encodeURIComponent(JSON.stringify(...))`；多个不同可见课表时返回 tables 列表，下一次调用以局部 `teachshelfSelectedTableID` 选择。禁止把选择变量写成全局。保留旁边 Apache 2.0 LICENSE/NOTICE 与原作者归属。
+2. `desktop/electron/services/website/scripts/timetable.js` 为 IIFE；只在 `https://ehallapp.nju.edu.cn/jwapp/sys/wdkb/` 下读 DOM。返回 `encodeURIComponent(JSON.stringify(...))`；多个不同可见课表时返回 tables 列表，下一次调用以局部 `teachshelfSelectedTableID` 选择。禁止把选择变量写成全局。保留旁边 Apache 2.0 LICENSE/NOTICE 与原作者归属。
 
 Moodle 输出 `TeachingPage` 的 `kind/accountID/courseID/title/activities/files/intro/deadlineText/submitted`。账号从用户 profile 链接数字 ID 识别；活动仅 folder/assign/resource；忽略论坛与站外链接；标题 <=500、章节 <=100、简介 <=80,000；活动和文件各 <=3000。课件路径从 pluginfile URL 解码并拆子目录，抛弃 `.`/`..`，移除原查询参数，只保留 `forcedownload=1`。作业读取 intro 与提交状态/截止行，缺失关键 DOM 时抛错，不能返回空结果覆盖现有数据。
 

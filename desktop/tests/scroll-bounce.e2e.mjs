@@ -61,7 +61,7 @@ for (let i = 0; i < 20; i++)
     isAllDay: false,
   });
 const sample = JSON.parse(
-  await fs.readFile(path.join(desktop, '../Resources/Timetable/Sample-undergraduate.json'), 'utf8'),
+  await fs.readFile(path.join(desktop, 'tests/fixtures/Sample-undergraduate.json'), 'utf8'),
 );
 const { summary } = await repo.importTimetable(sample);
 await repo.updateCourse(courseID, {

@@ -18,7 +18,7 @@ const evidence = process.env.TEACHSHELF_SCREENSHOT_DIR || '/tmp/teachshell-0.3.1
 await fs.mkdir(evidence, { recursive: true });
 const repo = await Repository.open(path.join(root, 'library'), { create: true });
 const sample = JSON.parse(
-  await fs.readFile(path.join(desktop, '../Resources/Timetable/Sample-undergraduate.json'), 'utf8'),
+  await fs.readFile(path.join(desktop, 'tests/fixtures/Sample-undergraduate.json'), 'utf8'),
 );
 const { summary } = await repo.importTimetable(sample);
 await repo.saveTimetableSettings(summary.termID, {

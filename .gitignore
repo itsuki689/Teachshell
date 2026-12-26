@@ -19,6 +19,8 @@ AGENTS.md
 /Resources/AppIcon.png
 /Resources/Info.plist
 /Resources/TeachingWebsite/
+/Resources/Timetable/
+/scripts/test-nju-parser.js
 /scripts/build-macos.sh
 /scripts/generate-icon.swift
 /scripts/run-macos.sh

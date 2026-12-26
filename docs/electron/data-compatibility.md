@@ -58,7 +58,7 @@
 
 教学网站本科课表导入 JSON 的键名与内部模型不同：`class_number, week_time, start_time, time_count, test_time, test_location`。其中 `time_count` 是结束节次的偏移量，**不是节数**；`start_time=3,time_count=1` 表示第 3–4 节，共两节。`cancellations` 和 `reschedules` 保存停课/调课与原时间快照，重导课表不能任意删除孤立快照。
 
-来源：`TimetableModels.swift`、`Resources/Timetable/Sample-undergraduate.json`、`TimetableTests.swift`、`TimetableCancellationTests.swift`、`TimetableRescheduleTests.swift`。
+来源：`TimetableModels.swift`、`desktop/tests/fixtures/Sample-undergraduate.json`、`TimetableTests.swift`、`TimetableCancellationTests.swift`、`TimetableRescheduleTests.swift`。
 
 ## 3. 物理存储布局和安全边界
 

@@ -14,11 +14,11 @@ Teachshell 的桌面实现位于 [`desktop/`](../desktop/)，使用 Electron、V
 - [课程与作业目录](electron/homework-migration.md)、[计划月/周/日](electron/schedule-workspace.md)、[界面与异步状态](electron/ui-sync-migration.md)、[原生交互与平台边界](electron/native-interactions-migration.md)。
 - [教学网站与更多学校课表](electron/school-timetable-adapters.md)、[登录记忆](electron/login-session-migration.md)。Moodle 导入和网站巡检已移除，本地文件监听保留。
 - [旧教学作业/DDL](electron/teaching-sync-migration.md)、[旧批量审核与版本](electron/teaching-batch-migration.md)、[旧网站巡检](electron/background-sync-migration.md)仅作历史记录。
-- [课表解析器与授权](../Resources/Timetable/README.md)。
+- [课表解析器与授权](electron/nju-parser.md)。
 
 ## 历史报告与发布资料
 
-- [0.3.24 发布说明和便携版迁移](../desktop/release-notes/0.3.24.md) · [全部已收录的发布说明](../desktop/release-notes/) · [早期插件验证记录](electron/plugin-sdk-validation.md)
+- [0.5.0 更新说明](../desktop/release-notes/0.5.0.md) · [0.3.24 发布说明和便携版迁移](../desktop/release-notes/0.3.24.md) · [全部已收录的发布说明](../desktop/release-notes/) · [早期插件验证记录](electron/plugin-sdk-validation.md)
 - 自 2026-12-07 起，原版 Swift 项目和 `example/` 已移出版本控制。常规测试使用仓库中的兼容性夹具，可选差分验证读取外部只读参考项目。
 - Electron 阶段报告：[0.1.0](electron/validation-0.1.0.md)、[0.2.0](electron/validation-0.2.0.md)、[0.3.0](electron/validation-0.3.0.md)、[0.3.1](electron/validation-0.3.1.md)、[逐页布局](electron/page-layout-parity.md)、[周视图和外观](electron/appearance-week-parity.md)、[图标控件](electron/controls-parity.md)、[前后端审计](electron/detail-audit-0.3.6.md)。测试数和当时安装状态不改写为当前结果。
 - Swift 历史：[验证归档](validation-history.md)、[网站早期方案](web-in-plan.md)、[网站实施记录](web-in-progress.md)。历史路径和步骤仅供研究，不能用来替换原生课屿或修改真实数据。

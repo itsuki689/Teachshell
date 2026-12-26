@@ -16,7 +16,7 @@ import {
   updateTimetableSettings,
 } from '../electron/services/course/timetable.ts';
 import { previewTimetableImport } from '../electron/services/course/timetable-preview.ts';
-import sample from '../../Resources/Timetable/Sample-undergraduate.json' with { type: 'json' };
+import sample from './fixtures/Sample-undergraduate.json' with { type: 'json' };
 
 test('preview reflects effective same-term edits, unmatched exceptions and deduplication without writing', () => {
   const state = emptyLibrary();

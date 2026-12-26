@@ -51,8 +51,6 @@ try {
       'LICENSE',
       'LICENSING.md',
       'THIRD_PARTY_NOTICES.md',
-      // Packaged regressions load the same committed timetable fixtures as CI.
-      'Resources/Timetable',
     ],
     { cwd: repo },
   );

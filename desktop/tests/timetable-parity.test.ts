@@ -54,10 +54,7 @@ test('fresh timetable imports keep their revision when saving the initial semest
   const repo = await Repository.open(root, { create: true });
   try {
     const sample = JSON.parse(
-      await fs.readFile(
-        new URL('../../Resources/Timetable/Sample-undergraduate.json', import.meta.url),
-        'utf8',
-      ),
+      await fs.readFile(new URL('./fixtures/Sample-undergraduate.json', import.meta.url), 'utf8'),
     );
     const imported = await repo.importTimetable(sample);
     assert.ok(
@@ -85,10 +82,7 @@ test('removing a timetable preserves courses, files and plans; rejects stale gua
   try {
     repo = await Repository.open(root, { create: true });
     const sample = JSON.parse(
-      await fs.readFile(
-        new URL('../../Resources/Timetable/Sample-undergraduate.json', import.meta.url),
-        'utf8',
-      ),
+      await fs.readFile(new URL('./fixtures/Sample-undergraduate.json', import.meta.url), 'utf8'),
     );
     const imported = await repo.importTimetable(sample);
     const termID = imported.summary.termID;

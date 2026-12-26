@@ -28,7 +28,7 @@ import type { TimetableTerm, TimetableMeeting } from '../shared/timetable.ts';
 
 const sample = JSON.parse(
   await fs.readFile(
-    fileURLToPath(new URL('../../Resources/Timetable/Sample-undergraduate.json', import.meta.url)),
+    fileURLToPath(new URL('./fixtures/Sample-undergraduate.json', import.meta.url)),
     'utf8',
   ),
 );
