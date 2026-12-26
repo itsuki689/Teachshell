@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import { ChevronLeft, ChevronRight } from 'lucide-vue-next';
 import type { ScheduleCalendar } from '../../composables/useScheduleCalendar';
 import type { WeekTimeline, TimelineEvent } from '../../composables/useWeekTimeline';
 import type { WeekPointer } from '../../composables/useWeekPointer';
 import type { ScheduleNavigation } from '../../composables/useScheduleNavigation';
 import type { useScheduleCursor } from '../../composables/useScheduleCursor';
 import { weekDragEdgeWidth } from '../../composables/useWeekDragPaging';
-import { ChevronLeft, ChevronRight } from 'lucide-vue-next';
 import { scheduleClock as clock } from '../../../shared/schedule';
 import { useLibrary } from '../../stores/library';
 import ScheduleTimeCursor from '../ScheduleTimeCursor.vue';

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-const api = window.teachshelf;
 import { computed, ref } from 'vue';
 import Modal from './Modal.vue';
 import { useLibrary } from '../stores/library';
+const api = window.teachshelf;
 const emit = defineEmits<{ close: [] }>(),
   store = useLibrary();
 const courseID = ref(store.courseID ?? ''),

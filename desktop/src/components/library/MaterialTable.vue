@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import { computed, onUnmounted, ref, watch } from 'vue';
+import { ChevronRight, Folder, MoreHorizontal, Star } from 'lucide-vue-next';
 import type { MaterialBrowser } from '../../composables/useMaterialBrowser';
 import type { MaterialSelection } from '../../composables/useMaterialSelection';
 import type { MaterialFileActions } from '../../composables/useMaterialFileActions';
 import { useLibrary } from '../../stores/library';
 import type { MaterialFolder } from '../../../shared/model';
-import { computed, onUnmounted, ref, watch } from 'vue';
-import { ChevronRight, Folder, MoreHorizontal, Star } from 'lucide-vue-next';
 import { dateMs } from '../../../shared/model';
 import MaterialFormatIcon from '../MaterialFormatIcon.vue';
 const props = defineProps<{

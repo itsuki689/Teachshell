@@ -102,7 +102,7 @@ async function importSchedule() {
   if (imported && current()) {
     store.accept(imported.snapshot);
     store.status = `已导入 ${imported.summary.meetingsImported} 个上课时段，新建 ${imported.summary.coursesCreated} 门课程`;
-    store.navigate('timetable');
+    await store.navigate('timetable');
     emit('close');
   }
 }

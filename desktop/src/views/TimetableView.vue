@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, nextTick, ref, shallowRef } from 'vue';
 import { includesAssignment } from '../../shared/assignments';
 import type { WorkspaceGuard } from '../../shared/api';
 import {
@@ -6,7 +7,6 @@ import {
   submissionHint,
   seriesSubmissionHint,
 } from '../composables/assignment-submission';
-import { computed, nextTick, ref, shallowRef } from 'vue';
 import type { StudyTask } from '../../shared/model';
 import type { TimetableOccurrence } from '../../shared/timetable';
 import { scheduleClock, type ScheduleEvent } from '../../shared/schedule';

@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue';
 import type { ScheduleCalendar } from '../../composables/useScheduleCalendar';
 import type { useScheduleCursor } from '../../composables/useScheduleCursor';
 import { useLibrary } from '../../stores/library';
 import { useWorkspaceUI } from '../../stores/workspace-ui';
-import { computed, nextTick, ref, watch } from 'vue';
 import { dateMs } from '../../../shared/model';
 import type { ScheduleEvent } from '../../../shared/schedule';
 import ScheduleEventRows from '../ScheduleEventRows.vue';

@@ -1,8 +1,8 @@
-import { assignmentProgressValues } from '../../../shared/model.ts';
-import type { DesktopAPI } from '../../../shared/api.ts';
 import fs from 'node:fs/promises';
 import { clipboard, ClipboardItem, dialog, nativeImage } from 'electron';
 import { z } from 'zod';
+import type { DesktopAPI } from '../../../shared/api.ts';
+import { assignmentProgressValues } from '../../../shared/model.ts';
 import { schemas, taskInput } from '../validation.ts';
 import { scheduleDate, workspaceGuard, type IPCContext } from './context.ts';
 

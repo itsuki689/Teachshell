@@ -63,7 +63,7 @@ watch(
   },
 );
 onMounted(() => {
-  unsubscribe = api.onPluginsChanged(refresh);
+  unsubscribe = api.onPluginsChanged(() => void refresh());
   void refresh();
 });
 onBeforeUnmount(() => {

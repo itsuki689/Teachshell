@@ -1,10 +1,4 @@
 <script setup lang="ts">
-import { useWorkspaceUI } from '../stores/workspace-ui';
-function modelSettings() {
-  useWorkspaceUI().settingsTab = 'assistant';
-  void store.navigate('settings');
-}
-const api = window.teachshelf;
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import {
   ArrowUp,
@@ -16,8 +10,14 @@ import {
   Square,
   Wrench,
 } from 'lucide-vue-next';
+import { useWorkspaceUI } from '../stores/workspace-ui';
 import type { ChatEvent, ChatMessage } from '../../shared/api';
 import { useLibrary } from '../stores/library';
+function modelSettings() {
+  useWorkspaceUI().settingsTab = 'assistant';
+  void store.navigate('settings');
+}
+const api = window.teachshelf;
 const store = useLibrary(),
   messages = ref<ChatMessage[]>([]),
   input = ref(''),

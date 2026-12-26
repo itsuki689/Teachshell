@@ -1,10 +1,10 @@
 <script setup lang="ts">
-const api = window.teachshelf;
 import { computed, reactive } from 'vue';
 import type { MaterialFolder } from '../../shared/model';
 import { useLibrary } from '../stores/library';
 import { useUnsavedCloseGuard } from '../composables/useUnsavedCloseGuard';
 import Modal from './Modal.vue';
+const api = window.teachshelf;
 const props = defineProps<{ folder?: MaterialFolder }>(),
   emit = defineEmits<{ close: [] }>(),
   store = useLibrary();

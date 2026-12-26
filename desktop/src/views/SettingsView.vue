@@ -1,5 +1,4 @@
 <script setup lang="ts">
-const api = window.teachshelf;
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
   Palette,
@@ -25,6 +24,12 @@ import { useLibraryCatalog } from '../stores/library-catalog';
 import type { AppInfo } from '../../shared/api';
 import { useWorkspaceUI } from '../stores/workspace-ui';
 import { useUnsavedCloseGuard } from '../composables/useUnsavedCloseGuard';
+import ToolbarSettings from '../components/ToolbarSettings.vue';
+import AppearanceSettings from '../components/AppearanceSettings.vue';
+import BackupSettings from '../components/BackupSettings.vue';
+import AppUpdates from '../components/AppUpdates.vue';
+import PluginSettings from '../components/PluginSettings.vue';
+const api = window.teachshelf;
 const ui = useWorkspaceUI();
 const catalog = useLibraryCatalog();
 const tabs = [
@@ -37,11 +42,6 @@ const tabs = [
   { id: 'plugins', label: '插件', icon: Puzzle },
   { id: 'about', label: '关于', icon: Info },
 ];
-import ToolbarSettings from '../components/ToolbarSettings.vue';
-import AppearanceSettings from '../components/AppearanceSettings.vue';
-import BackupSettings from '../components/BackupSettings.vue';
-import AppUpdates from '../components/AppUpdates.vue';
-import PluginSettings from '../components/PluginSettings.vue';
 const application = ref<AppInfo>();
 const pluginSettings = ref<InstanceType<typeof PluginSettings>>();
 const emit = defineEmits<{ website: [] }>(),

@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+import { Folder, Star } from 'lucide-vue-next';
 import type { MaterialBrowser } from '../../composables/useMaterialBrowser';
 import type { MaterialSelection } from '../../composables/useMaterialSelection';
 import type { MaterialFileActions } from '../../composables/useMaterialFileActions';
 import { useLibrary } from '../../stores/library';
 import type { MaterialFolder } from '../../../shared/model';
-import { computed } from 'vue';
-import { Folder, Star } from 'lucide-vue-next';
 import MaterialThumbnail from '../MaterialThumbnail.vue';
 const props = defineProps<{
   browser: MaterialBrowser;

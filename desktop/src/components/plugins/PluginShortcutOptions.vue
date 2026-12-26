@@ -1,7 +1,8 @@
 <script lang="ts">
 import { Puzzle, Settings, SlidersHorizontal } from 'lucide-vue-next';
-import type { Component } from 'vue';
-import type { ShortcutIcon } from '../../stores/plugin-workbench';
+import { computed, type Component } from 'vue';
+import type { PluginView } from '../../../shared/plugins';
+import { usePluginWorkbench, type ShortcutIcon } from '../../stores/plugin-workbench';
 
 export const shortcutSymbols = {
   puzzle: { icon: Puzzle, label: '拼图' },
@@ -11,10 +12,6 @@ export const shortcutSymbols = {
 </script>
 
 <script setup lang="ts">
-import { computed } from 'vue';
-import type { PluginView } from '../../../shared/plugins';
-import { usePluginWorkbench } from '../../stores/plugin-workbench';
-
 const props = defineProps<{ plugin: PluginView; locked: boolean }>();
 const workbench = usePluginWorkbench();
 const selected = computed(() => workbench.shortcutIcon(props.plugin));

@@ -373,7 +373,7 @@ export class HomeworkService {
   withResolvedPaths<T>(
     courseID: string | undefined,
     paths: string[],
-    action: (files: string[]) => T,
+    action: (files: string[]) => T | Promise<T>,
   ): Promise<T> {
     return this.access(courseID, async (repo, _state, base) => {
       if (!Array.isArray(paths) || !paths.length || paths.length > 5000)

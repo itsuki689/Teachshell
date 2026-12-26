@@ -1,8 +1,4 @@
 <script setup lang="ts">
-import type { ScheduleCalendar } from '../../composables/useScheduleCalendar';
-import type { ScheduleNavigation } from '../../composables/useScheduleNavigation';
-import { useWorkspaceUI } from '../../stores/workspace-ui';
-import Modal from '../Modal.vue';
 import { ref } from 'vue';
 import {
   CalendarDays,
@@ -12,6 +8,10 @@ import {
   ChevronRight,
   Plus,
 } from 'lucide-vue-next';
+import type { ScheduleCalendar } from '../../composables/useScheduleCalendar';
+import type { ScheduleNavigation } from '../../composables/useScheduleNavigation';
+import { useWorkspaceUI } from '../../stores/workspace-ui';
+import Modal from '../Modal.vue';
 import { swiftNow } from '../../../shared/model';
 import { shanghaiDayKey } from '../../../shared/timetable';
 defineOptions({ inheritAttrs: false });

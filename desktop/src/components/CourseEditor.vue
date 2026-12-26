@@ -1,10 +1,10 @@
 <script setup lang="ts">
-const api = window.teachshelf;
 import { reactive } from 'vue';
 import type { Course } from '../../shared/model';
 import { useLibrary } from '../stores/library';
 import { useUnsavedCloseGuard } from '../composables/useUnsavedCloseGuard';
 import Modal from './Modal.vue';
+const api = window.teachshelf;
 const props = defineProps<{ course?: Course }>();
 const emit = defineEmits<{ close: [] }>();
 const store = useLibrary();
@@ -25,7 +25,7 @@ async function save() {
   if (value) {
     if (!props.course) {
       const c = value.state.courses.at(-1);
-      if (c) store.navigate('course:' + c.id);
+      if (c) await store.navigate('course:' + c.id);
     }
     emit('close');
   }

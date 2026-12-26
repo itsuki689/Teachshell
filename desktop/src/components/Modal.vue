@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, onUnmounted, ref } from 'vue';
 import { X } from 'lucide-vue-next';
+defineOptions({ name: 'AppModal' });
 defineProps<{ title: string; wide?: boolean; width?: number }>();
 const emit = defineEmits<{ close: [] }>();
 const panel = ref<HTMLElement>();

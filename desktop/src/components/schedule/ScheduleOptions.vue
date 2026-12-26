@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import { ref, toRaw } from 'vue';
+import { List, Clock, Globe, Download, Settings2, SlidersHorizontal, Undo2 } from 'lucide-vue-next';
 import type { ScheduleCalendar } from '../../composables/useScheduleCalendar';
 import type { WeekPointer } from '../../composables/useWeekPointer';
 import type { WorkspaceGuard } from '../../../shared/api';
 import { useLibrary } from '../../stores/library';
 import { useWorkspaceUI } from '../../stores/workspace-ui';
-import { ref, toRaw } from 'vue';
-import { List, Clock, Globe, Download, Settings2, SlidersHorizontal, Undo2 } from 'lucide-vue-next';
 import {
   shanghaiDayKey,
   type TimetableTerm,

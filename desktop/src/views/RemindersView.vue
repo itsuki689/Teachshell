@@ -63,10 +63,11 @@ async function refresh() {
   }
 }
 function scheduleRefresh() {
-  timer = setTimeout(async () => {
+  async function tick() {
     if (!document.hidden) await refresh();
     if (active) scheduleRefresh();
-  }, 15000);
+  }
+  timer = setTimeout(() => void tick(), 15000);
 }
 function visibility() {
   if (!document.hidden) void refresh();

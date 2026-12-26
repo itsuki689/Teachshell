@@ -222,7 +222,7 @@ function script(source: string) {
   document.documentElement.append(element);
   element.remove();
 }
-ipcRenderer.on(control, async (_event, received: unknown) => {
+async function handleControl(received: unknown) {
   if (!received || typeof received !== 'object') return;
   const message = received as {
     token?: unknown;
@@ -297,6 +297,9 @@ ipcRenderer.on(control, async (_event, received: unknown) => {
   } catch (error) {
     send({ type: 'result', id: message.id, ok: false, error: issue(error) });
   }
+}
+ipcRenderer.on(control, (_event, received: unknown) => {
+  handleControl(received).catch(fatal);
 });
 window.addEventListener('error', (event) => fatal(event.message || '插件脚本执行失败'));
 window.addEventListener('unhandledrejection', (event) => fatal(event.reason));

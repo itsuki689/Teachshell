@@ -1,8 +1,8 @@
 import type { SafeStorage } from 'electron';
-import type { LoginSecretStore } from '../website/login-storage.ts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
+import type { LoginSecretStore } from '../website/login-storage.ts';
 import { completionURL } from '../ai/stream.ts';
 import { applyAIEndpoint } from './settings-policy.ts';
 import { atomicWrite } from './atomic.ts';

@@ -73,7 +73,7 @@ export function useMaterialKeyboard(
           (e.key === 'ArrowRight' && !expanded) ||
           (e.key === 'ArrowLeft' && expanded)
         )
-          toggleExpanded(folder);
+          void toggleExpanded(folder);
       }
       return;
     }

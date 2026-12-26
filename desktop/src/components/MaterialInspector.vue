@@ -1,5 +1,4 @@
 <script setup lang="ts">
-const api = window.teachshelf;
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue';
 import { ExternalLink, FolderOpen, History, Save, Star, X } from 'lucide-vue-next';
 import { dateMs } from '../../shared/model';
@@ -8,6 +7,8 @@ import { useLibrary } from '../stores/library';
 import MaterialVersions from './MaterialVersions.vue';
 import MaterialThumbnail from './MaterialThumbnail.vue';
 import TaskEditor from './TaskEditor.vue';
+import { useUnsavedCloseGuard } from '../composables/useUnsavedCloseGuard';
+const api = window.teachshelf;
 const creatingPlan = ref(false);
 async function createLinkedPlan() {
   if (await store.requestLeave()) creatingPlan.value = true;
@@ -38,7 +39,6 @@ const nativePreview = /Mac/.test(navigator.platform);
 async function openVersions() {
   if (await store.requestLeave()) showVersions.value = true;
 }
-import { useUnsavedCloseGuard } from '../composables/useUnsavedCloseGuard';
 const props = defineProps<{ material: Material }>(),
   emit = defineEmits<{ close: []; preview: [id: string]; quickLook: [id: string] }>(),
   store = useLibrary();

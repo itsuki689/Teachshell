@@ -1,4 +1,8 @@
 <script lang="ts">
+import { computed } from 'vue';
+import { File } from 'lucide-vue-next';
+import { extension } from '../composables/useMaterialBrowser';
+
 // Keep the palette independent of course colors and file-opening permissions.
 const inks = new Map<string, string>();
 for (const [extensions, light, dark] of [
@@ -18,10 +22,6 @@ for (const [extensions, light, dark] of [
 </script>
 
 <script setup lang="ts">
-import { computed } from 'vue';
-import { File } from 'lucide-vue-next';
-import { extension } from '../composables/useMaterialBrowser';
-
 const props = defineProps<{ name: string; cover?: boolean }>();
 const ext = computed(() => extension(props.name));
 </script>

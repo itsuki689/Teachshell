@@ -64,7 +64,7 @@ export function useWorkspaceSearch(query: Ref<string>, expanded: Ref<boolean>) {
     if (input.filter !== 'all')
       input.offset = Math.max(0, input.offset - local.value.counts[input.filter]);
     let cancelled = false;
-    const timer = window.setTimeout(async () => {
+    const searchRemote = async () => {
       try {
         const page = await window.teachshelf.searchLibraries(workspace, target, input);
         if (!cancelled) remote.value = page;
@@ -73,7 +73,8 @@ export function useWorkspaceSearch(query: Ref<string>, expanded: Ref<boolean>) {
       } finally {
         if (!cancelled) loading.value = false;
       }
-    }, 75);
+    };
+    const timer = window.setTimeout(() => void searchRemote(), 75);
     invalidate(() => {
       window.clearTimeout(timer);
       cancelled = true;

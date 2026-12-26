@@ -77,7 +77,7 @@ async function follow(target: ReminderTarget) {
 }
 
 onMounted(() => {
-  unsubscribe = api.onOpenReminder(follow);
+  unsubscribe = api.onOpenReminder((target) => void follow(target));
 });
 onUnmounted(() => unsubscribe?.());
 </script>

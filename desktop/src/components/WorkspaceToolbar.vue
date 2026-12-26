@@ -45,7 +45,7 @@ function help(action: ToolbarAction) {
   return toolbarTitles[action];
 }
 
-async function activate(action: ToolbarAction) {
+async function activateToolbarAction(action: ToolbarAction) {
   if (!store.snapshot || store.busy) return;
   if (action === 'create') {
     menu.value = !menu.value;
@@ -209,7 +209,7 @@ onUnmounted(() => {
       :aria-pressed="action === 'settings' ? store.route === 'settings' : undefined"
       :aria-busy="action === 'update' ? pendingUpdate : undefined"
       :disabled="!store.snapshot || !!store.busy || (action === 'update' && pendingUpdate)"
-      @click="activate(action)"
+      @click="activateToolbarAction(action)"
       @keydown="buttonKey($event, action)"
     >
       <span

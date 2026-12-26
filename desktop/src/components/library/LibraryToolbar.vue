@@ -1,8 +1,4 @@
 <script setup lang="ts">
-import type { MaterialBrowser } from '../../composables/useMaterialBrowser';
-import type { MaterialSelection } from '../../composables/useMaterialSelection';
-import type { MaterialFileActions } from '../../composables/useMaterialFileActions';
-import { useLibrary } from '../../stores/library';
 import {
   File,
   Tag,
@@ -21,6 +17,10 @@ import {
   Trash2,
   MoveRight,
 } from 'lucide-vue-next';
+import type { MaterialBrowser } from '../../composables/useMaterialBrowser';
+import type { MaterialSelection } from '../../composables/useMaterialSelection';
+import type { MaterialFileActions } from '../../composables/useMaterialFileActions';
+import { useLibrary } from '../../stores/library';
 import AppSymbol from '../AppSymbol.vue';
 const props = defineProps<{
   browser: MaterialBrowser;

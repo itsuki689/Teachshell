@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { Minus, Plus, X, ChevronLeft, ChevronRight, ArrowUp, ArrowDown } from 'lucide-vue-next';
 import type { ScheduleCalendar } from '../../composables/useScheduleCalendar';
 import type { WeekPointer } from '../../composables/useWeekPointer';
 import { useLibrary } from '../../stores/library';
 import { scheduleClock as clock } from '../../../shared/schedule';
-import { Minus, Plus, X, ChevronLeft, ChevronRight, ArrowUp, ArrowDown } from 'lucide-vue-next';
 import { shanghaiDayKey, type TimetableOccurrence } from '../../../shared/timetable';
 import type { PlanOccurrence } from '../../../shared/plans';
 import PlanMaterials from '../PlanMaterials.vue';

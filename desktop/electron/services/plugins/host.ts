@@ -393,7 +393,7 @@ export class PluginHost {
         if (session.disposers.length >= 100) throw new Error('插件清理资源数量超限');
         const dispose: Disposable = { run, done: false };
         session.disposers.push(dispose);
-        if (session.controller.signal.aborted) this.dispose(entry, dispose);
+        if (session.controller.signal.aborted) void this.dispose(entry, dispose);
       },
     });
     const work = this.track(

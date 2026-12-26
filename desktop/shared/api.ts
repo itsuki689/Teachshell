@@ -18,9 +18,7 @@ import type {
   ReminderTarget,
   ReminderPythonResult,
 } from './reminders';
-export type { LoginStatus } from '../electron/services/website/login-session';
 import type { LoginStatus } from '../electron/services/website/login-session';
-export type { MaterialVersions, MaterialVersion } from '../electron/services/resource/versions';
 import type { MaterialVersions } from '../electron/services/resource/versions';
 import type { PlanEditScope, PlanStatus } from './plans';
 import type { SwiftDate } from './model';
@@ -31,6 +29,9 @@ import type {
   TimetableMeetingInput,
 } from './timetable';
 import type { Course, LibraryState, Material, MaterialFolder, StudyTask } from './model';
+import type { AppUpdate, DataUpgradeStatus } from './update.ts';
+export type { LoginStatus } from '../electron/services/website/login-session';
+export type { MaterialVersions, MaterialVersion } from '../electron/services/resource/versions';
 export type LibraryKind = 'general' | 'semester';
 export type SemesterStatus = 'normal' | 'current' | 'archived';
 export interface SemesterSetup {
@@ -142,7 +143,6 @@ export interface HomeworkListing {
   entries: HomeworkEntry[];
 }
 export type { AppUpdate, DataUpgradeStatus } from './update.ts';
-import type { AppUpdate, DataUpgradeStatus } from './update.ts';
 export interface AppInfo {
   name: string;
   version: string;

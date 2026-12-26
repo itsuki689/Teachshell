@@ -1,7 +1,7 @@
 <script setup lang="ts">
-const api = window.teachshelf;
 import { computed, nextTick, ref, watch, watchPostEffect } from 'vue';
 import { Archive, Bell } from 'lucide-vue-next';
+import { storeToRefs } from 'pinia';
 import { orderedCourses } from '../../shared/course-order';
 import CourseSelectionEffect from './CourseSelectionEffect.vue';
 import PluginNavigation from './plugins/PluginNavigation.vue';
@@ -12,7 +12,8 @@ import { useLibrary } from '../stores/library';
 import { useLibraryCatalog } from '../stores/library-catalog';
 import { useWorkspaceUI } from '../stores/workspace-ui';
 import { usePluginWorkbench } from '../stores/plugin-workbench';
-import { storeToRefs } from 'pinia';
+const api = window.teachshelf;
+defineOptions({ name: 'AppSidebar' });
 defineProps<{ topNavigation?: boolean }>();
 const store = useLibrary();
 const catalog = useLibraryCatalog();

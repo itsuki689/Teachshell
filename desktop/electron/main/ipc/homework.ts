@@ -58,8 +58,8 @@ export function registerHomeworkIPC({
     z.tuple([optionalID, z.array(homeworkPath).min(1).max(5000), workspaceGuard]),
     (cid, paths, guard) =>
       guarded(guard, () =>
-        homework.withResolvedPaths(cid, paths, (files) => {
-          clipboard.writeText(files.join('\n'));
+        homework.withResolvedPaths(cid, paths, async (files) => {
+          await clipboard.writeText(files.join('\n'));
           return files.length;
         }),
       ),

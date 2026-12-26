@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { ArrowUp, ArrowDown, Minus } from 'lucide-vue-next';
 import AppSymbol from './AppSymbol.vue';
 import { toolbarSymbols } from './symbols';
-import { ArrowUp, ArrowDown, Minus } from 'lucide-vue-next';
 import { useLibrary } from '../stores/library';
 import {
   defaultToolbarActions,

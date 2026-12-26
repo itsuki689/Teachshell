@@ -494,15 +494,20 @@ export function useWeekPointer(
       }
     },
   );
+  function pointerUp(event: PointerEvent) {
+    endPointer(event).catch((error) => {
+      store.error = error instanceof Error ? error.message : String(error);
+    });
+  }
   onMounted(() => {
     window.addEventListener('pointermove', movePointer);
-    window.addEventListener('pointerup', endPointer);
+    window.addEventListener('pointerup', pointerUp);
     window.addEventListener('pointercancel', cancelPointer);
   });
   onUnmounted(() => {
     clearDrag();
     window.removeEventListener('pointermove', movePointer);
-    window.removeEventListener('pointerup', endPointer);
+    window.removeEventListener('pointerup', pointerUp);
     window.removeEventListener('pointercancel', cancelPointer);
   });
   return {

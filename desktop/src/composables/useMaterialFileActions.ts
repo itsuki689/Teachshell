@@ -81,7 +81,7 @@ export function useMaterialFileActions(
     if (!id) return;
     if (action === 'copy') await copyFiles();
     else if (action === 'zip') await exportZip();
-    else if (action === 'move') beginMove();
+    else if (action === 'move') await beginMove();
     else if (action === 'remove') await remove();
     else if (action === 'preview') await showPreview(id);
     else if (action === 'open') await store.run(() => api.openMaterial(id), '已打开资料');

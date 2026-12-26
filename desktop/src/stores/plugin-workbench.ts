@@ -184,7 +184,7 @@ export const usePluginWorkbench = defineStore('plugin-workbench', () => {
       },
       { immediate: true, flush: 'sync' },
     );
-    const off = window.teachshelf.onPluginsChanged(refresh);
+    const off = window.teachshelf.onPluginsChanged(() => void refresh());
     return () => {
       stop();
       off();
