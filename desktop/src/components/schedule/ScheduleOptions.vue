@@ -78,7 +78,7 @@ async function undoPlan() {
   if (expected) await store.change(() => api.undoPlanChange(expected), '已撤销上次计划修改');
 }
 async function importJSON() {
-  const result = await store.run(() => api.importTimetable());
+  const result = await store.importTimetable();
   if (result) {
     store.accept(result.snapshot);
     selected.value = result.summary.termID;

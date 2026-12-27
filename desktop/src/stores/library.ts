@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { computed, ref, type Ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { emptyLibrary } from '../../shared/model.ts';
 import type { Snapshot, Settings, WorkspaceGuard } from '../../shared/api';
 import type { PlanFilter } from '../composables/plan-filter';
@@ -25,8 +25,13 @@ export const useLibrary = defineStore('library', () => {
     settings = ref<Settings | null>(null),
     error = ref(''),
     status = ref('正在打开资料库…'),
-    busy = ref(0),
-    reading = ref(0),
+    writes = reactive(new Map<symbol, string>()),
+    reads = reactive(new Map<symbol, string>()),
+    busy = computed(() => writes.size),
+    reading = computed(() => reads.size),
+    statusText = computed(
+      () => [...writes.values()].at(-1) ?? [...reads.values()].at(-1) ?? status.value,
+    ),
     route = ref('all'),
     homeworkCourse = ref<string>(),
     folderID = ref<string | undefined>(),
@@ -225,13 +230,15 @@ export const useLibrary = defineStore('library', () => {
     fn: () => Promise<T>,
     label: string,
     workspaceScoped: boolean,
-    activity: Ref<number>,
+    activity: Map<symbol, string>,
+    progress: string,
     isCurrent = () => true,
   ): Promise<T | undefined> {
     const context = workspaceID.value;
     const current = () =>
       isCurrent() && (!workspaceScoped || !context || context === workspaceID.value);
-    activity.value++;
+    const id = Symbol();
+    activity.set(id, progress);
     try {
       const value = await fn();
       if (!current()) return undefined;
@@ -243,16 +250,31 @@ export const useLibrary = defineStore('library', () => {
       status.value = '操作未完成';
       return undefined;
     } finally {
-      activity.value--;
+      activity.delete(id);
     }
   }
-  function run<T>(fn: () => Promise<T>, label = '已保存', workspaceScoped = true) {
-    return perform(fn, label, workspaceScoped, busy);
+  function run<T>(
+    fn: () => Promise<T>,
+    label = '已保存',
+    workspaceScoped = true,
+    progress = '正在处理…',
+  ) {
+    return perform(fn, label, workspaceScoped, writes, progress);
   }
   // Read-only loading remains visible without swallowing unrelated input.
   // Page/request guards also prevent late reads from posting stale notifications.
   function read<T>(fn: () => Promise<T>, label = '已加载', isCurrent = () => true) {
-    return perform(fn, label, true, reading, isCurrent);
+    return perform(fn, label, true, reads, '正在加载…', isCurrent);
+  }
+  async function importTimetable(proposalID?: string) {
+    const result = await run(
+      () => window.teachshelf.importTimetable(proposalID),
+      '课表已导入',
+      true,
+      '正在导入课表…',
+    );
+    if (result === null) status.value = '已取消导入课表';
+    return result;
   }
   async function change(fn: () => Promise<Snapshot>, label = '已保存') {
     const result = await run(fn, label);
@@ -298,6 +320,7 @@ export const useLibrary = defineStore('library', () => {
     settings,
     error,
     status,
+    statusText,
     busy,
     reading,
     route,
@@ -319,6 +342,7 @@ export const useLibrary = defineStore('library', () => {
     openHomework: (id?: string) => navigate('homework', undefined, undefined, id),
     accept,
     run,
+    importTimetable,
     read,
     change,
     refresh,

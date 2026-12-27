@@ -98,7 +98,7 @@ async function importSchedule() {
   const proposalID = result.value?.proposalID;
   if (!proposalID || stale.value) return;
   const current = requestContext();
-  const imported = await store.run(() => api.importTimetable(proposalID), '课表已导入');
+  const imported = await store.importTimetable(proposalID);
   if (imported && current()) {
     store.accept(imported.snapshot);
     store.status = `已导入 ${imported.summary.meetingsImported} 个上课时段，新建 ${imported.summary.coursesCreated} 门课程`;

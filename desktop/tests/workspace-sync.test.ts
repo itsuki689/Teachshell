@@ -255,3 +255,26 @@ test('plugin navigation restores the original folder and forgets revoked pages',
   assert.equal(store.canGoForward, false);
   assert.equal(await store.navigate(page), false);
 });
+
+test('pending work replaces stale feedback, including overlapping reads and writes', async () => {
+  setActivePinia(createPinia());
+  const store = useLibrary(),
+    read = deferred<string>(),
+    first = deferred<string>(),
+    second = deferred<string>();
+  store.status = '本地资料库已就绪';
+  const loading = store.read(() => read.promise);
+  assert.equal(store.statusText, '正在加载…');
+  const importing = store.run(() => first.promise, '导入完成', true, '正在导入课表…');
+  const saving = store.run(() => second.promise);
+  assert.equal(store.statusText, '正在处理…');
+  second.resolve('ok');
+  await saving;
+  assert.equal(store.statusText, '正在导入课表…');
+  read.resolve('ok');
+  await loading;
+  assert.equal(store.statusText, '正在导入课表…');
+  first.resolve('ok');
+  await importing;
+  assert.equal(store.statusText, '导入完成');
+});

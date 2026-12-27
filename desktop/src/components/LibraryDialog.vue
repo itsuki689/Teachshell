@@ -152,7 +152,7 @@ function save() {
         (await ui.openSchedule('week')) &&
         store.workspaceID === opened.workspaceID
       ) {
-        const imported = await store.run(() => api.importTimetable());
+        const imported = await store.importTimetable();
         if (imported && store.workspaceID === opened.workspaceID) {
           store.accept(imported.snapshot);
           ui.timetableTermID = imported.summary.termID;

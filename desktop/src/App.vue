@@ -198,7 +198,7 @@ onUnmounted(() => {
           <LoaderCircle v-if="store.busy || store.reading" :size="12" class="spinning" /><span
             v-else
             class="status-dot"
-          /><span>{{ store.status }}</span
+          /><span role="status">{{ store.statusText }}</span
           ><span class="spacer" /><span
             >{{ store.state.courses.length }} 门课程 ·
             {{ store.state.materials.length }} 份资料</span
