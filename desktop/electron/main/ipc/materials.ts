@@ -7,6 +7,7 @@ import { exportMaterialZip } from '../../services/resource/zip-export.ts';
 import { copyWindowsFiles, fileClipboardFormats } from '../../services/resource/clipboard-files.ts';
 import { exportMaterials } from '../../services/resource/export.ts';
 import { PreviewTokens } from '../../services/resource/preview-tokens.ts';
+import { readMarkdownPreview } from '../../services/resource/markdown-preview.ts';
 import { MaterialThumbnails } from '../../services/resource/thumbnails.ts';
 import { canOpenDocument } from '../../services/resource/openable.ts';
 import { safePath, folderDirectory } from '../../services/filesystem/paths.ts';
@@ -163,12 +164,19 @@ export function registerMaterialIPC(ctx: IPCContext) {
   );
   handle('previewMaterial', oneID, async (id) => {
     const repo = getRepository();
+    const workspaceID = repo.workspaceID;
     const file = await repo.resolveMaterial(id);
-    if (repo !== getRepository()) throw new Error('资料库已切换，请重试');
-    const mime = mimeTypes[path.extname(file).toLowerCase()];
+    if (repo !== getRepository() || workspaceID !== repo.workspaceID)
+      throw new Error('资料库已切换，请重试');
+    const extension = path.extname(file).toLowerCase();
+    const mime = mimeTypes[extension];
     if (!mime) throw new Error('该格式请使用系统应用打开');
     await validatePreviewFile(file, mime);
-    if (repo !== getRepository()) throw new Error('资料库已切换，请重试');
+    const markdown = extension === '.md' ? await readMarkdownPreview(file) : undefined;
+    if (markdown !== undefined && (await repo.resolveMaterial(id)) !== file)
+      throw new Error('资料已移动，请重新预览');
+    if (repo !== getRepository() || workspaceID !== repo.workspaceID)
+      throw new Error('资料库已切换，请重试');
     const name = repo.materialOriginalName(id);
     if (name === undefined) throw new Error('资料不存在');
     const token = previews.issue({ id, root: repo.root, mime });
@@ -176,6 +184,7 @@ export function registerMaterialIPC(ctx: IPCContext) {
       url: 'shelf-preview://' + token + '/content',
       mime,
       name,
+      markdown,
     };
   });
   let exportingZip = false;

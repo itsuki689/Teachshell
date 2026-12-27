@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Paperclip } from 'lucide-vue-next';
+import type { MaterialPreview } from '../../shared/api';
 import { useLibrary, type PlanOrigin } from '../stores/library';
 import PreviewDialog from './PreviewDialog.vue';
 
@@ -8,7 +9,7 @@ const props = defineProps<{ ids: string[]; origin?: PlanOrigin }>();
 const store = useLibrary(),
   api = window.teachshelf;
 const links = computed(() => props.ids.map((id) => ({ id, file: store.materialsByID.get(id) })));
-const preview = ref<{ id: string; url: string; mime: string; name: string }>();
+const preview = ref<MaterialPreview & { id: string }>();
 let request = 0;
 function cancelPreview() {
   request++;

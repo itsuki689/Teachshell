@@ -94,6 +94,12 @@ export interface ImportResult {
   skipped: number;
   errors: string[];
 }
+export interface MaterialPreview {
+  url: string;
+  mime: string;
+  name: string;
+  markdown?: string;
+}
 export interface Settings {
   ai: {
     baseURL: string;
@@ -270,7 +276,7 @@ export interface DesktopAPI {
   ): Promise<Snapshot>;
   quickLookMaterial(id: string, guard: WorkspaceGuard): Promise<boolean>;
   thumbnailMaterial(id: string, root: string): Promise<string | null>;
-  previewMaterial(id: string): Promise<{ url: string; mime: string; name: string }>;
+  previewMaterial(id: string): Promise<MaterialPreview>;
   sync(): Promise<Snapshot>;
   importLibrary(): Promise<Snapshot | null>;
   openLibrary(): Promise<Snapshot | null>;

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { MaterialPreview } from '../../shared/api';
 import Modal from './Modal.vue';
 import ImagePreview from './library/ImagePreview.vue';
+import MarkdownPreview from './library/MarkdownPreview.vue';
 import { useLibrary } from '../stores/library';
 const api = window.teachshelf;
-const props = defineProps<{ preview: { url: string; mime: string; name: string }; id: string }>(),
+const props = defineProps<{ preview: MaterialPreview; id: string }>(),
   emit = defineEmits<{ close: [] }>(),
   store = useLibrary();
 const type = computed(() => {
@@ -34,7 +36,13 @@ const type = computed(() => {
         v-else-if="type === 'audio'"
         :src="preview.url"
         controls
-      /><iframe
+      />
+      <MarkdownPreview
+        v-else-if="type === 'text' && preview.markdown !== undefined"
+        :key="preview.url"
+        :source="preview.markdown"
+      />
+      <iframe
         v-else-if="type === 'pdf' || type === 'text'"
         :src="preview.url"
         :title="preview.name"

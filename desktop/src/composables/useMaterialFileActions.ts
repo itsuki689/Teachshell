@@ -1,4 +1,5 @@
 import { onUnmounted, ref, watch } from 'vue';
+import type { MaterialPreview } from '../../shared/api';
 import type { Material } from '../../shared/model';
 import type { MaterialAction } from '../components/MaterialActions.vue';
 import { useLibrary } from '../stores/library';
@@ -13,7 +14,7 @@ export function useMaterialFileActions(
     api = window.teachshelf;
   const moving = ref(false);
   const dropActive = ref(false);
-  const preview = ref<{ id: string; url: string; mime: string; name: string } | null>(null);
+  const preview = ref<(MaterialPreview & { id: string }) | null>(null);
   let active = true,
     previewSequence = 0,
     pendingPreview: string | undefined;

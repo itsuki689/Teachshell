@@ -56,6 +56,9 @@ pdf +=
   start +
   '\n%%EOF';
 await fs.writeFile(path.join(root, '测试文档.pdf'), pdf);
+const markdown =
+  '# 课堂笔记\n\n- **作业** 截止时间\n- 复习资料\n\n<img src="https://example.invalid/lecture.png">';
+await fs.writeFile(path.join(root, '测试讲义.md'), markdown);
 const app = await _electron.launch({
   executablePath: process.env.TEACHSHELF_EXECUTABLE || electron,
   args: process.env.TEACHSHELF_EXECUTABLE ? [] : [desktop],
@@ -69,7 +72,7 @@ try {
     if (m.type() === 'error') errors.push(m.text());
   });
   await page.waitForSelector('.app-body');
-  const filenames = ['测试图片.png', '测试音频.wav', '测试文档.pdf'];
+  const filenames = ['测试图片.png', '测试音频.wav', '测试文档.pdf', '测试讲义.md'];
   await app.evaluate(
     ({ dialog }, paths) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: paths });
@@ -105,6 +108,14 @@ try {
       await page.waitForFunction(
         () => document.querySelector('.preview-stage audio')?.readyState === 4,
       );
+    if (name === '测试讲义') {
+      await dialog.getByRole('heading', { name: '课堂笔记', exact: true }).waitFor();
+      assert.equal(await dialog.locator('li').count(), 2);
+      assert.equal(await dialog.locator('img,iframe').count(), 0);
+      await dialog.getByRole('button', { name: '查看源码' }).click();
+      assert.equal(await dialog.locator('pre').textContent(), markdown);
+      await dialog.getByRole('button', { name: '阅读模式' }).click();
+    }
     if (name === '测试文档') {
       for (
         let i = 0;

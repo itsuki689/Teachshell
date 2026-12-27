@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { History, RefreshCw } from 'lucide-vue-next';
-import type { MaterialVersions } from '../../shared/api';
+import type { MaterialPreview, MaterialVersions } from '../../shared/api';
 import { dateMs } from '../../shared/model';
 import { useLibrary } from '../stores/library';
 import Modal from './Modal.vue';
@@ -12,7 +12,7 @@ const props = defineProps<{ materialId: string }>(),
   api = window.teachshelf;
 const listing = ref<(MaterialVersions & { revision: string; proposalID: string }) | null>(null),
   selected = ref(''),
-  preview = ref<{ id: string; url: string; mime: string; name: string } | null>(null);
+  preview = ref<(MaterialPreview & { id: string }) | null>(null);
 const version = computed(() => listing.value?.versions.find((item) => item.id === selected.value)),
   stale = computed(() => listing.value?.revision !== store.snapshot?.revision);
 async function load() {
