@@ -22,6 +22,7 @@ import {
   changePlanStatus,
   removeAdvancedPlan,
   validatePlans,
+  unlinkPlanMaterials,
 } from '../shared/plan-mutations.ts';
 import { shanghaiDay } from '../shared/timetable.ts';
 
@@ -760,4 +761,18 @@ test('exports a production-Swift differential contract with recurrence and scope
       JSON.stringify({ now, cases }, null, 2),
     );
   assert.ok(cases.length >= 6);
+});
+
+test('unlinking materials also removes links in individual repeat overrides', () => {
+  const task: StudyTask = {
+    ...weekly(),
+    materialIDs: ['removed', 'first'],
+    exceptions: [{ details: { materialIDs: ['second', 'removed'] } }, { cancelled: true }],
+  };
+  unlinkPlanMaterials([task], new Set(['removed']));
+  assert.deepEqual(task.materialIDs, ['first']);
+  assert.deepEqual(task.exceptions, [
+    { details: { materialIDs: ['second'] } },
+    { cancelled: true },
+  ]);
 });

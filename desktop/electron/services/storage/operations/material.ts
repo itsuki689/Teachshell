@@ -10,6 +10,7 @@ import {
   type Material,
 } from '../../../../shared/model.ts';
 import { compareMaterials } from '../../../../shared/ordering.ts';
+import { unlinkPlanMaterials } from '../../../../shared/plan-mutations.ts';
 import { fileName, materialPath, safeExternal } from '../../filesystem/paths.ts';
 import * as teachingMaterials from '../../resource/versions.ts';
 import { assertCourse, assertFolder, planDirectories, relocateMaterials } from './placement.ts';
@@ -163,16 +164,10 @@ export function materialOperations(
     },
     async removeMaterials(ids: string[]) {
       return store.mutate(async (s) => {
-        await store.rememberRemoved(s.materials.filter((m) => ids.includes(m.id)).map((m) => m.id));
-        s.materials = s.materials.filter((m) => !ids.includes(m.id));
-        for (const t of s.tasks) {
-          t.materialIDs = t.materialIDs.filter((mid) => !ids.includes(mid));
-          for (const e of t.exceptions ?? []) {
-            const d = e.details as Record<string, unknown> | undefined;
-            if (Array.isArray(d?.materialIDs))
-              d.materialIDs = d.materialIDs.filter((mid) => !ids.includes(String(mid)));
-          }
-        }
+        const removed = new Set(ids);
+        await store.rememberRemoved(s.materials.filter((m) => removed.has(m.id)).map((m) => m.id));
+        s.materials = s.materials.filter((m) => !removed.has(m.id));
+        unlinkPlanMaterials(s.tasks, removed);
       });
     },
     listMaterialVersions(materialID: string) {

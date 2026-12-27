@@ -641,3 +641,15 @@ export function removeAdvancedPlan(
     state.tasks[index] = next;
   }
 }
+
+/** A recurring plan may override the material list for just one occurrence. */
+export function unlinkPlanMaterials(tasks: StudyTask[], removed: ReadonlySet<string>) {
+  for (const task of tasks) {
+    task.materialIDs = task.materialIDs.filter((id) => !removed.has(id));
+    for (const exception of task.exceptions ?? []) {
+      const details = exception.details as Record<string, unknown> | undefined;
+      if (Array.isArray(details?.materialIDs))
+        details.materialIDs = details.materialIDs.filter((id) => !removed.has(String(id)));
+    }
+  }
+}
