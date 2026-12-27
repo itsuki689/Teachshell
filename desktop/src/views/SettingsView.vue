@@ -315,9 +315,9 @@ async function copyMCP(mode: 'http' | 'stdio' = 'http') {
               <div>
                 <strong>资料库位置</strong>
                 <p class="path-text">{{ store.snapshot?.root }}</p>
-                <p>JSON 索引与真实文件目录，可离线管理。</p>
+                <p>资料和索引保存在本机，可离线使用。</p>
               </div>
-              <span class="tag">schema {{ store.state.schemaVersion }}</span>
+              <span class="tag">资料库格式版本 {{ store.state.schemaVersion }}</span>
             </div>
             <div v-if="store.snapshot?.warnings.length" class="warning-banner">
               <p v-for="warning in store.snapshot.warnings" :key="warning">{{ warning }}</p>
@@ -326,11 +326,11 @@ async function copyMCP(mode: 'http' | 'stdio' = 'http') {
               <button @click="store.chooseLibrary(true)" :disabled="!!store.busy">
                 <Download :size="16" />复制导入旧资料库…</button
               ><button @click="store.chooseLibrary(false)" :disabled="!!store.busy">
-                <FolderOpen :size="16" />打开 Desktop 资料库…
+                <FolderOpen :size="16" />打开 Teachshell 资料库…
               </button>
             </div>
             <p class="field-note">
-              导入会创建独立副本，原 Swift 资料库和课件保持不变。外部引用文件不会随资料库自动复制。
+              导入会创建独立副本，原资料库和课件保持不变。外部引用文件不会随资料库自动复制。
             </p>
           </div>
         </section>
