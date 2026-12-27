@@ -141,11 +141,21 @@ try {
       await button('预览', inspector).click();
       const preview = dialog(name + '.' + ext);
       if (ext === 'md') {
-        await preview.locator('article strong').filter({ hasText: '课堂笔记' }).waitFor();
-        await capture('markdown');
-        await button('查看源码', preview).click();
-        assert.match(await preview.locator('pre').innerText(), /^# /);
-        await button('阅读模式', preview).click();
+        const article = preview.locator('.markdown-preview > article');
+        const source = preview.locator('.markdown-preview > pre');
+        const background = (el) => getComputedStyle(el).backgroundColor;
+        for (const colorScheme of ['light', 'dark']) {
+          await page.emulateMedia({ colorScheme });
+          await article.locator('strong').filter({ hasText: '课堂笔记' }).waitFor();
+          await capture('markdown-' + colorScheme);
+          const paper = await article.evaluate(background);
+          assert.match(paper, /^rgb\(/, 'Markdown reading surface must be opaque');
+          await button('查看源码', preview).click();
+          assert.match(await source.innerText(), /^# /);
+          assert.equal(await source.evaluate(background), paper);
+          await button('阅读模式', preview).click();
+        }
+        await page.emulateMedia({ colorScheme: 'light' });
       } else {
         const image = preview.locator('.image-scroll img');
         await image.evaluate((el) => el.decode());

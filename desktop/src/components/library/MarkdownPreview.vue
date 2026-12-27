@@ -26,6 +26,7 @@ const MarkdownBlocks = () => blocks.value;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  gap: 8px;
 }
 article,
 pre {
@@ -33,7 +34,9 @@ pre {
   flex: 1;
   overflow: auto;
   margin: 0;
-  padding: 0 16px 16px;
+  padding: 16px;
+  background: var(--surface);
+  border-radius: 8px;
   overflow-wrap: anywhere;
   line-height: 1.7;
 }
@@ -70,14 +73,16 @@ article :deep(hr) {
 article :deep(code) {
   padding: 2px 4px;
   border-radius: 4px;
-  background: var(--surface);
+  background: var(--bg);
   font-size: 0.92em;
+}
+article :deep(pre) {
+  background: var(--bg);
+  border-radius: 8px;
 }
 article :deep(pre),
 pre {
   padding: 12px;
-  background: var(--surface);
-  border-radius: 8px;
   white-space: pre-wrap;
 }
 article :deep(pre code) {
