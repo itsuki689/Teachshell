@@ -6,6 +6,8 @@
   background: #fff;
   font-synthesis: none;
   --accent: #39786b;
+  --accent-control: #39786b;
+  --accent-on-surface: var(--accent);
   --bg: #fff;
   --sidebar: #f6f6f6;
   --surface: #f4f4f5;
@@ -174,12 +176,12 @@ strong {
   font-weight: 600;
 }
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-control);
+  border-color: var(--accent-control);
   color: #fff;
 }
 button.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, #000);
+  background: color-mix(in srgb, var(--accent-control) 88%, #000);
 }
 .icon-button {
   border: 0;

@@ -157,6 +157,16 @@ watchEffect(() => {
     ),
   );
   root.style.setProperty('--accent', ink);
+  root.style.setProperty(
+    '--accent-on-surface',
+    cssColor(
+      contrastColor(
+        source,
+        palette?.surface ?? (dark.value ? '#303235' : '#F4F4F5'),
+        moreContrast.value ? 7 : 4.5,
+      ),
+    ),
+  );
   root.style.setProperty('--accent-source', source);
   root.style.setProperty(
     '--accent-control',
@@ -320,12 +330,5 @@ onUnmounted(() => {
 }
 :root[data-course-borders='false'] .course-row.active {
   border-color: transparent;
-}
-button.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent-control) 88%, #000);
-}
-button.primary {
-  background: var(--accent-control);
-  border-color: var(--accent-control);
 }
 </style>

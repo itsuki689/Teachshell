@@ -152,7 +152,9 @@ export function contrastColor(hex: string, background: string, minimum = 4.5): R
     if (contrastRatio(mix(mid), bg) >= minimum) hi = mid;
     else lo = mid;
   }
-  return mix(hi);
+  // Rounding a boundary colour to the nearest display byte can fall below the target.
+  const quantize = end[0] ? Math.ceil : Math.floor;
+  return mix(hi).map((v) => quantize(v * 255) / 255) as RGB;
 }
 export const cssColor = (color: RGB) => `rgb(${color.map((v) => v * 255).join(' ')})`;
 

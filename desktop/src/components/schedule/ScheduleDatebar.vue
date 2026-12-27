@@ -217,7 +217,7 @@ const datePickerOpen = ref(false),
   min-height: 28px;
   padding: 4px 8px;
   border-radius: 6px;
-  color: var(--accent);
+  color: var(--accent-on-surface);
   background: var(--surface);
 }
 .schedule-workspace .schedule-datebar .create-options > button {

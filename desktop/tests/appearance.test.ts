@@ -55,10 +55,20 @@ test('readable accent ink and white-label controls meet Swift contrast in both a
     for (const [background, rgb] of [
       ['#FFFFFF', [1, 1, 1]],
       ['#242628', [36 / 255, 38 / 255, 40 / 255]],
+      ['#303235', [48 / 255, 50 / 255, 53 / 255]],
+      ['#F4F4F5', [244 / 255, 244 / 255, 245 / 255]],
     ] as const) {
       for (const minimum of [4.5, 7])
         assert.ok(
-          contrastRatio(contrastColor(hex, background, minimum), [...rgb]) >= minimum - 1e-10,
+          contrastRatio(
+            contrastColor(hex, background, minimum).map((v) => Math.round(v * 255) / 255) as [
+              number,
+              number,
+              number,
+            ],
+            [...rgb],
+          ) >=
+            minimum - 1e-10,
         );
     }
   }
