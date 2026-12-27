@@ -39,7 +39,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.waitForSelector('.app-body');
   await check(
-    'Eight icon shortcuts fit the narrow sidebar and expose their destinations',
+    'Eight labelled shortcuts fit the narrow sidebar and expose their destinations',
     async () => {
       const handle = page.getByRole('separator', { name: '调整侧栏宽度' });
       await handle.press('Home');
@@ -85,11 +85,12 @@ try {
           '待完成计划',
         ],
       );
-      for (const entry of entries) {
+      assert.ok(entries[4].top > entries[0].top);
+      for (const [index, entry] of entries.entries()) {
         assert.equal(entry.title, entry.label);
-        assert.equal(entry.text, '');
-        assert.equal(entry.top, entries[0].top);
-        assert.ok(entry.fits && entry.width >= 24, entry.label);
+        assert.equal(entry.text, ['作业文件', '待完成'][index - 6] ?? entry.label);
+        assert.equal(entry.top, entries[index < 4 ? 0 : 4].top);
+        assert.ok(entry.fits && entry.width >= 46, entry.label);
       }
       for (const name of ['今日概览', '作业中心', '全部资料']) {
         const entry = shortcuts.getByRole('button', { name, exact: true });

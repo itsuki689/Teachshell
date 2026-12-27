@@ -202,8 +202,8 @@ const nav = [
   { id: 'favorites', title: '我的收藏', icon: 'star' },
   { id: 'recent', title: '最近打开', icon: 'clock' },
   { id: 'unassigned', title: '未分类', icon: 'tray' },
-  { id: 'homework', title: '作业文件夹', icon: 'folder' },
-  { id: 'pending', title: '待完成计划', icon: 'checklist' },
+  { id: 'homework', title: '作业文件夹', label: '作业文件', icon: 'folder' },
+  { id: 'pending', title: '待完成计划', label: '待完成', icon: 'checklist' },
 ];
 async function drop(e: DragEvent, courseID?: string) {
   e.preventDefault();
@@ -299,7 +299,8 @@ async function drop(e: DragEvent, courseID?: string) {
         @dragover.prevent
         @drop="n.id === 'unassigned' && drop($event)"
       >
-        <AppSymbol :name="n.icon" :size="18" />
+        <AppSymbol :name="n.icon" :size="17" />
+        <span>{{ n.label ?? n.title }}</span>
       </button>
     </nav>
     <PluginNavigation v-if="!topNavigation" />
