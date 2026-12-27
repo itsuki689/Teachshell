@@ -118,14 +118,26 @@ try {
     await capture('inspector');
     await page.keyboard.press('Escape');
     await inspector.waitFor({ state: 'hidden' });
+    assert.equal(await row('课堂笔记').getAttribute('aria-selected'), 'true');
+    await row('课堂笔记').click();
+    await inspector.getByText('课堂笔记.md', { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await inspector.waitFor({ state: 'hidden' });
+    await button('封面视图').click();
+    const cover = page.locator('.material-cover').filter({ hasText: '课堂笔记' });
+    assert.equal(await cover.getAttribute('aria-selected'), 'true');
+    await cover.click();
+    await inspector.getByText('课堂笔记.md', { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await inspector.waitFor({ state: 'hidden' });
+    await button('列表视图').click();
     console.log('PASS Multi-select controls, sidebar labels and inspector at minimum window size');
 
     for (const [name, ext] of [
       ['课堂笔记', 'md'],
       ['遍历示意图', 'png'],
     ]) {
-      if (ext === 'md') await button('资料信息').click();
-      else await row(name).click();
+      await row(name).click();
       await button('预览', inspector).click();
       const preview = dialog(name + '.' + ext);
       if (ext === 'md') {

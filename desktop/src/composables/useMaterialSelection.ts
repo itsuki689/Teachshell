@@ -64,6 +64,7 @@ export function useMaterialSelection(
       store.selected[0] === m.id
     ) {
       cursorID.value = anchorID.value = m.id;
+      showInspector.value = true;
       return;
     }
     await changeSelection(() => {
