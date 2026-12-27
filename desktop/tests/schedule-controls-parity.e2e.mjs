@@ -132,6 +132,7 @@ try {
     'Sidebar minute edges and whole-event moves commit only the selected recurrence',
     async () => {
       await choose(original.title);
+      assert.equal(await side().locator(':scope > span').first().innerText(), '09:00 – 10:00');
       await side().getByRole('button', { name: '开始推迟1分钟', exact: true }).click();
       await waitTime(541, 600);
       await side().getByRole('button', { name: '结束提前1分钟', exact: true }).click();

@@ -75,7 +75,8 @@ async function setMonthVisible(item: TimetableOccurrence, event: Event) {
       </button>
     </div>
     <span
-      >{{ clock(chosen.range.start) }} – {{ clock(chosen.range.end) }} · {{ chosen.location }}</span
+      >{{ clock(chosen.range.start) }} – {{ clock(chosen.range.end)
+      }}<template v-if="chosen.location.trim()"> · {{ chosen.location }}</template></span
     >
     <template v-if="!chosen.clipped">
       <div v-for="edge in ['start', 'end'] as const" :key="edge" class="selection-edge">
