@@ -19,7 +19,7 @@ export function useMaterialFileActions(
     previewSequence = 0,
     pendingPreview: string | undefined;
   watch(
-    () => store.selected.join(','),
+    [() => store.route, () => store.selected.join(',')],
     () => {
       previewSequence++;
       pendingPreview = undefined;
@@ -91,7 +91,7 @@ export function useMaterialFileActions(
       await store.read(() => api.revealMaterial(id), '已在文件管理器显示');
   }
   watch(
-    () => [store.workspaceID, store.folderID, store.selected.join(',')],
+    () => [store.workspaceID, store.route, store.folderID, store.selected.join(',')],
     () => {
       contextMenu.value = undefined;
     },

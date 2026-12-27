@@ -6,7 +6,15 @@ import { useWorkspaceUI } from '../stores/workspace-ui';
 import type { MaterialBrowser } from './useMaterialBrowser';
 
 export function useMaterialSelection(
-  { browserRows, browserMaterials, renderedRows, selectableIDs }: MaterialBrowser,
+  {
+    browserRows,
+    browserMaterials,
+    renderedRows,
+    selectableIDs,
+    scope,
+    format,
+    category,
+  }: MaterialBrowser,
   canvas: Ref<HTMLElement | undefined>,
 ) {
   const store = useLibrary(),
@@ -35,12 +43,14 @@ export function useMaterialSelection(
   async function toggleEditing() {
     if (await store.requestLeave()) editingMaterials.value = !editingMaterials.value;
   }
-  watch(
-    () => store.workspaceID,
-    () => {
-      editingMaterials.value = false;
-    },
-  );
+  watch([() => store.workspaceID, scope], () => {
+    editingMaterials.value = false;
+    showInspector.value = false;
+    cursorID.value = anchorID.value = '';
+  });
+  watch([format, category], () => {
+    if (!store.selected.length) showInspector.value = false;
+  });
   async function changeSelection(action: () => void) {
     if (selectionPending || store.busy) return false;
     selectionPending = true;

@@ -177,7 +177,7 @@ onUnmounted(() => {
               'reminders',
             ].includes(store.route)
           "
-          :key="store.route + ':' + store.searchNavigationID"
+          :key="(store.courseID ?? 'global') + ':' + store.searchNavigationID"
           @import="openImport"
           @edit-course="editCourse"
           @website="openWebsite()"

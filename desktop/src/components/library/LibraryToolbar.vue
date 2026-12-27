@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import {
-  File,
-  Tag,
   ArrowUpDown,
   Search,
   X,
@@ -22,6 +20,7 @@ import type { MaterialSelection } from '../../composables/useMaterialSelection';
 import type { MaterialFileActions } from '../../composables/useMaterialFileActions';
 import { useLibrary } from '../../stores/library';
 import AppSymbol from '../AppSymbol.vue';
+import MaterialFilters from './MaterialFilters.vue';
 const props = defineProps<{
   browser: MaterialBrowser;
   selection: MaterialSelection;
@@ -29,8 +28,7 @@ const props = defineProps<{
 }>();
 const store = useLibrary();
 const emit = defineEmits<{ website: []; import: [event: MouseEvent]; newFolder: [] }>();
-const { query, category, format, sort, formats, categories, openFolder, isScoped, layout } =
-  props.browser;
+const { query, sort, openFolder, isScoped, layout } = props.browser;
 const {
   editingMaterials,
   inspectorVisible,
@@ -65,26 +63,7 @@ const { copyFiles, exportZip, exportCopies, beginMove, copyingFiles, drop, remov
             <X :size="13" />
           </button>
         </label>
-        <label class="icon-select" :class="{ filtered: !!format }"
-          ><File :size="18" aria-hidden="true" /><select
-            v-choice
-            v-model="format"
-            aria-label="格式筛选"
-          >
-            <option value="">全部格式</option>
-            <option v-for="f in formats" :key="f">{{ f }}</option>
-          </select></label
-        >
-        <label class="icon-select" :class="{ filtered: !!category }"
-          ><Tag :size="18" aria-hidden="true" /><select
-            v-choice
-            v-model="category"
-            aria-label="类别筛选"
-          >
-            <option value="">全部类别</option>
-            <option v-for="c in categories" :key="c">{{ c }}</option>
-          </select></label
-        >
+        <MaterialFilters :browser="browser" />
         <label class="icon-select" :class="{ filtered: sort !== 'time' }"
           ><ArrowUpDown :size="18" aria-hidden="true" /><select
             v-choice
@@ -186,6 +165,7 @@ const { copyFiles, exportZip, exportCopies, beginMove, copyingFiles, drop, remov
 
 <style scoped>
 .library-command-bar {
+  container: library-toolbar / inline-size;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) 34px;
   align-items: center;
@@ -204,6 +184,7 @@ const { copyFiles, exportZip, exportCopies, beginMove, copyingFiles, drop, remov
   padding: 0;
   gap: 8px;
   min-width: 0;
+  flex-wrap: nowrap;
 }
 .library-command-bar .search-field {
   flex: 0 1 164px;
@@ -212,14 +193,6 @@ const { copyFiles, exportZip, exportCopies, beginMove, copyingFiles, drop, remov
   height: 32px;
   border-color: var(--border);
   background: var(--bg);
-}
-.library-command-bar .filter-bar > select {
-  width: 92px;
-  max-width: 112px;
-  min-height: 32px;
-  padding-left: 9px;
-  padding-right: 23px;
-  background-color: var(--bg);
 }
 .library-command-bar .toolbar-controls {
   gap: 8px;
@@ -255,6 +228,8 @@ const { copyFiles, exportZip, exportCopies, beginMove, copyingFiles, drop, remov
   justify-self: end;
   max-width: 100%;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
 }
@@ -320,7 +295,7 @@ const { copyFiles, exportZip, exportCopies, beginMove, copyingFiles, drop, remov
     column-gap: 6px;
   }
   .library-command-bar .filter-bar {
-    flex: 1;
+    flex: 1 0 auto;
   }
   .library-command-bar .search-field {
     flex: 1;
@@ -334,6 +309,27 @@ const { copyFiles, exportZip, exportCopies, beginMove, copyingFiles, drop, remov
   .library-command-bar .selection-bar button {
     gap: 4px;
     padding-inline: 5px;
+  }
+}
+@container library-toolbar (max-width: 600px) {
+  .library-command-bar .toolbar-controls > .icon-button,
+  .library-view-switch button {
+    min-width: 29px;
+    width: 29px;
+    padding: 4px;
+  }
+  .library-command-bar .filter-bar {
+    gap: 5px;
+  }
+  .library-command-bar .search-field {
+    min-width: 90px;
+    width: 90px;
+  }
+  .icon-select {
+    width: 42px;
+  }
+  .icon-select > svg {
+    left: 6px;
   }
 }
 @container (max-width: 620px) {

@@ -48,9 +48,7 @@ const {
   browserRows,
   hasFilters,
   layout,
-  query,
-  category,
-  format,
+  resetFilters,
 } = browser;
 const { inspectorVisible, selectedMaterial, setInspector } = selection;
 const {
@@ -265,18 +263,10 @@ async function dissolveFolder(folder: MaterialFolder) {
           </h2>
           <p>
             {{
-              hasFilters ? '尝试其他关键词，或清除类别与格式筛选。' : '导入资料，或将文件拖到这里。'
+              hasFilters ? '尝试其他关键词，或调整资料筛选条件。' : '导入资料，或将文件拖到这里。'
             }}
           </p>
-          <button
-            v-if="hasFilters"
-            @click="
-              query = '';
-              category = '';
-              format = '';
-            "
-          >
-            清除筛选</button
+          <button v-if="hasFilters" @click="resetFilters(true)">清除筛选</button
           ><button v-else class="primary" @click="presentImport">
             <AppSymbol name="import" :size="15" />导入资料
           </button>
