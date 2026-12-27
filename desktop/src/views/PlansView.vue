@@ -150,7 +150,7 @@ defineExpose({
     <header class="workspace-header" :class="{ 'shortcut-header': !embedded && !panel }">
       <div class="heading-block">
         <div class="heading-line">
-          <h1 v-if="!panel">
+          <h1 v-if="!panel && !embedded">
             {{ store.route === 'pending' ? '待完成计划' : '计划列表' }}
           </h1>
           <span class="subtle-count">{{ rows.length }} 项</span>
@@ -334,9 +334,6 @@ defineExpose({
 }
 .embedded .workspace-header {
   padding: 14px 18px;
-}
-.embedded .workspace-header h1 {
-  font-size: 18px;
 }
 .embedded .filter-bar {
   padding-inline: 18px;

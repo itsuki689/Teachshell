@@ -85,6 +85,7 @@ async function openList() {
   await page.locator('.sidebar').getByRole('button', { name: '计划', exact: true }).click();
   await page.getByRole('button', { name: '计划列表视图', exact: true }).click();
   await list().waitFor();
+  assert.equal(await page.getByRole('heading', { name: '计划列表', exact: true }).count(), 1);
   await page
     .locator('.plan-list-workspace')
     .getByLabel('计划状态筛选', { exact: true })
