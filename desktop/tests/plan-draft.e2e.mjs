@@ -50,7 +50,9 @@ try {
   const create = dialog('新建计划');
   const title = create.getByLabel('计划名称', { exact: true });
   await button('新建计划').click();
-  await title.fill('临时标题');
+  assert.ok(await title.evaluate((el) => el === document.activeElement));
+  await page.keyboard.insertText('临时标题');
+  assert.equal(await title.inputValue(), '临时标题');
   await title.fill('');
   await page.keyboard.press('Escape');
   await create.waitFor({ state: 'hidden' });
@@ -63,8 +65,10 @@ try {
   assert.ok(await button('保存', create).isDisabled());
   await title.press('Escape');
   await discard.waitFor();
+  assert.ok(await button('取消', discard).evaluate((el) => el === document.activeElement));
   await page.keyboard.press('Escape');
   await discard.waitFor({ state: 'detached' });
+  assert.ok(await title.evaluate((el) => el === document.activeElement));
   assert.equal(await title.inputValue(), '不应消失');
   assert.equal(await end.inputValue(), '');
   await page.mouse.click(8, 250);

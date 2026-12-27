@@ -43,7 +43,7 @@ const catalog = useLibraryCatalog();
     <p class="confirm-detail">{{ store.confirmRequest.detail }}</p>
     <div class="dialog-actions">
       <span class="spacer" />
-      <button @click="store.decide(false)">取消</button>
+      <button data-initial-focus @click="store.decide(false)">取消</button>
       <button class="primary" @click="store.decide(true)">{{ store.confirmRequest.action }}</button>
     </div>
   </Modal>

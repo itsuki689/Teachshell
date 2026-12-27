@@ -68,7 +68,19 @@ function animateRemoval() {
   });
   timer = setTimeout(finish, duration + 80);
 }
+function focusable(dialog: HTMLElement) {
+  return Array.from(
+    dialog.querySelectorAll<HTMLElement>('button, input, textarea, select, [tabindex="0"]'),
+  ).filter(
+    (node) =>
+      node.tabIndex >= 0 &&
+      !node.matches(':disabled') &&
+      !node.closest('[inert]') &&
+      node.checkVisibility({ visibilityProperty: true }),
+  );
+}
 function key(e: KeyboardEvent) {
+  if (e.defaultPrevented || e.isComposing) return;
   const overlays = document.querySelectorAll('.modal-backdrop:not([inert])');
   if (panel.value && !overlays[overlays.length - 1]?.contains(panel.value)) return;
   if (e.key === 'Escape') {
@@ -76,11 +88,7 @@ function key(e: KeyboardEvent) {
     emit('close');
   }
   if (e.key === 'Tab' && panel.value) {
-    const nodes = Array.from(
-      panel.value.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]',
-      ),
-    );
+    const nodes = focusable(panel.value);
     const first = nodes[0],
       last = nodes.at(-1);
     if (e.shiftKey && document.activeElement === first) {
@@ -95,7 +103,14 @@ function key(e: KeyboardEvent) {
 onMounted(() => {
   previous = document.activeElement;
   document.addEventListener('keydown', key);
-  panel.value?.querySelector<HTMLElement>('input, textarea, button')?.focus();
+  if (!panel.value) return;
+  const nodes = focusable(panel.value);
+  const initial =
+    nodes.find((node) => node.matches('[autofocus], [data-initial-focus]')) ??
+    nodes.find((node) => node.matches('input:read-write, textarea:read-write')) ??
+    nodes.find((node) => node.matches('select, input:not([readonly])')) ??
+    nodes[0];
+  initial?.focus();
 });
 onBeforeUnmount(animateRemoval);
 onUnmounted(() => {
