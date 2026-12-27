@@ -7,7 +7,7 @@ import { useLibrary } from '../stores/library';
 export function useMaterialKeyboard(
   canvas: Ref<HTMLElement | undefined>,
   { browserRows, expandedFolders, toggleExpanded, openFolder }: MaterialBrowser,
-  { selectedMaterial, moveSelection, selectAll }: MaterialSelection,
+  { selectedMaterial, moveSelection, selectAll, inspectorVisible, setInspector }: MaterialSelection,
   { copyFiles, quickLook, showContext, showPreview, remove }: MaterialFileActions,
 ) {
   const store = useLibrary();
@@ -22,11 +22,19 @@ export function useMaterialKeyboard(
       e.isComposing ||
       e.keyCode === 229 ||
       store.busy ||
-      !canvas.value?.contains(target) ||
-      (control && control !== row) ||
       document.querySelector('[role="dialog"]')
     )
       return;
+    if (
+      e.key === 'Escape' &&
+      inspectorVisible.value &&
+      (target === document.body || target.closest('.library-workspace'))
+    ) {
+      e.preventDefault();
+      void setInspector(false);
+      return;
+    }
+    if (!canvas.value?.contains(target) || (control && control !== row)) return;
     if (
       (e.metaKey || e.ctrlKey) &&
       !e.altKey &&

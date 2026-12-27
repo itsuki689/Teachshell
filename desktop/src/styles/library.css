@@ -240,16 +240,11 @@
     color: #c29445;
   }
   .inspector {
-    position: absolute;
-    inset: 0 0 0 auto;
-    width: min(320px, 44%);
-    flex-shrink: 0;
+    height: 100%;
     background: var(--bg);
     border-left: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    box-shadow: -6px 0 18px #172b2110;
-    z-index: 2;
   }
   .inspector > header {
     display: flex;
@@ -327,9 +322,6 @@
     pointer-events: none;
   }
   @media (max-width: 1150px) {
-    .inspector {
-      width: min(320px, 44%);
-    }
     .materials-table th:nth-child(3) {
       width: 66px;
     }
@@ -348,13 +340,6 @@
     }
   }
   @media (max-width: 900px) {
-    .inspector {
-      position: absolute;
-      right: 0;
-      top: 0;
-      bottom: 0;
-      width: 280px;
-    }
     .materials-table th:nth-child(5),
     .materials-table td:nth-child(5) {
       display: none;

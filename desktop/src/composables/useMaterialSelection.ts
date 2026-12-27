@@ -118,7 +118,22 @@ export function useMaterialSelection(
     });
   }
   async function setInspector(visible: boolean) {
-    if (visible || (await store.requestLeave())) showInspector.value = visible;
+    if (visible) {
+      showInspector.value = true;
+      return;
+    }
+    const restoreFocus = document.activeElement?.closest('.material-inspector-drawer');
+    if (!(await store.requestLeave())) return;
+    showInspector.value = false;
+    if (restoreFocus) {
+      const selected = canvas.value?.querySelector<HTMLElement>(
+        '[data-browser-id][aria-selected="true"]',
+      );
+      const toggle = canvas.value
+        ?.closest('.library-workspace')
+        ?.querySelector<HTMLElement>('.library-command-bar [aria-label="资料信息"]');
+      (selected ?? toggle)?.focus({ preventScroll: true });
+    }
   }
   let dragPreparation = 0;
   let approvedDrag: { id: string; workspace: string; selection: string } | undefined;

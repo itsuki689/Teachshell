@@ -395,13 +395,9 @@ async function dissolveFolder(folder: MaterialFolder) {
   flex-shrink: 0;
 }
 .material-inspector-drawer {
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: min(320px, 44%);
-  z-index: 2;
-}
-.material-inspector-drawer :deep(.inspector) {
-  width: 100%;
+  position: relative;
+  flex: 0 0 min(320px, 44%);
+  min-width: 0;
 }
 .material-inspector-enter-active,
 .material-inspector-leave-active {

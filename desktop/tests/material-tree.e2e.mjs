@@ -127,14 +127,18 @@ try {
     },
   );
   await check(
-    'Information drawer supports empty and multiple selections without moving the canvas',
+    'Information drawer shares space with the canvas and yields it back to edit mode',
     async () => {
       const before = await page.locator('.material-canvas').boundingBox();
       await page.getByRole('button', { name: '资料信息', exact: true }).click();
       await page
         .getByText('选择一份资料，查看和编辑名称、类别、标签与备注。', { exact: true })
         .waitFor();
-      assert.deepEqual(await page.locator('.material-canvas').boundingBox(), before);
+      const withPanel = await page.locator('.material-canvas').boundingBox();
+      assert.ok(withPanel.width < before.width);
+      assert.ok(
+        withPanel.x + withPanel.width <= (await page.locator('.inspector').boundingBox()).x,
+      );
       await page.getByRole('button', { name: '关闭资料信息', exact: true }).click();
       await row(loose.id).press('ControlOrMeta+a');
       await page.getByRole('button', { name: '资料信息', exact: true }).click();
@@ -395,6 +399,10 @@ try {
         name: '丢弃未保存的资料修改？',
         exact: true,
       });
+      await notes.press('Escape');
+      await confirmation.getByRole('button', { name: '取消', exact: true }).click();
+      await confirmation.waitFor({ state: 'hidden' });
+      assert.equal(await notes.inputValue(), draft);
       const moveDialog = page.getByRole('dialog', { name: '移动资料', exact: true });
       await requestMove();
       await confirmation.waitFor();

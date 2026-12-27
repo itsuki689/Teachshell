@@ -101,7 +101,7 @@ try {
     });
   }, course.id);
   await check(
-    'Library inspector overlays the unchanged canvas; grid and collection pages render',
+    'Library inspector shares the pane with visible row actions and closes on Escape',
     async () => {
       await nav('全部资料');
       const canvas = await page.locator('.material-canvas').boundingBox();
@@ -109,9 +109,19 @@ try {
       await page.locator('.inspector').waitFor();
       const after = await page.locator('.material-canvas').boundingBox(),
         inspector = await page.locator('.inspector').boundingBox();
-      assert.equal(after.width, canvas.width);
+      assert.ok(Math.abs(after.width + inspector.width - canvas.width) < 1);
       assert.ok(Math.abs(inspector.width - 320) < 2);
+      const favorite = page.locator('.materials-table tr.selected .star-cell button');
+      const star = await favorite.boundingBox();
+      assert.ok(star.x + star.width <= inspector.x);
+      await favorite.click();
+      await page.getByRole('button', { name: '取消收藏 课堂笔记', exact: true }).waitFor();
       await capture('library-inspector');
+      await page.keyboard.press('Escape');
+      await page.locator('.material-inspector-drawer').waitFor({ state: 'detached' });
+      assert.deepEqual(await page.locator('.material-canvas').boundingBox(), canvas);
+      await favorite.click();
+      await page.getByRole('button', { name: '收藏 课堂笔记', exact: true }).waitFor();
       await button('封面视图').click();
       await capture('library-grid');
       await page
