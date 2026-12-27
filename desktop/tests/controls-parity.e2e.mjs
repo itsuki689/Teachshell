@@ -49,6 +49,7 @@ try {
     env: { ...process.env, TEACHSHELF_TEST_ROOT: root },
   });
   page = await app.firstWindow();
+  await page.emulateMedia({ colorScheme: 'light' });
   page.setDefaultTimeout(10000);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
@@ -422,6 +423,24 @@ try {
     await page.keyboard.press('Enter');
     assert.equal(await popup().count(), 0);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
+  });
+  await check('Plan filters and open menus follow system appearance changes', async () => {
+    await nav('待完成计划');
+    const filter = page.getByLabel('计划状态筛选', { exact: true });
+    await filter.click();
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'system');
+    for (const [colorScheme, background] of [
+      ['dark', 'rgb(41, 43, 45)'],
+      ['light', 'rgb(245, 245, 245)'],
+    ]) {
+      await page.emulateMedia({ colorScheme });
+      for (const control of [filter, popup()])
+        assert.equal(
+          await control.evaluate((n) => getComputedStyle(n).backgroundColor),
+          background,
+        );
+    }
+    await page.keyboard.press('Escape');
   });
   await check(
     'All pages and website dropdown render in dark minimum window without clipped controls',
