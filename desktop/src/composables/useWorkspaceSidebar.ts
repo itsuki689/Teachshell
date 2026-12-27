@@ -23,6 +23,7 @@ export function useWorkspaceSidebar() {
     /* Display preferences are optional. */
   }
   const resizingSidebar = ref(false);
+  let gripOffset = 0;
   function setSidebarWidth(width: number) {
     sidebarWidth.value = Math.max(210, Math.min(300, width));
   }
@@ -37,11 +38,13 @@ export function useWorkspaceSidebar() {
     if (event.button !== 0) return;
     event.preventDefault();
     const handle = event.currentTarget as HTMLElement;
+    // Keep the grabbed point fixed within the five-pixel resize handle.
+    gripOffset = handle.getBoundingClientRect().right - event.clientX;
     handle.setPointerCapture(event.pointerId);
     resizingSidebar.value = true;
   }
   function moveSidebar(event: PointerEvent) {
-    if (resizingSidebar.value) setSidebarWidth(event.clientX);
+    if (resizingSidebar.value) setSidebarWidth(event.clientX + gripOffset);
   }
   function finishSidebarResize() {
     if (!resizingSidebar.value) return;

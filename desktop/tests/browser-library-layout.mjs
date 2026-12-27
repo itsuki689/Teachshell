@@ -29,6 +29,23 @@ export async function checkLibraryLayout(page) {
     assert.deepEqual(await canvas.boundingBox(), full);
     await checkColumns(true);
     console.log('PASS Date column follows the available list width when the inspector closes');
+
+    // Drag back to the same spot on the grip, right at the compact table threshold.
+    await page.setViewportSize({ ...viewport, width: 870 });
+    const handle = page.getByRole('separator', { name: '调整侧栏宽度' });
+    const { x, y, width } = await handle.boundingBox();
+    const start = x + Math.floor(width / 2);
+    const before = await canvas.boundingBox();
+    await checkColumns(false);
+    await page.mouse.move(start, y + 30);
+    await page.mouse.down();
+    await page.mouse.move(start - 60, y + 30, { steps: 3 });
+    await checkColumns(true);
+    await page.mouse.move(start, y + 30, { steps: 3 });
+    await page.mouse.up();
+    assert.deepEqual(await canvas.boundingBox(), before);
+    await checkColumns(false);
+    console.log('PASS Dragging the sidebar back restores the exact table width and columns');
   } finally {
     await page.setViewportSize(viewport);
   }
