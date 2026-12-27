@@ -22,7 +22,7 @@ import {
   changePlanStatus,
   removeAdvancedPlan,
   validatePlans,
-} from '../electron/services/course/plans.ts';
+} from '../shared/plan-mutations.ts';
 import { shanghaiDay } from '../shared/timetable.ts';
 
 const id = '11111111-2222-4333-8444-000000000001';

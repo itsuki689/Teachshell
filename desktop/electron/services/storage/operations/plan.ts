@@ -16,7 +16,7 @@ import {
   removeAdvancedPlan,
   validatePlans,
   setPlanOccurrenceTime,
-} from '../../course/plans.ts';
+} from '../../../../shared/plan-mutations.ts';
 import { assertCourse } from './placement.ts';
 import type { OperationStore } from '../storage-engine.ts';
 import { diffPlans, planChangeMatches, type PlanChange } from '../model-comparison.ts';

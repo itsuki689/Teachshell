@@ -7,7 +7,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Repository } from '../electron/services/storage/repository.ts';
-import { saveAdvancedPlan } from '../electron/services/course/plans.ts';
+import { saveAdvancedPlan } from '../shared/plan-mutations.ts';
 import { jumpScheduleDate } from './schedule-ui.mjs';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-dense-week-')));

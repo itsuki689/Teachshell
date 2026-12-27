@@ -14,7 +14,7 @@ import {
   upcomingReminders,
   validateReminderRule,
 } from '../shared/reminders.ts';
-import { changePlanStatus, saveAdvancedPlan } from '../electron/services/course/plans.ts';
+import { changePlanStatus, saveAdvancedPlan } from '../shared/plan-mutations.ts';
 import {
   ReminderRuntime,
   evaluateReminderPython,

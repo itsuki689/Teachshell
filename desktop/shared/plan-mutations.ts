@@ -1,5 +1,4 @@
-import { randomUUID } from 'node:crypto';
-import { includesAssignment } from '../../../shared/assignments.ts';
+import { includesAssignment } from './assignments.ts';
 import {
   assignmentProgressValues,
   assertID,
@@ -7,8 +6,8 @@ import {
   textValue,
   swiftNow,
   validateDeadlineReminder,
-} from '../../../shared/model.ts';
-import type { LibraryState, StudyTask, SwiftDate } from '../../../shared/model.ts';
+} from './model.ts';
+import type { LibraryState, StudyTask, SwiftDate } from './model.ts';
 import {
   addPlanDays,
   applyPlanDetails,
@@ -20,17 +19,11 @@ import {
   planSnapshot,
   readPlan,
   swiftSeconds,
-} from '../../../shared/plans.ts';
-import type {
-  Plan,
-  PlanDetails,
-  PlanException,
-  PlanEditScope,
-  PlanStatus,
-} from '../../../shared/plans.ts';
-import { shanghaiDay } from '../../../shared/timetable.ts';
+} from './plans.ts';
+import type { Plan, PlanDetails, PlanException, PlanEditScope, PlanStatus } from './plans.ts';
+import { shanghaiDay } from './timetable.ts';
 
-const newID = () => randomUUID().toUpperCase();
+const newID = () => crypto.randomUUID().toUpperCase();
 const optionalDates = ['deadline', 'endsAt', 'completedAt', 'archivedAt', 'cancelledAt'] as const;
 const optionalFields = [
   'courseID',

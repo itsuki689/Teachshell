@@ -8,11 +8,7 @@ import { emptyLibrary } from '../shared/model.ts';
 import { planSnapshot, swiftSeconds } from '../shared/plans.ts';
 import { upcomingReminders } from '../shared/reminders.ts';
 import { todayOverview } from '../shared/today.ts';
-import {
-  changePlanStatus,
-  saveAdvancedPlan,
-  validatePlans,
-} from '../electron/services/course/plans.ts';
+import { changePlanStatus, saveAdvancedPlan, validatePlans } from '../shared/plan-mutations.ts';
 import { DataUpgradeService } from '../electron/services/update/data-upgrade.ts';
 import { Repository } from '../electron/services/storage/repository.ts';
 
