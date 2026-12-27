@@ -339,10 +339,4 @@
       min-width: 170px;
     }
   }
-  @media (max-width: 900px) {
-    .materials-table th:nth-child(5),
-    .materials-table td:nth-child(5) {
-      display: none;
-    }
-  }
 }
