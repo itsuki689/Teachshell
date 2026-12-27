@@ -320,9 +320,17 @@ try {
   );
   cdp = await page.context().newCDPSession(page);
   console.log('PIXEL RATIO', await page.evaluate(() => devicePixelRatio));
-  await check('Course sidebar rebounds at both boundaries without moving the shell', async () => {
-    await scrollSurface('.course-list', 'sidebar');
-  });
+  await check(
+    'Course sidebar scrolls without a visible scrollbar and rebounds locally',
+    async () => {
+      const list = page.locator('.course-list');
+      await list.hover();
+      await page.mouse.wheel(0, 160);
+      await page.waitForFunction(() => document.querySelector('.course-list').scrollTop > 0);
+      assert.equal(await list.evaluate((el) => getComputedStyle(el).scrollbarWidth), 'none');
+      await scrollSurface('.course-list', 'sidebar');
+    },
+  );
   await check('Material list and covers rebound and return to their original pixels', async () => {
     await nav('全部资料');
     await button('列表视图').click();

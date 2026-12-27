@@ -53,19 +53,21 @@ async function schedule(termID = '') {
 
 <template>
   <section class="workspace today-workspace" :data-day="day" aria-label="今日概览">
-    <div class="today-body">
-      <header>
-        <div class="heading-block">
-          <h1>今日概览</h1>
-          <p>
-            {{ dateLabel }} · 北京时间<span v-if="week"> · 第 {{ week }} 教学周</span
-            ><span v-if="libraryName"> · {{ libraryName }}</span>
-          </p>
-        </div>
+    <header class="workspace-header shortcut-header">
+      <div class="heading-block">
+        <h1>今日概览</h1>
+        <p>
+          {{ dateLabel }} · 北京时间<span v-if="week"> · 第 {{ week }} 教学周</span
+          ><span v-if="libraryName"> · {{ libraryName }}</span>
+        </p>
+      </div>
+      <div class="toolbar-controls">
         <button @click="store.navigate('reminders')"><Bell :size="15" />提醒</button>
         <button @click="schedule()"><CalendarDays :size="15" />查看日程</button>
         <button class="primary" @click="create(day)"><Plus :size="16" />新建计划</button>
-      </header>
+      </div>
+    </header>
+    <div class="today-body" data-scroll-elastic>
       <button class="missing" v-if="missingDate" @click="setDate" title="打开学期设置">
         <CalendarDays :size="15" /><span
           >「{{ missingDate.name }}」尚未设置开学日期，课程暂未加入今日安排</span
@@ -114,23 +116,17 @@ async function schedule(termID = '') {
 
 <style scoped>
 .today-workspace {
-  overflow: auto;
   container-type: inline-size;
 }
 .today-body {
-  width: min(1120px, 100%);
-  margin: 0 auto;
-  padding: 22px 26px 32px;
-}
-
-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 24px 32px;
 }
 .missing {
   display: flex;
-  margin-top: 14px;
+  margin-bottom: 14px;
   width: 100%;
   font-size: 12px;
   text-align: left;
@@ -147,7 +143,6 @@ header {
   color: color-mix(in srgb, var(--accent) 78%, var(--text));
 }
 .heading-block {
-  min-width: 0;
   flex: 1;
 }
 
@@ -156,13 +151,8 @@ header {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@container (max-width:790px) {
-  .today-body {
-    padding: 20px 18px;
-  }
-}
 @container (max-width:610px) {
-  header {
+  .workspace-header {
     flex-wrap: wrap;
   }
   .heading-block {

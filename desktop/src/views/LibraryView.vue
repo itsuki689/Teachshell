@@ -149,7 +149,7 @@ async function dissolveFolder(folder: MaterialFolder) {
     @dragleave="leaveDrop"
     @drop="drop($event)"
   >
-    <header class="workspace-header library-heading">
+    <header class="workspace-header shortcut-header library-heading">
       <div class="heading-block">
         <div class="heading-line">
           <h1>{{ store.title }}</h1>
@@ -338,16 +338,10 @@ async function dissolveFolder(folder: MaterialFolder) {
 </template>
 
 <style scoped>
-.library-heading {
-  padding: 22px 24px 14px;
-}
 .library-heading .heading-line {
   gap: 10px;
 }
 .library-heading h1 {
-  font-size: 26px;
-  /* Keep the native scrollport boundary on a whole CSS pixel at 1× scale. */
-  line-height: 33px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -363,11 +357,6 @@ async function dissolveFolder(folder: MaterialFolder) {
   color: var(--accent);
   background: transparent;
   flex-shrink: 0;
-}
-.library-heading .heading-block > p {
-  font-size: 12px;
-  line-height: 18px;
-  margin-top: 5px;
 }
 .library-workspace .breadcrumb-bar {
   height: auto;

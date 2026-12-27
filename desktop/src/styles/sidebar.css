@@ -67,6 +67,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    scrollbar-width: none;
     margin: 0 -3px;
     padding: 0 3px 12px;
   }

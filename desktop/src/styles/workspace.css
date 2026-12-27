@@ -78,6 +78,21 @@
   margin-top: 5px;
   min-height: 16px;
 }
+/* Keep the sidebar shortcuts aligned as the user switches pages and resizes the sidebar. */
+.workspace-header.shortcut-header {
+  padding: 22px 24px 14px;
+}
+.shortcut-header h1 {
+  font-size: 26px;
+  /* Keep the native scrollport boundary on a whole CSS pixel at 1× scale. */
+  line-height: 33px;
+}
+.shortcut-header .heading-block > p {
+  line-height: 18px;
+}
+.shortcut-header + .filter-bar {
+  padding-inline: 24px;
+}
 .heading-with-icon {
   display: flex;
   align-items: center;

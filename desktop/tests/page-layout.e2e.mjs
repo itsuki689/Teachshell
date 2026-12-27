@@ -31,6 +31,32 @@ async function settings(tab) {
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
   await page.getByRole('tab', { name: tab, exact: true }).click();
 }
+async function shortcutHeadings() {
+  let reference;
+  for (const name of ['全部资料', '今日概览', '作业中心', '作业文件夹', '待完成计划']) {
+    await nav(name);
+    const heading = page.getByRole('heading', { name, level: 1, exact: true });
+    const metrics = await heading.evaluate((title) => {
+      const block = title.closest('.heading-block');
+      const pane = title.closest('.main-pane').getBoundingClientRect();
+      return [title, block.querySelector('p')].map((el) => {
+        const { left, top, height } = el.getBoundingClientRect();
+        const { fontSize, fontWeight, lineHeight, letterSpacing } = getComputedStyle(el);
+        return {
+          x: left - pane.left,
+          y: top - pane.top,
+          height,
+          fontSize,
+          fontWeight,
+          lineHeight,
+          letterSpacing,
+        };
+      });
+    });
+    reference ??= metrics;
+    assert.deepEqual(metrics, reference, name + ' 标题与副标题应和全部资料对齐');
+  }
+}
 try {
   app = await _electron.launch({
     executablePath: process.env.TEACHSHELF_EXECUTABLE || electron,
@@ -105,6 +131,7 @@ try {
       }
     },
   );
+  await check('Sidebar shortcuts share title and subtitle geometry', shortcutHeadings);
   await check(
     'All seven settings tabs expose one category and retain real model edits across tabs',
     async () => {
@@ -224,6 +251,7 @@ try {
           !document.querySelector('.appearance-curtain'),
       );
       await capture('settings-dark-minimum');
+      await shortcutHeadings();
       await nav('计划');
       await button('计划月历视图').click();
       await capture('month-dark-minimum');

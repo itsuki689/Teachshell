@@ -180,7 +180,7 @@ async function mount(reset = false) {
 </script>
 <template>
   <section class="workspace homework-workspace" @keydown="key">
-    <header class="workspace-header">
+    <header class="workspace-header shortcut-header">
       <div class="heading-block">
         <h1>作业文件夹</h1>
         <p>题目、草稿与成果，像 Finder 一样整理。</p>

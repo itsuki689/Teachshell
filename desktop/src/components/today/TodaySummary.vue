@@ -53,7 +53,7 @@ const emit = defineEmits<{ open: [event: ScheduleEvent] }>();
   white-space: nowrap;
 }
 .summary {
-  margin: 20px 0 24px;
+  margin-bottom: 24px;
   border-radius: 14px;
   background: color-mix(in srgb, var(--accent) 9%, var(--bg));
   border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--bg));

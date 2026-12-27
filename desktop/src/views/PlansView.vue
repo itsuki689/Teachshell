@@ -147,7 +147,7 @@ defineExpose({
 </script>
 <template>
   <section class="workspace plans-workspace plan-list-workspace" :class="{ embedded }">
-    <header class="workspace-header">
+    <header class="workspace-header" :class="{ 'shortcut-header': !embedded && !panel }">
       <div class="heading-block">
         <div class="heading-line">
           <h1 v-if="!panel">

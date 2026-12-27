@@ -119,7 +119,7 @@ async function undo() {
 
 <template>
   <section class="workspace assignments" aria-label="作业中心">
-    <header class="workspace-header">
+    <header class="workspace-header shortcut-header">
       <div class="heading-block">
         <h1>作业中心</h1>
         <p>待提交的作业保留已设置的截止提醒，确认提交后停止。</p>
