@@ -29,6 +29,8 @@
 
 解码兼容默认值：`materialFolders: []`、`teachingConnections: []`、`timetableTerms: []`、`showCourseBorders: true`、`appearanceTransition` 和 `toolbarSettings` 使用对应 Swift 默认值。外观为 `system | light | dark`。默认工具栏顺序为 `update, settings, import, create`，最多六项、不可重复。
 
+Teachshell 在默认顶栏最左侧加入提醒铃铛。为让 Swift 和旧版 Teachshell 继续识别 `toolbarSettings.actions`，铃铛的位置单独保存在 `toolbarSettings.remindersIndex` 中，从 0 开始计数，`null` 表示用户已移除。铃铛计入六项上限。读取没有该字段的旧库时，仅在缺少顶栏配置或顺序与上述默认四项完全一致时显示铃铛，保留其他自定义排列和空顶栏。若旧版重新编辑后顶栏已满或原位置已超出当前列表，保留旧版排列并隐藏铃铛。读取时不会为此改写索引。
+
 ## 2. 主要数据模型
 
 | 模型 | 持久化字段 |

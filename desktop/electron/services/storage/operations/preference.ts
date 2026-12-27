@@ -1,6 +1,6 @@
 import { validateAppearancePatch, type AppearancePatch } from '../../../../shared/appearance.ts';
 import { readReminderSettings } from '../../../../shared/reminders.ts';
-import { readToolbarActions } from '../../../../shared/toolbar.ts';
+import { encodeToolbarSettings } from '../../../../shared/toolbar.ts';
 import type { OperationStore } from '../storage-engine.ts';
 
 export function preferenceOperations(store: Pick<OperationStore, 'revision' | 'mutateMetadata'>) {
@@ -32,10 +32,7 @@ export function preferenceOperations(store: Pick<OperationStore, 'revision' | 'm
       return store.mutateMetadata((state) => {
         if (expected !== undefined && store.revision() !== expected)
           throw new Error('资料库已变化，请重新调整顶栏');
-        state.toolbarSettings = {
-          ...(state.toolbarSettings as Record<string, unknown> | undefined),
-          actions: readToolbarActions({ actions }),
-        };
+        state.toolbarSettings = encodeToolbarSettings(actions, state.toolbarSettings);
       });
     },
   };

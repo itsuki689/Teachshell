@@ -83,7 +83,7 @@ async function checkDarkCapsule(mode) {
   );
   await page.mouse.move(10, 40);
   const box = await page.locator('.workspace-shortcuts').boundingBox();
-  assert.equal(box.width, 4 * 36);
+  assert.equal(box.width, 5 * 36);
   assert.equal(box.height, 36);
   const png = await page.screenshot({
     path: path.join(evidence, 'toolbar-capsule-' + mode + '.png'),
@@ -107,7 +107,7 @@ async function checkDarkCapsule(mode) {
       return {
         outside: brightness(3, 24),
         corner: brightness(9, 7),
-        inside: [44, 80, 116].map((x) => brightness(x, 24)),
+        inside: [44, 80, 116, 152].map((x) => brightness(x, 24)),
         top: edge([5, 6, 7, 8]),
         bottom: edge([39, 40, 41, 42]),
       };
@@ -193,7 +193,7 @@ try {
           .evaluate((svg) => svg.querySelectorAll('path').length > 0 && svg.getBBox().width > 0),
         true,
       );
-      for (const action of ['update', 'settings', 'import', 'create']) {
+      for (const action of ['reminders', 'update', 'settings', 'import', 'create']) {
         const box = await button(action).boundingBox();
         assert.equal(box.width, 36);
         assert.equal(box.height, 36);
@@ -236,6 +236,10 @@ try {
       const confirm = page.getByRole('dialog', { name: '丢弃未保存的设置？', exact: true });
       await confirm.getByRole('button', { name: '取消', exact: true }).click();
       assert.equal((await records('settings')).length, count);
+      await button('reminders').click();
+      await confirm.getByRole('button', { name: '取消', exact: true }).click();
+      assert.equal((await records('reminders')).length, 0);
+      assert.equal(await button('reminders').getAttribute('aria-current'), null);
       assert.equal(
         await page.getByLabel('模型名称', { exact: true }).inputValue(),
         '需要保留的草稿',
@@ -459,7 +463,7 @@ try {
         BrowserWindow.getAllWindows()[0].setBounds({ width: 1020, height: 680 }),
       );
       await checkDarkCapsule('dark');
-      for (const action of ['settings', 'import', 'create']) {
+      for (const action of ['reminders', 'update', 'settings', 'import', 'create']) {
         const box = await button(action).boundingBox();
         assert.ok(box.x >= 0 && box.x + box.width <= 1020);
       }
@@ -474,6 +478,10 @@ try {
       );
       await page.screenshot({ path: path.join(evidence, 'toolbar-feedback-dark-minimum.png') });
       await page.keyboard.press('Escape');
+      await button('reminders').press('Enter');
+      await page.getByRole('heading', { name: '提醒', exact: true, level: 1 }).waitFor();
+      assert.equal(await button('reminders').getAttribute('aria-current'), 'page');
+      assert.equal((await records('reminders')).length, 0);
       assert.equal(
         await page.locator('vite-error-overlay, #webpack-dev-server-client-overlay').count(),
         0,

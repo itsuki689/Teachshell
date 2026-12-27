@@ -11,7 +11,7 @@ import {
 } from '../../shared/plan-mutations';
 import { upcomingReminders } from '../../shared/reminders';
 import { quickPlanValues } from '../../shared/schedule-quick-add';
-import { readToolbarActions } from '../../shared/toolbar';
+import { encodeToolbarSettings } from '../../shared/toolbar';
 import { buildSearchIndex, searchIndexes } from '../../shared/workspace-search';
 import { newID, sampleLibrary } from './samples';
 
@@ -174,7 +174,7 @@ export function createPreviewAPI(empty = false): DesktopAPI {
       change((draft) => Object.assign(draft, validateAppearancePatch(input)), guard),
     saveToolbarSettings: async (actions, guard) =>
       change((draft) => {
-        draft.toolbarSettings = { actions: readToolbarActions({ actions }) };
+        draft.toolbarSettings = encodeToolbarSettings(actions, draft.toolbarSettings);
       }, guard),
     reminderStatus: async () => ({
       supported: false,

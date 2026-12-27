@@ -74,8 +74,9 @@ async function fixture(t: { after(fn: () => Promise<void>): void }) {
   };
 }
 
-test('Swift toolbar raw-value schema, original defaults, six unique items and empty capsule', () => {
+test('toolbar defaults add the reminder bell without changing custom or empty legacy layouts', () => {
   assert.deepEqual(toolbarActions, [
+    'reminders',
     'update',
     'settings',
     'import',
@@ -87,13 +88,19 @@ test('Swift toolbar raw-value schema, original defaults, six unique items and em
     'homework',
     'pendingTasks',
   ]);
-  assert.deepEqual(readToolbarActions(undefined), ['update', 'settings', 'import', 'create']);
+  const legacy = ['update', 'settings', 'import', 'create'];
+  assert.deepEqual(readToolbarActions(undefined), ['reminders', ...legacy]);
+  assert.deepEqual(readToolbarActions({ actions: legacy }), ['reminders', ...legacy]);
+  assert.deepEqual(readToolbarActions({ actions: legacy.toReversed() }), legacy.toReversed());
+  assert.deepEqual(readToolbarActions(emptyLibrary().toolbarSettings), defaultToolbarActions);
   const defaults = readToolbarActions(undefined);
   defaults.reverse();
-  assert.deepEqual(defaultToolbarActions, ['update', 'settings', 'import', 'create']);
+  assert.deepEqual(defaultToolbarActions, ['reminders', ...legacy]);
   assert.deepEqual(readToolbarActions({ actions: [] }), []);
   const six = ['pendingTasks', 'schedule', 'import', 'favorites', 'homework', 'settings'];
   assert.deepEqual(readToolbarActions({ actions: six }), six);
+  assert.deepEqual(readToolbarActions({ actions: six, remindersIndex: 0 }), six);
+  assert.deepEqual(readToolbarActions({ actions: ['settings'], remindersIndex: 3 }), ['settings']);
   for (const invalid of [
     null,
     [],
@@ -103,11 +110,45 @@ test('Swift toolbar raw-value schema, original defaults, six unique items and em
     { actions: 'settings' },
     { actions: ['futureAction'] },
     { actions: ['settings', 'settings'] },
+    { actions: ['reminders'], remindersIndex: 1 },
+    { actions: legacy, remindersIndex: 6 },
+    { actions: legacy, remindersIndex: -1 },
+    { actions: legacy, remindersIndex: 1.5 },
+    { actions: legacy, remindersIndex: '0' },
     { actions: toolbarActions.slice(0, 7) },
     { actions: ['Settings'] },
     { actions: [0] },
   ])
     assert.throws(() => readToolbarActions(invalid));
+});
+
+test('legacy default toolbar gets the bell without rewriting the file and remembers removal on reopen', async (t) => {
+  const f = await fixture(t);
+  await f.repo.close();
+  const document = JSON.parse(await fs.readFile(f.index, 'utf8'));
+  const legacy = ['update', 'settings', 'import', 'create'];
+  document.toolbarSettings = { actions: legacy, futureSetting: true };
+  const bytes = JSON.stringify(document);
+  await fs.writeFile(f.index, bytes);
+  await f.reopen();
+  assert.deepEqual(readToolbarActions(f.repo.state.toolbarSettings), defaultToolbarActions);
+  assert.equal(await fs.readFile(f.index, 'utf8'), bytes);
+  for (const [actions, remindersIndex] of [
+    [legacy, null],
+    [[...legacy, 'schedule', 'reminders'], 5],
+    [['reminders'], 0],
+    [[], null],
+    [defaultToolbarActions, 0],
+  ] as const) {
+    await f.repo.saveToolbarSettings([...actions], f.repo.snapshot().revision);
+    await f.reopen();
+    assert.deepEqual(readToolbarActions(f.repo.state.toolbarSettings), actions);
+    assert.deepEqual(JSON.parse(await fs.readFile(f.index, 'utf8')).toolbarSettings, {
+      actions: actions.filter((action) => action !== 'reminders'),
+      remindersIndex,
+      futureSetting: true,
+    });
+  }
 });
 
 test('legacy index without toolbar key loads defaults without rewriting any index bytes', async (t) => {
@@ -145,7 +186,7 @@ test('toolbar custom order and empty capsule survive reopen while unknown fields
     await f.reopen();
     assert.deepEqual(f.repo.state, {
       ...before,
-      toolbarSettings: { ...(before.toolbarSettings as object), actions },
+      toolbarSettings: { ...(before.toolbarSettings as object), actions, remindersIndex: null },
     });
     assert.deepEqual((f.repo.state.toolbarSettings as Record<string, unknown>).futureVisualPolicy, {
       spacing: 12,

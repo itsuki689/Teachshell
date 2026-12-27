@@ -1,5 +1,5 @@
 /** Wire format deliberately matches Swift Codable. Preserve unknown fields on every edit. */
-import { readToolbarActions } from './toolbar.ts';
+import { defaultToolbarActions, encodeToolbarSettings, readToolbarActions } from './toolbar.ts';
 export type SwiftDate = number | string;
 export interface Course {
   id: string;
@@ -126,7 +126,7 @@ export function emptyLibrary(): LibraryState {
     accentColor: '#39786B',
     appearance: 'system',
     showCourseBorders: true,
-    toolbarSettings: { actions: ['update', 'settings', 'import', 'create'] },
+    toolbarSettings: encodeToolbarSettings(defaultToolbarActions),
     appearanceTransition: {
       isEnabled: true,
       direction: 'top',

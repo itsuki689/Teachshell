@@ -16,6 +16,7 @@ export type WorkspaceDialog =
   | { kind: 'task'; task?: StudyTask; initialDate?: string; initialCourseID?: string };
 
 const toolbarRoutes: Partial<Record<ToolbarRequest, string>> = {
+  reminders: 'reminders',
   allMaterials: 'all',
   favorites: 'favorites',
   recent: 'recent',

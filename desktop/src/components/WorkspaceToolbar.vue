@@ -74,7 +74,13 @@ async function activateToolbarAction(action: ToolbarAction) {
     return;
   }
   if (!(await props.activate(action))) return;
-  if (action === 'settings') {
+  if (action === 'reminders') {
+    animate(
+      artwork(action),
+      [0, -16, 12, -6, 0].map((angle) => ({ transform: `rotate(${angle}deg)` })),
+      360,
+    );
+  } else if (action === 'settings') {
     animate(artwork(action), [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], 420);
   } else if (action === 'import') {
     animate(
@@ -207,6 +213,7 @@ onUnmounted(() => {
       :aria-haspopup="action === 'create' ? 'menu' : undefined"
       :aria-expanded="action === 'create' ? menu : undefined"
       :aria-pressed="action === 'settings' ? store.route === 'settings' : undefined"
+      :aria-current="action === 'reminders' && store.route === 'reminders' ? 'page' : undefined"
       :aria-busy="action === 'update' ? pendingUpdate : undefined"
       :disabled="!store.snapshot || !!store.busy || (action === 'update' && pendingUpdate)"
       @click="activateToolbarAction(action)"
@@ -291,6 +298,10 @@ onUnmounted(() => {
   transform: none;
   background: var(--selection);
 }
+.workspace-shortcuts > button[aria-current='page'] {
+  color: var(--accent-on-surface);
+  background: var(--selection);
+}
 .toolbar-artwork {
   display: flex;
   align-items: center;
@@ -298,6 +309,9 @@ onUnmounted(() => {
   width: 20px;
   height: 20px;
   pointer-events: none;
+}
+.toolbar-artwork[data-toolbar-artwork='reminders'] {
+  transform-origin: 50% 16%;
 }
 .toolbar-artwork[data-toolbar-artwork='create'] {
   transition-property: transform;

@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Repository } from '../electron/services/storage/repository.ts';
+import { readToolbarActions } from '../shared/toolbar.ts';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const executable = process.env.TEACHSHELF_EXECUTABLE;
 if (executable && !path.isAbsolute(executable))
@@ -21,7 +22,8 @@ let app, page;
 const steps = [],
   errors = [],
   warnings = [];
-const defaults = ['update', 'settings', 'import', 'create'];
+const original = ['update', 'settings', 'import', 'create'];
+const defaults = ['reminders', ...original];
 const snapshot = () => page.evaluate(() => window.teachshelf.snapshot());
 const toolbar = () => page.locator('.workspace-shortcuts');
 const settings = () => page.locator('.toolbar-settings');
@@ -61,7 +63,7 @@ async function waitActions(expected) {
       ) === JSON.stringify(expected),
     expected,
   );
-  assert.deepEqual((await snapshot()).state.toolbarSettings.actions, expected);
+  assert.deepEqual(readToolbarActions((await snapshot()).state.toolbarSettings), expected);
 }
 async function openSettings() {
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
@@ -78,13 +80,14 @@ async function closeDialog(title) {
 }
 async function replaceActions(actions) {
   await openSettings();
-  let current = (await snapshot()).state.toolbarSettings.actions;
+  let current = readToolbarActions((await snapshot()).state.toolbarSettings);
   while (current.length) {
     await settings().locator('.toolbar-selected li').first().getByRole('button').last().click();
     current = current.slice(1);
     await waitActions(current);
   }
   const titles = {
+    reminders: '提醒',
     update: '刷新当前页面',
     settings: '设置',
     import: '导入资料',
@@ -107,7 +110,7 @@ async function replaceActions(actions) {
 try {
   await launch();
   await check(
-    'Shipped page identity, nonblank layout, isolated renderer and original four toolbar actions',
+    'Shipped page identity, nonblank layout, isolated renderer and default toolbar actions',
     async () => {
       assert.match(await page.title(), /Teachshell|课屿/);
       assert.match(page.url(), /^file:.*\/dist\/index.html$/);
@@ -121,6 +124,7 @@ try {
         'undefined',
       ]);
       await waitActions(defaults);
+      assert.equal(await button('reminders').locator('[data-symbol="bell"]').count(), 1);
       assert.equal(await page.locator('.titlebar [data-symbol="refresh"]').count(), 1);
       assert.equal(await page.getByRole('button', { name: '同步文件', exact: true }).count(), 0);
       assert.equal(await page.locator('.titlebar .lucide-refresh-cw').count(), 0);
@@ -164,20 +168,28 @@ try {
     },
   );
   await check(
-    'Settings adds two actions, enforces maximum six, then reorders and removes real persisted shortcuts',
+    'Reminder bell navigates, supports reordering and removal, and counts toward the six-action limit',
     async () => {
+      await button('reminders').click();
+      await page.getByRole('heading', { name: '提醒', exact: true, level: 1 }).waitFor();
+      assert.equal(await button('reminders').getAttribute('aria-current'), 'page');
       await button('settings').click();
       await page.getByRole('tab', { name: '顶栏', exact: true }).click();
       await settings().getByRole('heading', { name: '自定义顶栏' }).waitFor();
-      await settings().getByRole('button', { name: '添加计划', exact: true }).click();
-      await waitActions([...defaults, 'schedule']);
+      assert.equal(await button('reminders').getAttribute('aria-current'), null);
+      await settings().getByRole('button', { name: '下移提醒', exact: true }).click();
+      await waitActions(['update', 'reminders', 'settings', 'import', 'create']);
+      await settings().getByRole('button', { name: '移除提醒', exact: true }).click();
+      await waitActions(original);
+      await settings().getByRole('button', { name: '添加提醒', exact: true }).click();
+      await waitActions([...original, 'reminders']);
       await settings().getByRole('button', { name: '添加收藏', exact: true }).click();
-      await waitActions([...defaults, 'schedule', 'favorites']);
+      await waitActions([...original, 'reminders', 'favorites']);
       assert.equal(await settings().locator('.toolbar-available button:not(:disabled)').count(), 0);
       await settings().getByRole('button', { name: '上移收藏', exact: true }).click();
-      await waitActions([...defaults, 'favorites', 'schedule']);
+      await waitActions([...original, 'favorites', 'reminders']);
       await settings().getByRole('button', { name: '移除刷新当前页面', exact: true }).click();
-      await waitActions(['settings', 'import', 'create', 'favorites', 'schedule']);
+      await waitActions(['settings', 'import', 'create', 'favorites', 'reminders']);
       await page.screenshot({ path: path.join(evidence, 'teachshell-toolbar-settings.png') });
     },
   );
@@ -187,10 +199,10 @@ try {
       const before = await snapshot();
       await app.close();
       await launch();
-      await waitActions(['settings', 'import', 'create', 'favorites', 'schedule']);
+      await waitActions(['settings', 'import', 'create', 'favorites', 'reminders']);
       await openSettings();
       await settings().getByRole('button', { name: '移除收藏', exact: true }).click();
-      await waitActions(['settings', 'import', 'create', 'schedule']);
+      await waitActions(['settings', 'import', 'create', 'reminders']);
       const rejected = await page.evaluate(
         async (guard) => {
           try {
@@ -203,7 +215,7 @@ try {
         { root: before.root, revision: before.revision },
       );
       assert.match(rejected, /资料库.*变化/);
-      await waitActions(['settings', 'import', 'create', 'schedule']);
+      await waitActions(['settings', 'import', 'create', 'reminders']);
     },
   );
   await check(
