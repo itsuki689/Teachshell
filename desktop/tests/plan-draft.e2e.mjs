@@ -40,6 +40,12 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.waitForSelector('.app-body');
+  if (process.env.TEACHSHELL_BACKGROUND_TEST === '1' && !process.env.TEACHSHELF_EXECUTABLE) {
+    const hidden = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().every((win) => !win.isVisible() && !win.isFocused()),
+    );
+    assert.ok(hidden, 'Background tests must leave the desktop alone');
+  }
   const button = (name, parent = page) => parent.getByRole('button', { name, exact: true });
   const dialog = (name) => page.getByRole('dialog', { name, exact: true });
   const discard = dialog('丢弃未保存的计划修改？');

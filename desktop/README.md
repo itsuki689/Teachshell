@@ -36,6 +36,12 @@ npm start
 
 运行 `npm run test:browser` 会独立启动本机临时服务和无窗口 Chromium，结束时自动关闭。它无需事先启动预览或 Electron，会检查 1260×800 和 1020×680 下的控件可点击范围、弹窗焦点、未保存草稿、深色对比度、计划与作业交互以及导入等待提示。[测试脚本](tests/browser.e2e.mjs)将截图保存到 `test-results/browser/`，也可用 `TEACHSHELF_SCREENSHOT_DIR` 指定目录。
 
+### 桌面桥接后台测试
+
+改动 IPC、本地文件预览或原生交互时，运行 `npm run test:background`。该命令先构建源码，再用独立临时资料库和隐藏的 Electron 窗口串行运行[指定套件](scripts/test-e2e.mjs)。它能验证真实的文件读写、PDF、音频分段请求、预览协议和界面更新。课表 JSON 测试会模拟系统文件选择和导入确认，操作真实的导入流程。隐藏模式仅对设置了测试目录的非打包应用生效。
+
+完整 `npm run test:e2e` 和 `npm run test:packaged` 仍会打开窗口。涉及系统菜单、窗口激活、Quick Look 或通知时，应留出前台验证时间。Linux 下隐藏窗口测试仍需桌面会话或 Xvfb。
+
 ## 源码导览
 
 下列路径都相对于 `desktop/`。排查一次界面操作时，可从 Vue 组件沿 `window.teachshelf` 进入 [preload](electron/preload/index.ts)，再到对应的主进程处理器和服务。

@@ -67,14 +67,33 @@ if (!process.env.TEACHSHELF_EXECUTABLE)
     'website-plugin-access.e2e.mjs',
     'external-runtime.e2e.mjs',
   );
+// Only opt in suites that never raise/focus a native window, invoke a system
+// chooser without a stub, or require the foreground application's shortcuts.
+const background = process.argv.includes('--background');
+const backgroundSuites = [
+  'plan-draft',
+  'media-preview',
+  'material-tree',
+  'today',
+  'assignments',
+  'page-layout',
+  'controls-parity',
+  'schedule-workspace',
+  'sidebar-interactions',
+  'toolbar-feedback',
+].map((name) => name + '.e2e.mjs');
+if (background && process.env.TEACHSHELF_EXECUTABLE)
+  throw new Error('Background tests require a source build. Unset TEACHSHELF_EXECUTABLE.');
 const failed = [];
-for (const test of tests) {
+for (const test of background ? backgroundSuites : tests) {
   console.log('SUITE', test);
   const code = await new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [path.join(root, 'tests', test)], {
       cwd: root,
       stdio: 'inherit',
-      env: process.env,
+      env: background
+        ? { ...process.env, TEACHSHELL_BACKGROUND_TEST: '1', TEACHSHELF_DEV_URL: '' }
+        : process.env,
       timeout: 300_000,
       killSignal: 'SIGKILL',
     });

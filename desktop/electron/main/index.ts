@@ -36,6 +36,10 @@ import { MCPServer } from '../services/mcp/server.ts';
 import type { ToolProvider } from '../services/mcp/tools.ts';
 import { createRepositoryTools } from '../services/mcp/repository-tools.ts';
 const testRoot = process.env.TEACHSHELF_TEST_ROOT;
+// Isolated source tests can drive the real IPC and renderer without presenting a window.
+const backgroundTest =
+  !app.isPackaged && !!testRoot && process.env.TEACHSHELL_BACKGROUND_TEST === '1';
+if (backgroundTest && process.platform === 'darwin') app.setActivationPolicy('prohibited');
 app.setName(encryptionApplicationName);
 app.setAboutPanelOptions({ applicationName: productName });
 if (process.platform === 'win32') app.setAppUserModelId(applicationID);
@@ -545,6 +549,7 @@ async function start() {
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
+      backgroundThrottling: !backgroundTest,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -590,7 +595,7 @@ async function start() {
   installIPC();
   menu();
   await mainWindow.loadURL(rendererURL);
-  mainWindow.show();
+  if (!backgroundTest) mainWindow.show();
   await watch();
   try {
     await startMCP();
@@ -602,6 +607,7 @@ async function start() {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => {
+    if (backgroundTest) return;
     mainWindow?.show();
     mainWindow?.focus();
   });
