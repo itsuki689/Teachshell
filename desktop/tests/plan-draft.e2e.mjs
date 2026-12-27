@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { _electron } from 'playwright';
 import electron from 'electron';
 import { Repository } from '../electron/services/storage/repository.ts';
+import { accentPresets } from '../shared/appearance.ts';
 import { jumpScheduleDate } from './schedule-ui.mjs';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -65,10 +66,22 @@ try {
     await page.keyboard.press('Escape');
     await courseDiscard.waitFor({ state: 'detached' });
     assert.equal(await field.inputValue(), '尚未保存');
+    const palette = editor.getByRole('group', { name: '课程预设颜色' });
+    const picker = editor.getByLabel('课程颜色', { exact: true });
+    assert.deepEqual(
+      await palette.getByRole('button').evaluateAll((nodes) => nodes.map((node) => node.title)),
+      accentPresets.map(([label]) => label),
+    );
+    assert.ok(await palette.evaluate((el) => el.scrollWidth <= el.clientWidth));
+    await button('鸢尾紫', palette).click();
+    assert.equal(await picker.inputValue(), '#8058a1');
+    assert.equal(await button('鸢尾紫', palette).getAttribute('aria-pressed'), 'true');
     if (editing) {
+      await field.fill(original);
       await button('归档课程', editor).click();
       await button('取消', courseDiscard).click();
-      await field.fill(original);
+      await picker.fill('#39786b');
+      assert.equal(await button('松柏绿', palette).getAttribute('aria-pressed'), 'true');
       await button('取消', editor).click();
     } else {
       await button('取消', editor).click();

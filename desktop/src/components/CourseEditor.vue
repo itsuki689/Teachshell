@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
+import { Check } from 'lucide-vue-next';
 import type { Snapshot } from '../../shared/api';
+import { accentPresets, normalizeHex } from '../../shared/appearance';
 import type { Course } from '../../shared/model';
 import { useLibrary } from '../stores/library';
 import { useUnsavedCloseGuard } from '../composables/useUnsavedCloseGuard';
@@ -13,10 +15,12 @@ const form = reactive({
   name: props.course?.name ?? '',
   semester: props.course?.semester ?? '',
   teacher: props.course?.teacher ?? '',
-  colorHex: props.course?.colorHex ?? '#39786B',
+  colorHex: props.course?.colorHex ?? accentPresets[0][1],
 });
-const initial = JSON.stringify(form);
-const dirty = computed(() => JSON.stringify(form) !== initial);
+const color = computed(() => normalizeHex(form.colorHex));
+const draft = computed(() => JSON.stringify({ ...form, colorHex: color.value }));
+const initial = draft.value;
+const dirty = computed(() => draft.value !== initial);
 const saving = ref(false);
 useUnsavedCloseGuard(() => dirty.value || saving.value);
 async function mayDiscard() {
@@ -92,7 +96,25 @@ async function remove() {
             placeholder="仅用于库内筛选" /></label
         ><label>教师<input v-model="form.teacher" placeholder="教师姓名" /></label>
       </div>
-      <label class="color-field">课程颜色<input type="color" v-model="form.colorHex" /></label>
+      <div class="course-color">
+        <label class="color-field">
+          课程颜色<input type="color" v-model="form.colorHex" title="自定义课程颜色" />
+        </label>
+        <div role="group" aria-label="课程预设颜色" class="course-presets">
+          <button
+            v-for="[name, hex] in accentPresets"
+            :key="hex"
+            type="button"
+            :title="name"
+            :aria-label="name"
+            :aria-pressed="color === hex"
+            :style="{ background: hex }"
+            @click="form.colorHex = hex"
+          >
+            <Check v-if="color === hex" :size="16" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
       <div class="dialog-actions">
         <template v-if="course"
           ><button type="button" class="danger-text" @click="remove">删除课程</button
@@ -105,3 +127,24 @@ async function remove() {
     </form></Modal
   >
 </template>
+
+<style scoped>
+.course-color {
+  display: grid;
+  gap: 10px;
+}
+.course-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(24px, 1fr));
+  gap: 8px;
+}
+.course-presets button {
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  color: white;
+}
+.course-presets button:hover {
+  box-shadow: inset 0 0 0 2px #fff6;
+}
+</style>
