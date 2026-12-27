@@ -104,7 +104,8 @@ try {
   if ((await hash(path.join(target, 'Contents/Resources/app.asar'))) !== expected)
     throw new Error('Installed application checksum mismatch');
   await registerApp(target);
-  await exec('/usr/bin/open', ['-a', target]);
+  // Reopen for verification without switching away from the user's current app.
+  await exec('/usr/bin/open', ['-g', '-a', target, '--args', '--teachshell-after-install']);
   let pids = [];
   for (let i = 0; i < 30; i++) {
     await new Promise((resolve) => setTimeout(resolve, 1000));

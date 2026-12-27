@@ -595,7 +595,13 @@ async function start() {
   installIPC();
   menu();
   await mainWindow.loadURL(rendererURL);
-  if (!backgroundTest) mainWindow.show();
+  if (
+    process.platform === 'darwin' &&
+    app.isPackaged &&
+    process.argv.includes('--teachshell-after-install')
+  )
+    mainWindow.showInactive();
+  else if (!backgroundTest) mainWindow.show();
   await watch();
   try {
     await startMCP();
