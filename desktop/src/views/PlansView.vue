@@ -303,6 +303,10 @@ defineExpose({
 .plan-columns > span:first-child {
   white-space: nowrap;
 }
+.plan-columns > span:last-child {
+  text-align: right;
+  padding-right: 6px;
+}
 .plan-list-workspace .workspace-header {
   flex-wrap: wrap;
 }

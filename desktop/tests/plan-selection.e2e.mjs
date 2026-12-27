@@ -139,12 +139,17 @@ try {
           const geometry = await page.locator('.plan-list-workspace').evaluate((workspace) => {
             const header = workspace.querySelector('.workspace-header');
             const list = workspace.querySelector('.plans-scroll');
+            const actionLabel = document.createRange();
+            actionLabel.selectNodeContents(
+              workspace.querySelector('.plan-columns > span:last-child'),
+            );
             const controls = [...header.querySelectorAll('button')].map((node) =>
               node.getBoundingClientRect().toJSON(),
             );
             return {
               header: header.getBoundingClientRect().toJSON(),
               controls,
+              actionLabelRight: actionLabel.getBoundingClientRect().right,
               overflow: list.scrollWidth - list.clientWidth,
               rows: [...workspace.querySelectorAll('.plan-row')].map((row) => ({
                 checkbox: row.querySelector('input').getBoundingClientRect().toJSON(),
@@ -168,6 +173,10 @@ try {
               'Completion circle never touches title',
             );
             row.columns.forEach((x, index) => assert.ok(Math.abs(x - geometry.columns[index]) < 1));
+            assert.ok(
+              Math.abs(row.actions.at(-1).right - geometry.actionLabelRight) <= 8,
+              'Action heading aligns with the rightmost icon even when a history action is present',
+            );
             row.actions.forEach((button, index, actions) => {
               assert.equal(button.top, actions[0].top, 'Row actions do not wrap at minimum width');
               if (index) assert.ok(button.left >= actions[index - 1].right);
