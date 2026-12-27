@@ -9,6 +9,7 @@ import {
   Trash2,
   Eye,
   Puzzle,
+  ScanSearch,
 } from 'lucide-vue-next';
 import { pluginActionLimits } from '../../plugin-sdk/contracts';
 export type MaterialAction =
@@ -20,7 +21,9 @@ const menu = ref<HTMLElement>();
 let previous: HTMLElement | null = null;
 const actions: { value: MaterialAction; label: string; icon: typeof Copy; single?: boolean }[] = [
   { value: 'open', label: '用系统应用打开', icon: ExternalLink, single: true },
-  ...(mac ? [{ value: 'quickLook' as const, label: '快速查看', icon: Eye, single: true }] : []),
+  ...(mac
+    ? [{ value: 'quickLook' as const, label: '快速查看', icon: ScanSearch, single: true }]
+    : []),
   { value: 'preview', label: '预览', icon: Eye, single: true },
   { value: 'reveal', label: '在文件管理器中显示', icon: FolderOpen, single: true },
   { value: 'copy', label: '复制文件', icon: Copy },
@@ -95,6 +98,7 @@ onUnmounted(() => {
     >
       <component :is="action.icon" :size="15" /><span>{{ action.label }}</span
       ><small v-if="action.value === 'copy'">{{ mac ? '⌘C' : 'Ctrl+C' }}</small>
+      <small v-if="action.value === 'quickLook'" aria-hidden="true">⌘Y</small>
     </button>
     <button
       v-if="hasPluginActions"
