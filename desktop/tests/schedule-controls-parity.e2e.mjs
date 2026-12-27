@@ -128,6 +128,20 @@ try {
   });
   await page.locator('.sidebar').getByRole('button', { name: '计划', exact: true }).click();
   await jump('2026-11-16');
+  await check('Week filters leave a readable gap after each checkbox', async () => {
+    const gaps = await page.locator('.schedule-kind-toggles label').evaluateAll((labels) =>
+      labels.map((label) => {
+        const text = document.createRange();
+        text.selectNodeContents(label.lastChild);
+        return (
+          text.getBoundingClientRect().left -
+          label.querySelector('input').getBoundingClientRect().right
+        );
+      }),
+    );
+    assert.equal(gaps.length, 2);
+    assert.ok(gaps.every((gap) => gap >= 5));
+  });
   await check(
     'Sidebar minute edges and whole-event moves commit only the selected recurrence',
     async () => {
