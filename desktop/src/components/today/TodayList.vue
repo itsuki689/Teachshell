@@ -156,7 +156,6 @@ async function toggle(plan: PlanOccurrence) {
               </span>
               <span v-if="event.meeting && details" class="subtitle">{{ details }}</span>
             </span>
-            <ChevronRight v-if="!event.plan?.task.completionRequired" :size="15" class="chevron" />
           </button>
           <button
             v-if="courseID"
@@ -185,6 +184,14 @@ async function toggle(plan: PlanOccurrence) {
             @click="toggle(event.plan)"
           >
             <CircleCheck v-if="event.completed" :size="19" /><Circle v-else :size="19" />
+          </button>
+          <button
+            v-else
+            class="toggle"
+            :aria-label="'查看详情 ' + event.title"
+            @click="emit('open', event)"
+          >
+            <ChevronRight :size="15" />
           </button>
         </div>
         <p
@@ -298,11 +305,12 @@ h2 svg,
   min-width: 0;
   flex: 1;
 }
-.chevron,
-.toggle {
-  color: var(--muted);
+.entry > .toggle:not(.submit) {
+  flex: 0 0 34px;
+  height: 34px;
 }
 .toggle {
+  color: var(--muted);
   padding: 7px;
 }
 .done strong {
