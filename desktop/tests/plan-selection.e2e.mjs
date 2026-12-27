@@ -8,6 +8,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Repository } from '../electron/services/storage/repository.ts';
+import { openWorkspace } from './workspace-navigation.mjs';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-plan-select-')));
 const evidence = process.env.TEACHSHELF_SCREENSHOT_DIR || root;
@@ -124,10 +125,7 @@ try {
             .getByRole('button', { name: '完成', exact: true })
             .click();
           await page.waitForFunction(() => !document.querySelector('.modal-backdrop'));
-          await page
-            .locator('.sidebar')
-            .getByRole('button', { name: '待完成计划', exact: true })
-            .click();
+          await openWorkspace(page, '待完成计划');
         }
         for (const width of [1260, 1020]) {
           const contentWidth = await app.evaluate(({ BrowserWindow }, width) => {

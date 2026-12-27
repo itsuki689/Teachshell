@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { _electron } from 'playwright';
 import electron from 'electron';
 import { Repository } from '../electron/services/storage/repository.ts';
+import { openWorkspace } from './workspace-navigation.mjs';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-assignments-')));
@@ -146,7 +147,7 @@ try {
   await editor.getByLabel('计划名称', { exact: true }).fill('实验设计');
   await button('保存', editor).click();
   await row('实验设计').waitFor();
-  await button('待完成计划').click();
+  await openWorkspace(page, '待完成计划');
   const list = page.locator('.plan-list-workspace');
   await button('标记已提交 微分练习', list).click();
   await button('取消', confirm).click();

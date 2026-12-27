@@ -9,6 +9,7 @@ import electron from 'electron';
 import { Repository } from '../electron/services/storage/repository.ts';
 import { dateMs } from '../shared/model.ts';
 import { waitForState } from './wait-for-state.mjs';
+import { openWorkspace } from './workspace-navigation.mjs';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-deadlines-')));
@@ -41,7 +42,6 @@ try {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.locator('.app-body').waitFor();
   const button = (name, scope = page) => scope.getByRole('button', { name, exact: true });
-  const sidebar = page.locator('.sidebar');
   const dialog = page.getByRole('dialog', { name: '编辑计划', exact: true });
   const mode = dialog.getByLabel('截止提醒', { exact: true });
   const minutes = dialog.getByLabel('提前分钟数', { exact: true });
@@ -67,7 +67,7 @@ try {
       enabled,
     );
   };
-  await button('待完成计划', sidebar).click();
+  await openWorkspace(page, '待完成计划');
   assert.deepEqual(await times(), [due - 30 * 60000]);
   await edit('inherit');
   await mode.selectOption('before');
@@ -83,7 +83,7 @@ try {
   }
   await save(47);
   assert.deepEqual(await times(), [due - 47 * 60000]);
-  await button('提醒', sidebar).click();
+  await openWorkspace(page, '提醒');
   await page
     .locator('.reminder-upcoming')
     .getByText(/单独设置.*47 分钟后截止/)
@@ -91,17 +91,17 @@ try {
   assert.equal(await page.locator('.reminder-rule').count(), 3);
   await toggle(false);
   assert.deepEqual(await times(), []);
-  await button('待完成计划', sidebar).click();
+  await openWorkspace(page, '待完成计划');
   await edit('before');
   assert.equal(await minutes.inputValue(), '47');
   await dialog.getByText(/提醒已暂停/).waitFor();
   await mode.selectOption('at');
   await save(0);
   assert.deepEqual(await times(), []);
-  await button('提醒', sidebar).click();
+  await openWorkspace(page, '提醒');
   await toggle(true);
   assert.deepEqual(await times(), [due]);
-  await button('待完成计划', sidebar).click();
+  await openWorkspace(page, '待完成计划');
   await edit('at');
   await mode.selectOption('off');
   await save('off');

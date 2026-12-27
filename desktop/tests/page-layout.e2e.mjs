@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { selectTimetableJSON } from './schedule-ui.mjs';
+import { openWorkspace } from './workspace-navigation.mjs';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-layout-'));
 const evidence = process.env.TEACHSHELF_SCREENSHOT_DIR || path.join(root, 'screenshots');
@@ -15,7 +16,7 @@ const errors = [],
   checks = [];
 let app, page;
 const button = (name) => page.getByRole('button', { name, exact: true });
-const nav = (name) => page.locator('.sidebar').getByRole('button', { name, exact: true }).click();
+const nav = (name) => openWorkspace(page, name);
 async function check(name, fn) {
   await fn();
   checks.push(name);
@@ -135,13 +136,15 @@ try {
       assert.equal((await courseEditor.boundingBox()).width, 460);
       await capture('course-editor');
       await courseEditor.getByRole('button', { name: '取消', exact: true }).click();
+      await nav('全部资料');
       for (const name of ['我的收藏', '最近打开', '未分类']) {
         await nav(name);
+        await page.getByRole('heading', { name, exact: true }).waitFor();
         await capture(name);
       }
     },
   );
-  await check('Sidebar shortcuts share title and subtitle geometry', shortcutHeadings);
+  await check('Workspaces share title and subtitle geometry', shortcutHeadings);
   await check(
     'All seven settings tabs expose one category and retain real model edits across tabs',
     async () => {
@@ -176,11 +179,12 @@ try {
   await check(
     'Homework columns display filesystem metadata and search filters real imported files',
     async () => {
-      await nav('作业文件夹');
+      await nav('作业中心');
       await page
         .getByRole('dialog', { name: '丢弃未保存的设置？', exact: true })
         .getByRole('button', { name: '丢弃修改', exact: true })
         .click();
+      await button('作业文件夹').click();
       await page.getByLabel('作业所属课程').selectOption(course.id);
       await button('导入文件').click();
       await page.locator('.homework-entry').filter({ hasText: '课堂笔记.txt' }).waitFor();

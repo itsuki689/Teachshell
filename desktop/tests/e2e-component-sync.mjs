@@ -7,6 +7,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openWorkspace } from './workspace-navigation.mjs';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const executable = process.env.TEACHSHELF_EXECUTABLE;
 if (executable && !path.isAbsolute(executable)) throw new Error('Executable path must be absolute');
@@ -172,7 +173,7 @@ try {
     },
     [a, b],
   );
-  await page.locator('.sidebar').getByRole('button', { name: '作业文件夹', exact: true }).click();
+  await openWorkspace(page, '作业文件夹');
   await page.getByLabel('作业所属课程', { exact: true }).selectOption(a.id);
   await page.getByRole('button', { name: '重命名 共同作业目录', exact: true }).waitFor();
   await check('Homework switch clears old rows before the new course listing returns', async () => {

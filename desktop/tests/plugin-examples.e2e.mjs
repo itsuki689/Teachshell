@@ -58,14 +58,15 @@ async function installSignedPackage(file, manifest) {
 
 async function testPluginSettingsShortcut() {
   await appearance('light', 1260, 800);
-  const row = page.getByRole('navigation', { name: '工作区', exact: true });
-  const entry = row.getByRole('button', { name: '插件设置', exact: true });
+  const sidebar = page.locator('.sidebar');
+  const row = sidebar.getByRole('navigation', { name: '工作区', exact: true });
+  const assistant = sidebar.getByRole('button', { name: 'AI 助手', exact: true });
+  const entry = sidebar.getByRole('button', { name: '插件设置', exact: true });
   const buttons = row.getByRole('button');
-  const normal = ['计划', '提醒', 'AI 助手'];
-  assert.deepEqual(
-    (await buttons.allTextContents()).map((label) => label.trim()),
-    normal,
-  );
+  const normal = ['今日', '资料', '计划', '作业'];
+  const labels = async () => (await buttons.allTextContents()).map((label) => label.trim());
+  assert.deepEqual(await labels(), normal);
+  await assistant.waitFor();
   const base = path.join(examples, 'plugin-settings-shortcut');
   const manifest = JSON.parse(await fs.readFile(path.join(base, 'manifest.json'), 'utf8'));
   const file = path.join(base, manifest.id + '-' + manifest.version + '.teachshell-plugin');
@@ -77,20 +78,18 @@ async function testPluginSettingsShortcut() {
   assert.equal(await entry.count(), 0);
   await grant(manifest, manifest.permissions);
   await entry.waitFor();
-  assert.deepEqual(
-    (await buttons.allTextContents()).map((label) => label.trim()),
-    [...normal, '插件设置'],
-  );
+  assert.deepEqual(await labels(), normal);
 
   const resize = page.getByRole('separator', { name: '调整侧栏宽度' });
   async function checkLabelMargins() {
     const margins = await row.evaluate((nav) => {
-      const sidebar = nav.closest('.sidebar').getBoundingClientRect();
-      const labels = document.createRange();
-      labels.selectNodeContents(nav.firstElementChild.lastChild);
-      const left = labels.getBoundingClientRect().left - sidebar.left;
-      labels.selectNodeContents(nav.lastElementChild.lastChild);
-      return [left, sidebar.right - labels.getBoundingClientRect().right];
+      const pane = nav.closest('.sidebar');
+      const start = pane.getBoundingClientRect().left + pane.clientLeft;
+      const range = document.createRange();
+      range.selectNodeContents(nav.firstElementChild.querySelector('span'));
+      const left = range.getBoundingClientRect().left - start;
+      range.selectNodeContents(nav.lastElementChild.querySelector('span'));
+      return [left, start + pane.clientWidth - range.getBoundingClientRect().right];
     });
     assert.ok(Math.abs(margins[0] - margins[1]) < 1, `Unbalanced label margins: ${margins}`);
   }
@@ -106,11 +105,18 @@ async function testPluginSettingsShortcut() {
     assert.ok(
       Math.max(...boxes.map((box) => box.width)) - Math.min(...boxes.map((box) => box.width)) <= 1,
     );
+    const top = await row.boundingBox();
+    const ai = await assistant.boundingBox();
+    const courses = await sidebar.locator('.course-list').boundingBox();
+    const plugin = await entry.boundingBox();
+    assert.ok(ai.y >= top.y + top.height && ai.width > boxes[0].width * 3);
+    assert.ok(plugin.y >= courses.y + courses.height && plugin.y > ai.y);
+    assert.ok(await entry.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
     await checkLabelMargins();
   }
   // Simulate a narrower fallback font without depending on the runner's installed fonts.
   const narrow = await page.addStyleTag({
-    content: '.paired-nav button { letter-spacing: -2.75px; }',
+    content: '.workspace-actions button { letter-spacing: -2.75px; }',
   });
   try {
     await page.evaluate(
@@ -137,7 +143,7 @@ async function testPluginSettingsShortcut() {
   if (evidence) {
     await fs.mkdir(evidence, { recursive: true });
     await page.locator('.appearance-curtain').waitFor({ state: 'hidden' });
-    await row.screenshot({ path: path.join(evidence, 'plugin-settings-shortcut.png') });
+    await sidebar.screenshot({ path: path.join(evidence, 'plugin-settings-shortcut.png') });
     await page.screenshot({ path: path.join(evidence, 'plugin-settings-manager.png') });
   }
   await page.getByRole('tab', { name: 'AI 助手', exact: true }).click();
@@ -187,7 +193,8 @@ async function testPluginSettingsShortcut() {
   assert.equal(await entry.locator('svg').innerHTML(), defaultIcon);
   await card.getByRole('button', { name: '停用' + manifest.name }).click();
   await entry.waitFor({ state: 'detached' });
-  assert.equal(await buttons.count(), 3);
+  assert.deepEqual(await labels(), normal);
+  await assistant.waitFor();
   console.log(
     'PASS signed shortcut opens the catalog, keeps its icon setting independent, and supports revocation and disable',
   );

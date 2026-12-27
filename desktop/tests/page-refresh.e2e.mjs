@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Repository } from '../electron/services/storage/repository.ts';
+import { openWorkspace } from './workspace-navigation.mjs';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-refresh-')));
@@ -113,10 +114,7 @@ try {
     'Homework refresh reads new files inside the selected subdirectory without resetting its search',
     async () => {
       await page.evaluate(() => window.teachshelf.createHomeworkFolder(undefined, '', '子目录'));
-      await page
-        .locator('.sidebar')
-        .getByRole('button', { name: '作业文件夹', exact: true })
-        .click();
+      await openWorkspace(page, '作业文件夹');
       await page.getByRole('button', { name: '子目录', exact: true }).dblclick();
       await idle();
       const listing = await page.evaluate(() =>

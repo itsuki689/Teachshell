@@ -16,6 +16,7 @@ import {
   selectTimetableJSON,
   planDateTime,
 } from './schedule-ui.mjs';
+import { openWorkspace } from './workspace-navigation.mjs';
 async function closePlanList() {
   const list = page.getByRole('dialog', { name: '计划列表', exact: true });
   if (await list.isVisible()) {
@@ -319,7 +320,7 @@ try {
     },
   );
   await check('Create plan and mark completed through visible controls', async () => {
-    await page.locator('.paired-nav').getByRole('button', { name: '计划', exact: true }).click();
+    await openWorkspace(page, '计划');
     if (await page.getByRole('button', { name: '计划列表视图', exact: true }).isVisible())
       await page.getByRole('button', { name: '计划列表视图', exact: true }).click();
     await page.getByRole('button', { name: '新建计划', exact: true }).first().click();
@@ -567,7 +568,7 @@ try {
         .click();
       await until((s) => s.tasks.some((t) => t.title === 'UI兼容计划' && t.cancelledAt == null));
       await closePlanList();
-      await page.getByRole('button', { name: '待完成计划', exact: true }).click();
+      await openWorkspace(page, '待完成计划');
       assert.equal(
         await page
           .locator('.plans-workspace')
@@ -698,7 +699,7 @@ try {
       assert.equal(await page.evaluate(() => window.teachshelf.importTimetable()), null);
       assert.equal((await snapshot()).revision, before.revision);
       await selectTimetableJSON(app, fixture);
-      await page.locator('.paired-nav').getByRole('button', { name: '计划', exact: true }).click();
+      await openWorkspace(page, '计划');
       if (await page.getByRole('button', { name: '查看课表', exact: true }).isVisible())
         await page.getByRole('button', { name: '查看课表', exact: true }).click();
       await page.getByRole('button', { name: '导入课表 JSON', exact: true }).first().click();
@@ -868,7 +869,7 @@ try {
   await check(
     'Homework workspace creates directories, imports and renames actual files',
     async () => {
-      await page.getByRole('button', { name: '作业文件夹', exact: true }).click();
+      await openWorkspace(page, '作业文件夹');
       await page.getByLabel('作业所属课程', { exact: true }).selectOption(second.id);
       await page.getByRole('button', { name: '新建文件夹', exact: true }).click();
       const folder = page.getByRole('dialog', { name: '新建作业文件夹' });

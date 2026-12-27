@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { swiftSeconds } from '../shared/plans.ts';
 import { selectTimetableJSON } from './schedule-ui.mjs';
+import { openWorkspace } from './workspace-navigation.mjs';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const executable = process.env.TEACHSHELF_EXECUTABLE;
 if (executable && !path.isAbsolute(executable))
@@ -123,7 +124,7 @@ try {
         app,
         path.join(desktop, 'tests/fixtures/Sample-undergraduate.json'),
       );
-      await page.locator('.paired-nav').getByRole('button', { name: '计划', exact: true }).click();
+      await openWorkspace(page, '计划');
       await page.locator('.timeline-board').waitFor();
       await page.getByRole('button', { name: '导入课表 JSON', exact: true }).first().click();
       const settings = page.getByRole('dialog', { name: '学期设置' });

@@ -8,6 +8,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openWorkspace } from './workspace-navigation.mjs';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-appearance-')));
 const evidence = process.env.TEACHSHELF_SCREENSHOT_DIR || path.join(root, 'screenshots');
@@ -16,7 +17,7 @@ const checks = [],
   errors = [];
 let app, page;
 const button = (name) => page.getByRole('button', { name, exact: true });
-const nav = (name) => page.locator('.sidebar').getByRole('button', { name, exact: true }).click();
+const nav = (name) => openWorkspace(page, name);
 const snapshot = () => page.evaluate(() => window.teachshelf.snapshot());
 async function until(read, predicate) {
   for (let n = 0; n < 100; n++) {

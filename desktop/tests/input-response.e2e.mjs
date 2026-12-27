@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openWorkspace } from './workspace-navigation.mjs';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-input-')));
@@ -232,10 +233,7 @@ try {
     'Pending homework listing does not swallow the settings shortcut or close button',
     async () => {
       await hold('listHomework');
-      await page
-        .locator('.sidebar')
-        .getByRole('button', { name: '作业文件夹', exact: true })
-        .click();
+      await openWorkspace(page, '作业文件夹');
       await held();
       assert.equal(await toolbar('settings').isEnabled(), true);
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');

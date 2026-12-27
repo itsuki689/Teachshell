@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { jumpScheduleDate, selectedScheduleMonth, selectTimetableJSON } from './schedule-ui.mjs';
 import { Repository } from '../electron/services/storage/repository.ts';
+import { openWorkspace } from './workspace-navigation.mjs';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const executable = process.env.TEACHSHELF_EXECUTABLE;
 if (executable && !path.isAbsolute(executable))
@@ -71,7 +72,7 @@ async function launch() {
   );
 }
 async function goPlans() {
-  await page.locator('.paired-nav').getByRole('button', { name: '计划', exact: true }).click();
+  await openWorkspace(page, '计划');
 }
 async function switchLibrary(target) {
   await dialogFiles([target]);
@@ -137,13 +138,17 @@ try {
         () => rows().count(),
         (count) => count === 3,
       );
-      await page.getByRole('button', { name: '我的收藏', exact: true }).first().click();
+      await openWorkspace(page, '我的收藏');
       await until(
         () => rows().count(),
         (count) => count === 3,
       );
-      await page.getByRole('button', { name: '未分类', exact: true }).first().click();
-      assert.equal(await rows().count(), 0);
+      await openWorkspace(page, '未分类');
+      await until(
+        () => rows().count(),
+        (count) => count === 0,
+        'Unassigned materials must also respect the semester filter',
+      );
       await page.getByLabel('学期标签', { exact: true }).selectOption('');
       await until(
         () => rows().count(),

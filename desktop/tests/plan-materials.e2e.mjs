@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Repository } from '../electron/services/storage/repository.ts';
 import { jumpScheduleDate, selectedScheduleDate, selectScheduleMode } from './schedule-ui.mjs';
+import { openWorkspace } from './workspace-navigation.mjs';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-plan-links-')));
@@ -83,7 +84,7 @@ try {
     await page.locator('[data-browser-id="' + file.id + '"][aria-selected="true"]').waitFor();
     await button('后退').click();
   }
-  await button('待完成计划', page.locator('.sidebar')).click();
+  await openWorkspace(page, '待完成计划');
   await query.fill('复习');
   await course.selectOption(courseID);
   await status.selectOption('all');

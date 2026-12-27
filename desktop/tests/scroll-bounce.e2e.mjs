@@ -16,6 +16,7 @@ import { Repository } from '../electron/services/storage/repository.ts';
 import { HomeworkService } from '../electron/services/resource/homework.ts';
 import { defaultReminderRule } from '../shared/reminders.ts';
 import { jumpScheduleDate, selectScheduleMode } from './schedule-ui.mjs';
+import { openWorkspace } from './workspace-navigation.mjs';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-scroll-')));
@@ -99,7 +100,7 @@ const checks = [],
   errors = [],
   measurements = [];
 const button = (name, within = page) => within.getByRole('button', { name, exact: true });
-const nav = (name) => button(name, page.locator('.sidebar')).click();
+const nav = (name) => openWorkspace(page, name);
 async function check(name, run) {
   await run();
   checks.push(name);

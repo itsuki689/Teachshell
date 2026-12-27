@@ -8,6 +8,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Repository } from '../electron/services/storage/repository.ts';
 import { HomeworkService } from '../electron/services/resource/homework.ts';
+import { openWorkspace } from './workspace-navigation.mjs';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-homework-ui-')));
 const evidence = process.env.TEACHSHELF_SCREENSHOT_DIR || path.join(root, 'evidence');
@@ -88,7 +89,7 @@ try {
     };
     shell.showItemInFolder = (file) => globalThis.homeworkRevealed.push(file);
   });
-  await page.locator('.sidebar').getByRole('button', { name: '作业文件夹', exact: true }).click();
+  await openWorkspace(page, '作业文件夹');
   await page.getByLabel('作业所属课程').selectOption(cid);
   await row('A答案.txt').waitFor();
   await check(

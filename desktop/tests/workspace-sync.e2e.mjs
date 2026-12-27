@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Repository } from '../electron/services/storage/repository.ts';
 import { courseDirectory } from '../electron/services/filesystem/paths.ts';
+import { openWorkspace } from './workspace-navigation.mjs';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const executable = process.env.TEACHSHELF_EXECUTABLE;
 const root = await fs.realpath(
@@ -258,10 +259,7 @@ try {
     'Changing libraries from a course homework view leaves no old-course request errors',
     async () => {
       const secondState = await snap();
-      await page
-        .locator('.sidebar')
-        .getByRole('button', { name: '作业文件夹', exact: true })
-        .click();
+      await openWorkspace(page, '作业文件夹');
       await page
         .getByLabel('作业所属课程', { exact: true })
         .selectOption(secondState.state.courses[0].id);

@@ -8,6 +8,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Repository } from '../electron/services/storage/repository.ts';
 import { contrastRatio } from '../shared/appearance.ts';
+import { openWorkspace } from './workspace-navigation.mjs';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-selection-')));
@@ -340,7 +341,7 @@ try {
     }
   });
   await check('Plan selection controls and status buttons remain separate', async () => {
-    await page.locator('.sidebar').getByRole('button', { name: '待完成计划', exact: true }).click();
+    await openWorkspace(page, '待完成计划');
     const selected = checkbox('选择计划 复习积分换元法');
     await selected.check();
     const input = await selected.boundingBox(),

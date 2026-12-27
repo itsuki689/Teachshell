@@ -299,10 +299,13 @@ try {
       );
       await page.getByRole('button', { name: '清除搜索', exact: true }).click();
       await row(nested.id).waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: '筛选资料', exact: true }).click();
       await page.getByLabel('类别筛选', { exact: true }).selectOption('教材');
       await row(nested.id).waitFor();
       await row(loose.id).waitFor({ state: 'detached' });
       await page.getByLabel('类别筛选', { exact: true }).selectOption('');
+      await page.keyboard.press('Escape');
+      await page.getByLabel('类别筛选', { exact: true }).waitFor({ state: 'hidden' });
       assert.equal(await page.locator('.library-heading .subtle-count').innerText(), '3 份');
       await page.getByRole('button', { name: '编辑资料', exact: true }).click();
       await page.getByLabel('选择全部资料', { exact: true }).check();

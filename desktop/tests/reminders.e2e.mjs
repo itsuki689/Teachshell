@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { waitForState } from './wait-for-state.mjs';
 import { ReminderLog } from '../electron/services/reminder-delivery.ts';
+import { openWorkspace } from './workspace-navigation.mjs';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-reminders-')));
 const evidence = process.env.TEACHSHELF_SCREENSHOT_DIR || path.join(root, 'evidence');
@@ -64,7 +65,7 @@ try {
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 800 }),
   );
-  await button('提醒', page.locator('.sidebar')).click();
+  await openWorkspace(page, '提醒');
   await page.getByRole('heading', { name: '提醒', exact: true }).waitFor();
   await page.waitForFunction(
     () => !document.querySelector('.notification-status')?.textContent.includes('正在检查通知状态'),

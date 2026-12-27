@@ -142,7 +142,12 @@ async function layoutLifecycle(file) {
   await app.close();
   await start();
   assert.equal(await main.evaluate(async () => (await window.teachshelf.snapshot()).root), library);
-  await main.getByRole('navigation', { name: '顶部导航' }).waitFor();
+  const navigation = main.getByRole('navigation', { name: '顶部导航' });
+  for (const name of ['今日概览', '全部资料', '计划', '作业中心', 'AI 助手']) {
+    await navigation.getByRole('button', { name, exact: true }).waitFor();
+  }
+  assert.equal(await navigation.getByRole('button', { name: '提醒', exact: true }).count(), 0);
+  await main.locator('[data-toolbar-action="reminders"]').waitFor();
   await workbench().locator('[data-workbench-panel="timetable"]').waitFor();
   await workbench().locator('[data-workbench-panel="plans"]').waitFor();
   await workbench().getByText('此页面尚不可用。', { exact: false }).waitFor();
@@ -182,8 +187,8 @@ async function layoutLifecycle(file) {
   await main.locator('.plugin-top-navigation').waitFor({ state: 'detached' });
   await main.waitForFunction(() => !document.documentElement.dataset.pluginTheme);
   await main
-    .getByRole('navigation', { name: '快捷入口' })
-    .getByRole('button', { name: '全部资料' })
+    .getByRole('navigation', { name: '工作区', exact: true })
+    .getByRole('button', { name: '全部资料', exact: true })
     .click();
   await main.getByRole('heading', { name: '全部资料', exact: true }).waitFor();
   await nativeMenu('设置');
