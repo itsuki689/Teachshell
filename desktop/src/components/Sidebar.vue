@@ -541,10 +541,10 @@ async function drop(e: DragEvent, courseID?: string) {
   stroke-width: 1.65;
 }
 .assistant-link {
+  --selection: color-mix(in srgb, var(--text) 9%, transparent);
   width: 100%;
   min-height: 34px;
-  border-color: color-mix(in srgb, var(--accent) 12%, transparent);
-  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  background: transparent;
   font-size: 12px;
   font-weight: 500;
 }
@@ -552,7 +552,7 @@ async function drop(e: DragEvent, courseID?: string) {
   color: var(--accent);
 }
 .assistant-link:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 .plugin-settings-link {
   flex: none;
