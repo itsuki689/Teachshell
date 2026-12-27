@@ -81,6 +81,23 @@ try {
       await theme.evaluate((node) => node.remove());
     }
   });
+  await check('Forced colors keep filter icons clear and popup text readable', async () => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    try {
+      await assertSingleChoiceArrow(page);
+      const filters = page.locator('.icon-select select');
+      assert.deepEqual(
+        await filters.evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).fontSize)),
+        ['0px', '0px', '0px'],
+      );
+      await page.getByLabel('排序', { exact: true }).click();
+      const option = popup().getByRole('option', { name: '最近添加' });
+      assert.ok(await option.evaluate((n) => parseFloat(getComputedStyle(n).fontSize) > 0));
+      await page.keyboard.press('Escape');
+    } finally {
+      await page.emulateMedia({ forcedColors: 'none' });
+    }
+  });
   const courses = await page.evaluate(async () => {
     for (let i = 0; i < 18; i++)
       await window.teachshelf.createCourse({

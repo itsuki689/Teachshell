@@ -304,7 +304,8 @@ const { copyFiles, exportZip, exportCopies, beginMove, copyingFiles, drop, remov
 .icon-select select {
   width: 100%;
   height: 32px;
-  color: transparent;
+  /* Forced colors replace transparent text. Only the popup should render the label. */
+  font-size: 0;
   padding: 0;
   background-color: var(--bg);
 }
