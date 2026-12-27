@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertSingleChoiceArrow } from './choice-ui.mjs';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-controls-')));
 const evidence = process.env.TEACHSHELF_SCREENSHOT_DIR || path.join(root, 'screenshots');
@@ -59,6 +60,27 @@ try {
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 800 }),
   );
+  await check('Custom selectors keep one arrow under theme overrides', async () => {
+    await assertSingleChoiceArrow(page);
+    const theme = await page.addStyleTag({
+      content: '.sidebar select { appearance: auto; }',
+    });
+    try {
+      await assertSingleChoiceArrow(page);
+      if (!(await page.evaluate(() => CSS.supports('appearance', 'base-select')))) return;
+      await theme.evaluate((node) => {
+        node.textContent = '.sidebar select { appearance: base-select !important; }';
+      });
+      const control = page.getByLabel('课程状态', { exact: true });
+      assert.equal(await control.evaluate((n) => getComputedStyle(n).appearance), 'base-select');
+      assert.equal(
+        await control.evaluate((n) => getComputedStyle(n, '::picker-icon').display),
+        'none',
+      );
+    } finally {
+      await theme.evaluate((node) => node.remove());
+    }
+  });
   const courses = await page.evaluate(async () => {
     for (let i = 0; i < 18; i++)
       await window.teachshelf.createCourse({

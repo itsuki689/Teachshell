@@ -67,7 +67,9 @@ input.selection-checkbox,
   }
 }
 select.choice-control {
-  appearance: none;
+  /* The SVG replaces the native arrow, even under a theme's select reset. */
+  -webkit-appearance: none;
+  appearance: none !important;
   background-color: var(--choice-surface);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath d='m2 3.5 3 3 3-3' fill='none' stroke='%23878a8e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
@@ -80,6 +82,10 @@ select.choice-control {
   text-overflow: ellipsis;
   border-radius: 7px;
   cursor: default;
+}
+/* A base-select theme can supply a second arrow next to our SVG. */
+select.choice-control::picker-icon {
+  display: none;
 }
 select.choice-control:disabled {
   opacity: 0.45;
