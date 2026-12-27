@@ -96,7 +96,7 @@ const datePickerOpen = ref(false),
         ><template v-if="createMenu"
           ><div class="create-dismiss" @click="createMenu = false" />
           <div class="create-menu" role="menu" :style="createMenuPosition">
-            <button role="menuitem" @click="emit('create', 'empty')">新建“空”</button
+            <button role="menuitem" @click="emit('create', 'empty')">预留空档</button
             ><button role="menuitem" @click="emit('create', 'allDay')">添加全天安排</button>
           </div></template
         >

@@ -333,7 +333,7 @@ try {
       await edit.waitFor({ state: 'hidden' });
       for (const [label, name] of [
         ['添加全天安排', '全天新建'],
-        ['新建“空”', '空'],
+        ['预留空档', '空'],
       ]) {
         await button('更多新建计划方式').click();
         await page.getByRole('menuitem', { name: label, exact: true }).click();
