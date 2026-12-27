@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { ListFilter, X } from 'lucide-vue-next';
 import type { MaterialBrowser, MaterialScope } from '../../composables/useMaterialBrowser';
 import { useLibrary } from '../../stores/library';
@@ -10,6 +10,13 @@ const { scope, setScope, setFilter, format, formats, category, categories, reset
 const store = useLibrary();
 const panelID = useId();
 const panel = ref<HTMLElement>();
+// A native popover would paint above the app's unsaved-changes dialog.
+watch(
+  () => store.confirmRequest,
+  (request) => {
+    if (request && panel.value?.matches(':popover-open')) panel.value.hidePopover();
+  },
+);
 const scopes = [
   { value: 'all', label: '全部', title: '全部资料' },
   { value: 'favorites', label: '收藏', title: '我的收藏' },

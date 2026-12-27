@@ -3,6 +3,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { createServer, loadEnv } from 'vite';
 import { contrastRatio } from '../shared/appearance.ts';
+import { checkWorkspaceNavigation } from './browser-navigation.mjs';
 import { checkLibraryLayout } from './browser-library-layout.mjs';
 import { assertSingleChoiceArrow } from './choice-ui.mjs';
 import { planDateTime, selectScheduleMode } from './schedule-ui.mjs';
@@ -72,16 +73,10 @@ try {
     assert.ok(csp.includes("connect-src 'self' ws://" + new URL(url).host + ';'));
     assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
     const handle = page.getByRole('separator', { name: '调整侧栏宽度' });
-    const shortcuts = page.locator('.shortcuts button');
-    assert.equal(await shortcuts.count(), 8);
-    for (const size of ['Home', 'End']) {
-      await handle.press(size);
-      assert.ok(
-        await shortcuts.evaluateAll((nodes) =>
-          nodes.every((n) => n.innerText.trim() && n.scrollWidth <= n.clientWidth),
-        ),
-      );
-    }
+    await checkWorkspaceNavigation(page, capture);
+    await page.reload();
+    await page.locator('.app-body').waitFor();
+    await handle.press('End');
 
     await button('编辑资料').click();
     const bar = page.locator('.selection-bar');
@@ -267,9 +262,16 @@ try {
     const task = page.getByLabel('作业状态 提交习题', { exact: true });
     await task.selectOption('working');
     await page.locator('.assignment-row select.working').waitFor({ state: 'attached' });
-    await nav('作业文件夹');
+    await button('作业文件夹', page.locator('.assignments')).click();
+    assert.equal(
+      await page.locator('.workspace-actions [aria-current="page"]').innerText(),
+      '作业',
+    );
     await status('作业目录已读取').waitFor();
-    await nav('提醒');
+    const bell = page.locator('[data-toolbar-action="reminders"]');
+    await bell.click();
+    await page.getByRole('heading', { name: '提醒', exact: true }).waitFor();
+    assert.equal(await bell.getAttribute('aria-current'), 'page');
     await status('作业目录已读取').waitFor({ state: 'hidden' });
     console.log('PASS Import progress, assignment status and clearing stale messages');
 
