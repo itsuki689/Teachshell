@@ -22,8 +22,7 @@ useUnsavedCloseGuard(() => dirty.value || saving.value);
 async function mayDiscard() {
   if (saving.value || store.confirmRequest) return false;
   return (
-    !dirty.value ||
-    (await store.confirm('丢弃未保存的课程修改？', '选择取消可继续编辑。', '丢弃修改'))
+    !dirty.value || (await store.confirmDiscard('丢弃未保存的课程修改？', '选择取消可继续编辑。'))
   );
 }
 async function close() {

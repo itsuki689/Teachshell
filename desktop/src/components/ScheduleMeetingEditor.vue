@@ -47,7 +47,11 @@ async function close() {
   if (store.busy) return;
   if (
     !dirty() ||
-    (await store.confirm('放弃课程安排修改？', '尚未保存的日期、节次与周次将丢弃。', '放弃修改'))
+    (await store.confirmDiscard(
+      '放弃课程安排修改？',
+      '尚未保存的日期、节次与周次将丢弃。',
+      '放弃修改',
+    ))
   )
     emit('close');
 }

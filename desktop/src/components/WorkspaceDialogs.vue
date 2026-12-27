@@ -44,7 +44,23 @@ const catalog = useLibraryCatalog();
     <div class="dialog-actions">
       <span class="spacer" />
       <button data-initial-focus @click="store.decide(false)">取消</button>
-      <button class="primary" @click="store.decide(true)">{{ store.confirmRequest.action }}</button>
+      <button
+        :class="store.confirmRequest.destructive ? 'destructive' : 'primary'"
+        @click="store.decide(true)"
+      >
+        {{ store.confirmRequest.action }}
+      </button>
     </div>
   </Modal>
 </template>
+
+<style scoped>
+button.destructive {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--bg);
+}
+button.destructive:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 88%, var(--text));
+}
+</style>

@@ -64,10 +64,9 @@ const dirty = computed(() => JSON.stringify(form) !== initial.value);
 useUnsavedCloseGuard(() => dirty.value);
 const releaseLeaveGuard = store.registerLeaveGuard(async () => {
   if (!dirty.value) return true;
-  const approved = await store.confirm(
+  const approved = await store.confirmDiscard(
     '丢弃未保存的资料修改？',
     '当前标题、标签或备注尚未保存。选择取消可继续编辑。',
-    '丢弃修改',
   );
   if (approved) reset();
   return approved;

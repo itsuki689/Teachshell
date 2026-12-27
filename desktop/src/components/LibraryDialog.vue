@@ -77,7 +77,7 @@ async function cancel() {
   if (pending.value) return;
   if (
     dirty.value &&
-    !(await store.confirm('放弃修改？', '资料库名称和类型的修改尚未保存。', '放弃修改'))
+    !(await store.confirmDiscard('放弃修改？', '资料库名称和类型的修改尚未保存。', '放弃修改'))
   )
     return;
   if (editing.value === undefined) catalog.visible = false;

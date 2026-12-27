@@ -101,6 +101,12 @@ try {
   await title.press('Escape');
   await discard.waitFor();
   assert.ok(await button('取消', discard).evaluate((el) => el === document.activeElement));
+  assert.ok(
+    await button('丢弃修改', discard).evaluate((el) => {
+      const [r, g, b] = getComputedStyle(el).backgroundColor.match(/\d+/g).map(Number);
+      return r > g && r > b;
+    }),
+  );
   await page.keyboard.press('Escape');
   await discard.waitFor({ state: 'detached' });
   assert.ok(await title.evaluate((el) => el === document.activeElement));

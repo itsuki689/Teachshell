@@ -23,7 +23,9 @@ const valid = computed(() => {
   }
 });
 async function permitLeave() {
-  return !dirty() || (await store.confirm('放弃游标设置？', '尚未保存的修改将丢弃。', '放弃修改'));
+  return (
+    !dirty() || (await store.confirmDiscard('放弃游标设置？', '尚未保存的修改将丢弃。', '放弃修改'))
+  );
 }
 onUnmounted(store.registerLeaveGuard(permitLeave));
 async function close() {

@@ -42,7 +42,12 @@ export const useLibrary = defineStore('library', () => {
     searchNavigationID = ref(0);
   let leaveGuard: (() => Promise<boolean>) | undefined;
   let switchGuard: (() => Promise<boolean>) | undefined;
-  const confirmRequest = ref<{ title: string; detail: string; action: string } | null>(null);
+  const confirmRequest = ref<{
+    title: string;
+    detail: string;
+    action: string;
+    destructive: boolean;
+  } | null>(null);
   let confirmResolve: ((v: boolean) => void) | undefined;
   const state = computed(() => snapshot.value?.state ?? emptyLibrary());
   const materialsByID = computed(() => new Map(state.value.materials.map((m) => [m.id, m])));
@@ -309,12 +314,20 @@ export const useLibrary = defineStore('library', () => {
       false,
     );
   }
-  function confirm(title: string, detail: string, action = '确认'): Promise<boolean> {
+  function confirm(
+    title: string,
+    detail: string,
+    action = '确认',
+    destructive = false,
+  ): Promise<boolean> {
     if (confirmResolve) confirmResolve(false);
-    confirmRequest.value = { title, detail, action };
+    confirmRequest.value = { title, detail, action, destructive };
     return new Promise((resolve) => {
       confirmResolve = resolve;
     });
+  }
+  function confirmDiscard(title: string, detail: string, action = '丢弃修改') {
+    return confirm(title, detail, action, true);
   }
   function decide(approved: boolean) {
     confirmRequest.value = null;
@@ -354,6 +367,7 @@ export const useLibrary = defineStore('library', () => {
     refresh,
     chooseLibrary,
     confirm,
+    confirmDiscard,
     decide,
     canGoBack,
     canGoForward,

@@ -83,8 +83,7 @@ const validation = computed(() => {
 async function mayClose() {
   if (busy.value) return false;
   return (
-    !dirty.value ||
-    (await store.confirm('丢弃未保存的提醒规则？', '选择取消可继续编辑。', '丢弃修改'))
+    !dirty.value || (await store.confirmDiscard('丢弃未保存的提醒规则？', '选择取消可继续编辑。'))
   );
 }
 async function close() {

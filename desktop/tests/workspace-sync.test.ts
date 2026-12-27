@@ -158,6 +158,18 @@ test('read replies from an old workspace do not reach the new workspace', async 
   assert.equal(store.busy, 0);
 });
 
+test('discard prompts are destructive regardless of wording and ordinary prompts reset the style', async () => {
+  setActivePinia(createPinia());
+  const store = useLibrary();
+  const discard = store.confirmDiscard('关闭？', '继续编辑或放弃。', '放弃修改');
+  assert.equal(store.confirmRequest?.destructive, true);
+  const next = store.confirm('导入？', '是否继续？');
+  assert.equal(await discard, false);
+  assert.equal(store.confirmRequest?.destructive, false);
+  store.decide(true);
+  assert.equal(await next, true);
+});
+
 test('switching workspace dismisses confirmations and invalidates pending navigation', async (t) => {
   const { b, store } = await setup(t);
   store.registerLeaveGuard(() => store.confirm('未保存备注', '放弃草稿？'));

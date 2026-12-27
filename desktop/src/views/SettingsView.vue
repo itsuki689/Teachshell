@@ -69,10 +69,9 @@ useUnsavedCloseGuard(() => dirty.value || saving.value);
 const releaseLeaveGuard = store.registerLeaveGuard(async () => {
   if (saving.value) return false;
   if (!dirty.value) return true;
-  const approved = await store.confirm(
+  const approved = await store.confirmDiscard(
     '丢弃未保存的设置？',
     'AI 模型或 MCP 设置尚未保存。选择取消可继续编辑。',
-    '丢弃修改',
   );
   if (approved) Object.assign(form, JSON.parse(baseline.value));
   return approved;

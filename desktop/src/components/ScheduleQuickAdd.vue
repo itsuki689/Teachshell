@@ -34,7 +34,11 @@ const valid = computed(() => {
 async function permitLeave() {
   return (
     !dirty() ||
-    (await store.confirm('放弃快捷计划？', '尚未保存的计划名称、地点和颜色将丢弃。', '放弃修改'))
+    (await store.confirmDiscard(
+      '放弃快捷计划？',
+      '尚未保存的计划名称、地点和颜色将丢弃。',
+      '放弃修改',
+    ))
   );
 }
 onUnmounted(store.registerLeaveGuard(permitLeave));

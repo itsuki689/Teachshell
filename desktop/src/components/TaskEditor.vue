@@ -211,12 +211,11 @@ async function mayDiscard(changingScope = false) {
   if (saving.value || store.confirmRequest) return false;
   return (
     !dirty.value ||
-    (await store.confirm(
+    (await store.confirmDiscard(
       '丢弃未保存的计划修改？',
       changingScope
         ? '切换修改范围会重新载入计划。选择取消可继续编辑当前内容。'
         : '选择取消可继续编辑。',
-      '丢弃修改',
     ))
   );
 }
