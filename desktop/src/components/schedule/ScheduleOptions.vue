@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { ref, toRaw } from 'vue';
-import { List, Clock, Globe, Download, Settings2, SlidersHorizontal, Undo2 } from 'lucide-vue-next';
+import {
+  List,
+  Clock,
+  Globe,
+  CalendarArrowDown,
+  Settings2,
+  SlidersHorizontal,
+  Undo2,
+} from 'lucide-vue-next';
 import type { ScheduleCalendar } from '../../composables/useScheduleCalendar';
 import type { WeekPointer } from '../../composables/useWeekPointer';
 import type { WorkspaceGuard } from '../../../shared/api';
@@ -151,7 +159,7 @@ async function restoreMove(id: string) {
             class="primary"
             @click="importJSON"
           >
-            <Download :size="15" />
+            <CalendarArrowDown :size="16" />
           </button>
           <button v-if="term" title="学期与作息设置" aria-label="学期设置" @click="openSettings">
             <Settings2 :size="16" /><span class="visually-hidden">学期设置</span>
