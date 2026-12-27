@@ -173,10 +173,6 @@ svg.lucide {
   display: block;
   flex: 0 0 auto;
 }
-.shortcuts .active .app-symbol,
-.paired-nav .active .app-symbol {
-  stroke-width: 1.65;
-}
 .brand .app-symbol {
   width: 27px;
   height: 27px;

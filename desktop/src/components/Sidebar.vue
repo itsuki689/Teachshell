@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch, watchPostEffect } from 'vue';
-import { Archive, Bell } from 'lucide-vue-next';
+import { computed, nextTick, ref, watch } from 'vue';
+import { Archive } from 'lucide-vue-next';
 import { storeToRefs } from 'pinia';
 import { orderedCourses } from '../../shared/course-order';
 import CourseSelectionEffect from './CourseSelectionEffect.vue';
@@ -8,6 +8,7 @@ import PluginNavigation from './plugins/PluginNavigation.vue';
 import { shortcutSymbols } from './plugins/PluginShortcutOptions.vue';
 import AppSymbol from './AppSymbol.vue';
 import type { Course } from '../../shared/model';
+import { useWorkspaceNavigation } from '../composables/useWorkspaceNavigation';
 import { useLibrary } from '../stores/library';
 import { useLibraryCatalog } from '../stores/library-catalog';
 import { useWorkspaceUI } from '../stores/workspace-ui';
@@ -29,24 +30,7 @@ const workbench = usePluginWorkbench();
 const pluginSettingsActive = computed(
   () => store.route === 'settings' && ui.settingsTab === 'plugins',
 );
-const planLabel = ref<HTMLElement>();
-const pluginLabel = ref<HTMLElement>();
-const workspaceInset = ref(0);
-watchPostEffect((onCleanup) => {
-  const first = planLabel.value,
-    last = pluginLabel.value;
-  if (!first || !last) return;
-  // Each label extends half its width past its center. Split the difference
-  // between both edges, keeping all four button hit areas equal.
-  const measure = () => {
-    workspaceInset.value =
-      (last.getBoundingClientRect().width - first.getBoundingClientRect().width) / 4;
-  };
-  const observer = new ResizeObserver(measure);
-  observer.observe(first);
-  observer.observe(last);
-  onCleanup(() => observer.disconnect());
-});
+const { sections } = useWorkspaceNavigation();
 async function openPluginSettings() {
   if (!(await store.navigate('settings'))) return;
   ui.pluginDetailID = undefined;
@@ -195,23 +179,29 @@ const materialCounts = computed(() => {
   }
   return counts;
 });
-const nav = [
-  { id: 'today', title: '今日概览', icon: 'calendar-today' },
-  { id: 'assignments', title: '作业中心', icon: 'clipboard-list' },
-  { id: 'all', title: '全部资料', icon: 'tray-full' },
-  { id: 'favorites', title: '我的收藏', icon: 'star' },
-  { id: 'recent', title: '最近打开', icon: 'clock' },
-  { id: 'unassigned', title: '未分类', icon: 'tray' },
-  { id: 'homework', title: '作业文件夹', label: '作业文件', icon: 'folder' },
-  { id: 'pending', title: '待完成计划', label: '待完成', icon: 'checklist' },
-];
+const unassignedTarget = ref(false);
+function dragOverLibrary(event: DragEvent) {
+  const data = event.dataTransfer;
+  if (!data) return;
+  const internal = data.types.includes('application/x-teachshelf-ids');
+  if (!internal && !data.types.includes('Files')) return;
+  event.preventDefault();
+  data.dropEffect = internal ? 'move' : 'copy';
+  unassignedTarget.value = true;
+}
 async function drop(e: DragEvent, courseID?: string) {
   e.preventDefault();
+  unassignedTarget.value = false;
   const raw = e.dataTransfer?.getData('application/x-teachshelf-ids');
   if (raw) {
     try {
-      const ids = JSON.parse(raw);
-      if (Array.isArray(ids) && ids.every((v) => typeof v === 'string'))
+      const ids: unknown = JSON.parse(raw);
+      if (
+        Array.isArray(ids) &&
+        ids.length &&
+        ids.every((v) => typeof v === 'string') &&
+        (await store.requestLeave())
+      )
         await store.change(() => api.moveMaterials(ids, courseID), '资料已移动');
     } catch {
       store.error = '无法读取拖拽的资料';
@@ -252,57 +242,40 @@ async function drop(e: DragEvent, courseID?: string) {
       >
       <template v-else>切换资料库</template>
     </button>
-    <nav
-      class="paired-nav"
-      :class="{ 'with-plugin-settings': !!workbench.pluginSettingsIcon }"
-      :style="{ '--workspace-inset': workspaceInset + 'px' }"
-      aria-label="工作区"
-    >
+    <div class="workspace-links">
+      <nav class="workspace-actions" aria-label="工作区">
+        <button
+          v-for="section in sections"
+          :key="section.id"
+          :title="section.title"
+          :aria-label="section.title"
+          :aria-current="section.active ? 'page' : undefined"
+          :class="{
+            active: section.active,
+            'drop-target': section.id === 'all' && unassignedTarget,
+          }"
+          @click="section.open()"
+          @dragover="section.id === 'all' && dragOverLibrary($event)"
+          @dragleave="unassignedTarget = false"
+          @drop="section.id === 'all' && drop($event)"
+        >
+          <template v-if="section.id === 'all' && unassignedTarget">
+            <AppSymbol name="tray" :size="17" /><span>未分类</span>
+          </template>
+          <template v-else>
+            <AppSymbol :name="section.icon" :size="17" /><span>{{ section.label }}</span>
+          </template>
+        </button>
+      </nav>
       <button
-        :class="{ active: store.route === 'plans' || store.route === 'timetable' }"
-        :aria-current="store.route === 'plans' || store.route === 'timetable' ? 'page' : undefined"
-        @click="ui.openSchedule()"
-      >
-        <AppSymbol name="calendar" :size="17" /><span ref="planLabel">计划</span></button
-      ><button
-        :class="{ active: store.route === 'reminders' }"
-        :aria-current="store.route === 'reminders' ? 'page' : undefined"
-        @click="store.navigate('reminders')"
-      >
-        <Bell :size="17" />提醒</button
-      ><button
+        class="assistant-link"
         :class="{ active: store.route === 'assistant' }"
         :aria-current="store.route === 'assistant' ? 'page' : undefined"
         @click="store.navigate('assistant')"
       >
         <AppSymbol name="sparkles" :size="17" />AI 助手
       </button>
-      <button
-        v-if="workbench.pluginSettingsIcon"
-        :class="{ active: pluginSettingsActive }"
-        :aria-current="pluginSettingsActive ? 'page' : undefined"
-        @click="openPluginSettings"
-      >
-        <component :is="shortcutSymbols[workbench.pluginSettingsIcon].icon" :size="17" />
-        <span ref="pluginLabel">插件设置</span>
-      </button>
-    </nav>
-    <nav class="shortcuts" aria-label="快捷入口">
-      <button
-        v-for="n in nav"
-        :key="n.id"
-        :title="n.title"
-        :aria-label="n.title"
-        :aria-current="store.route === n.id ? 'page' : undefined"
-        :class="{ active: store.route === n.id }"
-        @click="store.navigate(n.id)"
-        @dragover.prevent
-        @drop="n.id === 'unassigned' && drop($event)"
-      >
-        <AppSymbol :name="n.icon" :size="17" />
-        <span>{{ n.label ?? n.title }}</span>
-      </button>
-    </nav>
+    </div>
     <PluginNavigation v-if="!topNavigation" />
     <div
       v-show="semesterLabels.length"
@@ -382,6 +355,16 @@ async function drop(e: DragEvent, courseID?: string) {
       </div>
       <p v-if="!courses.length" class="sidebar-empty">添加课程，开始整理资料</p>
     </nav>
+    <button
+      v-if="workbench.pluginSettingsIcon"
+      class="plugin-settings-link"
+      :class="{ active: pluginSettingsActive }"
+      :aria-current="pluginSettingsActive ? 'page' : undefined"
+      @click="openPluginSettings"
+    >
+      <component :is="shortcutSymbols[workbench.pluginSettingsIcon].icon" :size="16" />
+      插件设置
+    </button>
     <div
       ref="courseMenu"
       popover="auto"
@@ -521,16 +504,77 @@ async function drop(e: DragEvent, courseID?: string) {
 .course-menu button:is(:hover, :focus-visible) {
   background: var(--selection);
 }
-.shortcuts button svg {
+.workspace-links {
+  flex: none;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.workspace-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 -4px 7px;
+  gap: 1px;
+}
+.workspace-actions button {
+  flex-direction: column;
+  min-width: 0;
+  height: 48px;
+  gap: 4px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+}
+.workspace-actions button > * {
+  pointer-events: none;
+}
+.workspace-actions .drop-target {
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+  background: var(--selection);
+}
+.workspace-links .active,
+.workspace-actions .drop-target {
+  color: var(--accent);
+}
+.workspace-links .active .app-symbol {
+  stroke-width: 1.65;
+}
+.assistant-link {
+  width: 100%;
+  min-height: 34px;
+  border-color: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  font-size: 12px;
+  font-weight: 500;
+}
+.assistant-link .app-symbol {
+  color: var(--accent);
+}
+.assistant-link:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.plugin-settings-link {
+  flex: none;
+  justify-content: flex-start;
+  margin: 6px 0 10px;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+}
+.workspace-links button svg {
   transition: transform 160ms ease;
 }
-.shortcuts button:hover svg {
+.workspace-links button:hover svg {
   transform: scale(1.06);
 }
 @media (prefers-reduced-motion: reduce) {
   .course-row,
-  .shortcuts button svg {
+  .workspace-links button svg {
     transition: none;
+  }
+  .workspace-links button:hover svg {
+    transform: none;
   }
 }
 .course-row > :not(.course-selection-effect) {

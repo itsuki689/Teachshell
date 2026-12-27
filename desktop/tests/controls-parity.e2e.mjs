@@ -1,4 +1,5 @@
 /** Real Electron controls, native Swift dimensions, synthetic library only. */
+import { openWorkspace } from './workspace-navigation.mjs';
 import { _electron } from 'playwright';
 import electron from 'electron';
 import assert from 'node:assert/strict';
@@ -16,7 +17,7 @@ const checks = [],
 let app, page;
 let completed = false;
 const b = (name) => page.getByRole('button', { name, exact: true });
-const nav = (name) => page.locator('.sidebar').getByRole('button', { name, exact: true }).click();
+const nav = (name) => openWorkspace(page, name);
 const popup = () => page.locator('.choice-popup:popover-open');
 async function check(name, run) {
   await run();
@@ -85,10 +86,17 @@ try {
     await page.emulateMedia({ forcedColors: 'active' });
     try {
       await assertSingleChoiceArrow(page);
+      await b('筛选资料').click();
+      await assertSingleChoiceArrow(page);
+      for (const name of ['格式筛选', '类别筛选']) {
+        const choice = page.getByLabel(name, { exact: true });
+        assert.ok(await choice.evaluate((n) => parseFloat(getComputedStyle(n).fontSize) > 0));
+      }
+      await page.keyboard.press('Escape');
       const filters = page.locator('.icon-select select');
       assert.deepEqual(
         await filters.evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).fontSize)),
-        ['0px', '0px', '0px'],
+        ['0px'],
       );
       await page.getByLabel('排序', { exact: true }).click();
       const option = popup().getByRole('option', { name: '最近添加' });
@@ -119,17 +127,14 @@ try {
     assert.equal(brandBox.width, 27);
     assert.equal(brandBox.height, 27);
     const symbols = await page
-      .locator('.shortcuts svg')
+      .locator('.workspace-links svg')
       .evaluateAll((nodes) => nodes.map((n) => n.dataset.symbol));
     assert.deepEqual(symbols, [
       'calendar-today',
-      'clipboard-list',
       'tray-full',
-      'star',
-      'clock',
-      'tray',
-      'folder',
-      'checklist',
+      'calendar',
+      'clipboard-list',
+      'sparkles',
     ]);
     assert.equal(
       await page.locator('[data-toolbar-action=settings] [data-symbol=gear]').count(),
@@ -505,6 +510,7 @@ try {
         '最近打开',
         '未分类',
         '作业文件夹',
+        '提醒',
         '计划',
         'AI 助手',
       ]) {

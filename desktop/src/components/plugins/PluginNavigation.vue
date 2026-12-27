@@ -2,11 +2,11 @@
 import { PanelsTopLeft, Puzzle } from 'lucide-vue-next';
 import { usePluginWorkbench, pageRoute, workbenchRoute } from '../../stores/plugin-workbench';
 import { useLibrary } from '../../stores/library';
-import { useWorkspaceUI } from '../../stores/workspace-ui';
+import { useWorkspaceNavigation } from '../../composables/useWorkspaceNavigation';
 defineProps<{ top?: boolean }>();
 const plugins = usePluginWorkbench(),
-  store = useLibrary(),
-  ui = useWorkspaceUI();
+  store = useLibrary();
+const { sections } = useWorkspaceNavigation();
 </script>
 <template>
   <nav
@@ -23,22 +23,14 @@ const plugins = usePluginWorkbench(),
     </button>
     <template v-if="top">
       <button
-        :aria-current="store.route === 'all' ? 'page' : undefined"
-        @click="store.navigate('all')"
+        v-for="section in sections"
+        :key="section.id"
+        :aria-label="section.title"
+        :title="section.title"
+        :aria-current="section.active ? 'page' : undefined"
+        @click="section.open()"
       >
-        全部资料
-      </button>
-      <button
-        :aria-current="store.route === 'timetable' || store.route === 'plans' ? 'page' : undefined"
-        @click="ui.openSchedule()"
-      >
-        计划
-      </button>
-      <button
-        :aria-current="store.route === 'reminders' ? 'page' : undefined"
-        @click="store.navigate('reminders')"
-      >
-        提醒
+        {{ section.label }}
       </button>
       <button
         :aria-current="store.route === 'assistant' ? 'page' : undefined"

@@ -39,7 +39,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.waitForSelector('.app-body');
   await check(
-    'Eight labelled shortcuts fit the narrow sidebar and expose their destinations',
+    'Four equal workspace buttons and a separate AI row fit the narrow sidebar',
     async () => {
       const handle = page.getByRole('separator', { name: '调整侧栏宽度' });
       await handle.press('Home');
@@ -49,17 +49,14 @@ try {
       assert.equal(await wordmark.evaluate((el) => getComputedStyle(el).fontSize), '24px');
       assert.ok(await brand.evaluate((el) => el.scrollWidth <= el.clientWidth));
       const workspace = page.getByRole('navigation', { name: '工作区', exact: true });
-      const shortcuts = page.getByRole('navigation', { name: '快捷入口', exact: true });
+      const assistant = page.locator('.sidebar .assistant-link');
       const upper = await workspace.boundingBox();
-      assert.ok(upper.y + upper.height <= (await shortcuts.boundingBox()).y);
+      const lower = await assistant.boundingBox();
+      assert.ok(upper.y + upper.height < lower.y && lower.width >= upper.width - 10);
+      assert.equal(await assistant.innerText(), 'AI 助手');
       await workspace.getByRole('button').last().press('Tab');
-      assert.ok(
-        await shortcuts
-          .getByRole('button')
-          .first()
-          .evaluate((el) => el === document.activeElement),
-      );
-      const entries = await shortcuts.getByRole('button').evaluateAll((buttons) =>
+      assert.ok(await assistant.evaluate((el) => el === document.activeElement));
+      const entries = await workspace.getByRole('button').evaluateAll((buttons) =>
         buttons.map((button) => {
           const box = button.getBoundingClientRect();
           return {
@@ -74,26 +71,18 @@ try {
       );
       assert.deepEqual(
         entries.map((entry) => entry.label),
-        [
-          '今日概览',
-          '作业中心',
-          '全部资料',
-          '我的收藏',
-          '最近打开',
-          '未分类',
-          '作业文件夹',
-          '待完成计划',
-        ],
+        ['今日概览', '全部资料', '计划', '作业中心'],
       );
-      assert.ok(entries[4].top > entries[0].top);
       for (const [index, entry] of entries.entries()) {
         assert.equal(entry.title, entry.label);
-        assert.equal(entry.text, ['作业文件', '待完成'][index - 6] ?? entry.label);
-        assert.equal(entry.top, entries[index < 4 ? 0 : 4].top);
+        assert.equal(entry.text, ['今日', '资料', '计划', '作业'][index]);
+        assert.equal(entry.top, entries[0].top);
+        assert.ok(Math.abs(entry.width - entries[0].width) < 1);
         assert.ok(entry.fits && entry.width >= 46, entry.label);
       }
+      assert.equal(await page.locator('.sidebar [aria-label="提醒"]').count(), 0);
       for (const name of ['今日概览', '作业中心', '全部资料']) {
-        const entry = shortcuts.getByRole('button', { name, exact: true });
+        const entry = workspace.getByRole('button', { name, exact: true });
         await entry.click();
         await page.getByRole('heading', { name, exact: true }).first().waitFor();
         assert.equal(await entry.getAttribute('aria-current'), 'page');
@@ -175,7 +164,7 @@ try {
     await page.keyboard.press('Home');
     assert.equal(await handle.getAttribute('aria-valuenow'), '210');
     assert.ok(await page.getByRole('button', { name: '打开资料库文件夹' }).isVisible());
-    await page.getByRole('button', { name: '提醒', exact: true }).click();
+    await page.locator('[data-toolbar-action="reminders"]').click();
     await page.getByRole('heading', { name: '提醒', exact: true }).waitFor();
   });
   await page.screenshot({ path: path.join(evidence, 'sidebar-reminders-light.png') });
