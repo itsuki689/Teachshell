@@ -117,6 +117,7 @@ const datePickerOpen = ref(false),
     >
       <CalendarDays :size="17" />
     </button>
+    <slot />
   </div>
   <Modal v-if="datePickerOpen" title="跳转到日期" :width="320" @close="datePickerOpen = false">
     <form

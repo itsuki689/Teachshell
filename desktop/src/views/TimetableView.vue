@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef } from 'vue';
+import { computed, nextTick, ref, shallowRef, useId } from 'vue';
+import { PanelRightClose, PanelRightOpen } from 'lucide-vue-next';
 import { includesAssignment } from '../../shared/assignments';
 import type { WorkspaceGuard } from '../../shared/api';
 import {
@@ -36,6 +37,9 @@ const store = useLibrary();
 const api = window.teachshelf;
 const calendar = useScheduleCalendar();
 const { scheduleMode, selected, selectedDay, displayDay, filters, monthEvents } = calendar;
+const optionsID = useId();
+const weekCollapsed = ref(false);
+const toggleLabel = computed(() => (weekCollapsed.value ? '展开计划面板' : '收起计划面板'));
 const cursor = useScheduleCursor(),
   { today } = cursor;
 const projection = useWeekTimeline(calendar);
@@ -187,6 +191,7 @@ async function applyStatus() {
   <section
     @wheel="navigation.scheduleWheel"
     class="workspace timetable-workspace schedule-workspace"
+    :class="{ 'options-collapsed': scheduleMode === 'week' && weekCollapsed }"
     :data-view="scheduleMode"
     :data-day="displayDay"
     :data-selected-day="selectedDay ?? ''"
@@ -203,6 +208,7 @@ async function applyStatus() {
     <ScheduleQuickAdd v-if="quickPlan" v-bind="quickPlan" @close="quickPlan = undefined" />
 
     <ScheduleOptions
+      :id="optionsID"
       :panel="panel"
       :compact="compact"
       :inert="planListOpen"
@@ -240,7 +246,20 @@ async function applyStatus() {
       :navigation="navigation"
       v-model:menu="createMenu"
       @create="createPlan"
-    />
+    >
+      <button
+        v-if="!panel && scheduleMode === 'week'"
+        class="icon-button"
+        :aria-controls="optionsID"
+        :aria-expanded="!weekCollapsed"
+        :aria-label="toggleLabel"
+        :title="toggleLabel"
+        @click="weekCollapsed = !weekCollapsed"
+      >
+        <PanelRightOpen v-if="weekCollapsed" :size="17" />
+        <PanelRightClose v-else :size="17" />
+      </button>
+    </ScheduleDatebar>
     <Transition name="schedule-mode" mode="out-in" @after-enter="revealDaySection">
       <PlanMonthCalendar
         v-if="scheduleMode === 'month'"
@@ -338,6 +357,12 @@ async function applyStatus() {
   --schedule-label-width: 112px;
   --schedule-time-width: 54px;
   --schedule-grid-line: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.schedule-workspace.options-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.options-collapsed > :deep(.schedule-options) {
+  display: none;
 }
 .schedule-plan-list :deep(.modal-body) {
   padding: 0;

@@ -349,6 +349,29 @@ try {
     },
   );
   await check(
+    'Collapsing the week panel widens all seven days and preserves selection',
+    async () => {
+      const before = await layout();
+      const panel = page.locator('.schedule-options');
+      assert.equal(
+        await button('收起计划面板').getAttribute('aria-controls'),
+        await panel.getAttribute('id'),
+      );
+      await button('收起计划面板').click();
+      await panel.waitFor({ state: 'hidden' });
+      assert.equal(await button('展开计划面板').getAttribute('aria-expanded'), 'false');
+      await assertFit('small-panel-collapsed');
+      const after = await layout();
+      assert.ok(after.days.every((day, index) => day.width > before.days[index].width + 20));
+      await capture('small-panel-collapsed');
+      await button('展开计划面板').press('Enter');
+      await panel.waitFor();
+      assert.equal(await button('收起计划面板').getAttribute('aria-expanded'), 'true');
+      await waitTime(630, 680);
+      assertClose((await layout()).canvas.width, before.canvas.width, 'Restored week width');
+    },
+  );
+  await check(
     'Twelve sections and late Sunday activity remain inside the small week canvas',
     async () => {
       await page.evaluate(
