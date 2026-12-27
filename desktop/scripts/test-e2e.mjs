@@ -81,6 +81,7 @@ const backgroundSuites = [
   'schedule-workspace',
   'sidebar-interactions',
   'toolbar-feedback',
+  'input-response',
 ].map((name) => name + '.e2e.mjs');
 if (background && process.env.TEACHSHELF_EXECUTABLE)
   throw new Error('Background tests require a source build. Unset TEACHSHELF_EXECUTABLE.');

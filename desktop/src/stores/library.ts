@@ -105,6 +105,8 @@ export const useLibrary = defineStore('library', () => {
   function applyLocation(value: WorkspaceLocation) {
     if (!sameLocation(location(), value)) {
       navigationSequence++;
+      // Detach the previous page's progress without cancelling IPC or unlocking writes.
+      reads.clear();
       status.value = '本地资料库已就绪';
     }
     route.value = value.route;
@@ -222,6 +224,7 @@ export const useLibrary = defineStore('library', () => {
     const switched = !first && workspaceID.value !== (value.workspaceID ?? value.root);
     snapshot.value = value;
     if (switched) {
+      reads.clear();
       decide(false);
       leaveGuard = undefined;
       switchGuard = undefined;
@@ -256,7 +259,7 @@ export const useLibrary = defineStore('library', () => {
       if (!workspaceScoped || startedOn === navigationSequence) status.value = label;
       return value;
     } catch (e) {
-      if (!current()) return undefined;
+      if (!current() || !activity.has(id)) return undefined;
       error.value = e instanceof Error ? e.message : String(e);
       status.value = '操作未完成';
       return undefined;

@@ -189,6 +189,8 @@ try {
       await hold('settings');
       await toolbar('settings').click();
       await held();
+      const feedback = page.locator('.statusbar [role="status"]');
+      assert.equal(await feedback.textContent(), '正在加载…');
       await page.getByRole('tab', { name: 'AI 助手', exact: true }).click();
       assert.equal(await page.getByLabel('模型名称', { exact: true }).isDisabled(), true);
       assert.equal(
@@ -213,6 +215,8 @@ try {
       await page.keyboard.press('Escape');
       await toolbar('settings').click();
       await page.getByRole('heading', { name: '全部资料', exact: true }).waitFor();
+      assert.equal(await feedback.textContent(), '本地资料库已就绪');
+      assert.equal(await page.locator('.statusbar .spinning').count(), 0);
       await page.screenshot({ path: path.join(evidence, 'input-response-settings.png') });
       const status = await page.locator('.statusbar').textContent();
       await release();
@@ -300,7 +304,7 @@ try {
       await release();
       await idle();
       assert.equal(await page.getByRole('dialog').count(), 0);
-      assert.notEqual(await page.locator('.statusbar').textContent(), '预览已打开');
+      assert.notEqual(await page.locator('.statusbar [role="status"]').textContent(), '预览已打开');
     },
   );
   await check(

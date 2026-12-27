@@ -298,12 +298,40 @@ test('leaving a page clears its feedback even when an earlier read completes lat
   const pending = deferred<string>();
   store.status = '作业目录已读取';
   const request = store.read(() => pending.promise, '作业目录已读取');
+  assert.equal(store.statusText, '正在加载…');
   await store.navigate('reminders');
   assert.equal(store.status, '本地资料库已就绪');
+  assert.equal(store.reading, 0);
+  assert.equal(store.statusText, '本地资料库已就绪');
   pending.resolve('loaded');
   assert.equal(await request, 'loaded');
   assert.equal(store.statusText, '本地资料库已就绪');
   store.status = '提醒规则已保存';
   await store.goBack();
   assert.equal(store.statusText, '本地资料库已就绪');
+});
+
+test('leaving a view detaches its read errors without clearing writes or newer reads', async () => {
+  setActivePinia(createPinia());
+  const store = useLibrary();
+  const old = deferred<string>(),
+    write = deferred<string>(),
+    next = deferred<string>();
+  const stale = store.read(() => old.promise);
+  const saving = store.run(() => write.promise);
+  await store.navigate('settings');
+  assert.equal(store.busy, 1);
+  assert.equal(store.reading, 0);
+  assert.equal(store.statusText, '正在处理…');
+  const current = store.read(() => next.promise, '设置已加载');
+  write.resolve('ok');
+  await saving;
+  old.reject(new Error('old page'));
+  await stale;
+  assert.equal(store.error, '');
+  assert.equal(store.reading, 1);
+  assert.equal(store.statusText, '正在加载…');
+  next.resolve('ok');
+  await current;
+  assert.equal(store.statusText, '设置已加载');
 });
