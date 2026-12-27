@@ -30,7 +30,9 @@ jobs:
       - run: npm ci
       - run: node node_modules/electron/install.js
       - run: npm run lint
+      # A test timeout reports stalled assertions, but open handles can keep Node alive.
       - run: npm test
+        timeout-minutes: 5
       - name: Repeat macOS watcher regressions
         if: runner.os == 'macOS'
         run: |

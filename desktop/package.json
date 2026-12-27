@@ -13,7 +13,7 @@
     "dev": "node scripts/dev.mjs",
     "preview:browser": "vite --mode browser",
     "build": "vue-tsc --noEmit && vite build && node scripts/build.mjs",
-    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test": "node --experimental-strip-types --test --test-timeout=120000 tests/*.test.ts",
     "test:browser": "node --experimental-strip-types tests/browser.e2e.mjs",
     "test:background": "npm run build && node scripts/test-e2e.mjs --background",
     "test:e2e": "node scripts/test-e2e.mjs",
