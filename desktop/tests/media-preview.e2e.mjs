@@ -84,10 +84,23 @@ try {
     await page.locator('.inspector').getByRole('button', { name: '预览', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: filename, exact: true });
     await dialog.waitFor();
-    if (name === '测试图片')
+    if (name === '测试图片') {
       await page.waitForFunction(
         () => document.querySelector('.preview-stage img')?.naturalWidth === 1,
       );
+      const image = dialog.locator('.image-scroll img');
+      const fit = (await image.boundingBox()).width;
+      const zoom = (name) => dialog.getByRole('button', { name, exact: true }).click();
+      await zoom('放大');
+      assert.ok((await image.boundingBox()).width > fit);
+      await zoom('缩小');
+      assert.equal((await image.boundingBox()).width, fit);
+      await zoom('原始大小');
+      assert.equal((await image.boundingBox()).width, 1);
+      await zoom('放大');
+      await zoom('适应窗口');
+      assert.equal((await image.boundingBox()).width, fit);
+    }
     if (name === '测试音频')
       await page.waitForFunction(
         () => document.querySelector('.preview-stage audio')?.readyState === 4,

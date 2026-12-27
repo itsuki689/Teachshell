@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import Modal from './Modal.vue';
+import ImagePreview from './library/ImagePreview.vue';
 import { useLibrary } from '../stores/library';
 const api = window.teachshelf;
 const props = defineProps<{ preview: { url: string; mime: string; name: string }; id: string }>(),
@@ -24,11 +25,16 @@ const type = computed(() => {
 <template>
   <Modal :title="preview.name" wide @close="emit('close')"
     ><div class="preview-stage">
-      <img v-if="type === 'image'" :src="preview.url" :alt="preview.name" /><video
-        v-else-if="type === 'video'"
+      <ImagePreview
+        v-if="type === 'image'"
+        :key="preview.url"
+        :url="preview.url"
+        :name="preview.name"
+      /><video v-else-if="type === 'video'" :src="preview.url" controls /><audio
+        v-else-if="type === 'audio'"
         :src="preview.url"
         controls
-      /><audio v-else-if="type === 'audio'" :src="preview.url" controls /><iframe
+      /><iframe
         v-else-if="type === 'pdf' || type === 'text'"
         :src="preview.url"
         :title="preview.name"
@@ -52,7 +58,6 @@ const type = computed(() => {
   align-items: center;
   justify-content: center;
 }
-.preview-stage img,
 .preview-stage video {
   max-width: 100%;
   max-height: 100%;
