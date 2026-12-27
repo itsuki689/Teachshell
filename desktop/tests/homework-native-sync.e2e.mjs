@@ -1,4 +1,4 @@
-/** Browser plugin unavailable: exercise actual Electron, disk files, IPC and clipboard. */
+/** Exercise real Electron, disk files and IPC. Isolate clipboard writes in background runs. */
 import { _electron } from 'playwright';
 import electron from 'electron';
 import assert from 'node:assert/strict';
@@ -79,6 +79,20 @@ try {
   await page.waitForSelector('.app-body');
   assert.match(page.url(), /^file:/);
   assert.match(await page.title(), /Teachshell/);
+  if (process.env.TEACHSHELL_BACKGROUND_TEST === '1') {
+    // Keep the copy commands, IPC and path validation intact without touching the desktop.
+    await app.evaluate(({ clipboard }) => {
+      let text = '';
+      const write = (value) => {
+        text = value;
+      };
+      const read = () => text;
+      clipboard.writeText = write;
+      clipboard.readText = read;
+      if (clipboard.writeText !== write || clipboard.readText !== read)
+        throw new Error('Cannot isolate the background test clipboard');
+    });
+  }
   await app.evaluate(({ BrowserWindow, shell }) => {
     BrowserWindow.getAllWindows()[0].setBounds({ width: 1260, height: 800 });
     globalThis.homeworkOpened = [];
