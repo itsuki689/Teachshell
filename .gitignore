@@ -33,3 +33,6 @@ desktop/dist/
 desktop/dist-electron/
 desktop/release/
 desktop/test-results/
+
+# Optional local Chromium executable for headless UI tests
+/desktop/.env.browser.local

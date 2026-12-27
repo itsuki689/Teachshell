@@ -26,6 +26,16 @@ npm start
 
 若 GitHub 下载在当前网络不可达，可以使用 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ node node_modules/electron/install.js`。Electron 安装器仍使用官方 npm 包内置 SHA256 校验。不要关闭 TLS 验证或校验和检查。
 
+### 浏览器预览与无窗口检测
+
+在 `desktop/` 安装 npm 依赖后，日常界面开发可以直接运行 `npm run preview:browser`，在浏览器打开[示例资料库](http://127.0.0.1:5174/)或[空资料库](http://127.0.0.1:5174/?empty)。服务只监听本机，支持热更新，不会主动打开窗口。按 Ctrl+C 停止。
+
+[预览入口](src/browser-preview/main.ts)只在 Vite 的 `browser` 开发模式启用。它用内存数据驱动同一套 Vue 页面，可查看课表、搜索、编辑课程和计划、更新作业状态、收藏资料、阅读 Markdown 和缩放图片。刷新标签页会重置示例资料，侧栏宽度等显示偏好仍由浏览器保留。页面无权访问桌面资料库、系统文件选择器、钥匙串和原生通知。快速查看回退到内置预览，未实现的操作会提示需要桌面版。正式构建和普通 Electron 开发入口均不加载示例桥接。
+
+首次运行无窗口测试时，若本机尚未安装 Playwright 对应的 Chromium，可用 `npx playwright install --only-shell chromium` 准备。也可以在未跟踪的 `.env.browser.local` 中设置 `TEACHSHELL_CHROMIUM=/完整路径/chrome-headless-shell`，指定已有的兼容程序。
+
+运行 `npm run test:browser` 会独立启动本机临时服务和无窗口 Chromium，结束时自动关闭。它无需事先启动预览或 Electron，会检查 1260×800 和 1020×680 下的控件可点击范围、弹窗焦点、未保存草稿、深色对比度、计划与作业交互以及导入等待提示。[测试脚本](tests/browser.e2e.mjs)将截图保存到 `test-results/browser/`，也可用 `TEACHSHELF_SCREENSHOT_DIR` 指定目录。
+
 ## 源码导览
 
 下列路径都相对于 `desktop/`。排查一次界面操作时，可从 Vue 组件沿 `window.teachshelf` 进入 [preload](electron/preload/index.ts)，再到对应的主进程处理器和服务。
