@@ -3,6 +3,8 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { createServer, loadEnv } from 'vite';
 import { contrastRatio } from '../shared/appearance.ts';
+import { checkLibraryLayout } from './browser-library-layout.mjs';
+import { assertSingleChoiceArrow } from './choice-ui.mjs';
 import { planDateTime, selectScheduleMode } from './schedule-ui.mjs';
 
 const screenshots = process.env.TEACHSHELF_SCREENSHOT_DIR || 'test-results/browser';
@@ -62,6 +64,7 @@ try {
   try {
     await page.goto(url);
     await page.locator('.app-body').waitFor();
+    await assertSingleChoiceArrow(page);
     assert.match(await page.title(), /浏览器预览/);
     const csp = await page
       .locator('meta[http-equiv="Content-Security-Policy"]')
@@ -215,6 +218,18 @@ try {
     await nav('计划');
     await selectScheduleMode(page, '查看课表');
     const week = await contrast(button('新建计划', page.locator('.schedule-datebar')));
+    await button('更多新建计划方式').click();
+    const menu = page.locator('.create-menu');
+    const textColor = (el) => getComputedStyle(el).color;
+    const menuText = await page.getByLabel('计划课程筛选', { exact: true }).evaluate(textColor);
+    for (const name of ['预留空档', '添加全天安排']) {
+      const item = menu.getByRole('menuitem', { name, exact: true });
+      assert.equal(await item.evaluate(textColor), menuText);
+      assert.ok((await item.boundingBox()).width >= (await menu.boundingBox()).width * 0.9);
+    }
+    await capture('week-menu-dark');
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
     const board = page.locator('.timeline-board');
     const before = await board.boundingBox();
     await button('收起计划面板').click();
@@ -225,6 +240,7 @@ try {
     await button('计划列表视图').click();
     const list = dialog('计划列表');
     await list.waitFor();
+    await assertSingleChoiceArrow(page);
     assert.equal(await list.getByText('计划列表', { exact: true }).count(), 1);
     const filter = await contrast(list.getByLabel('计划状态筛选'));
     await capture('plan-list-dark');
@@ -261,9 +277,11 @@ try {
     await page.reload();
     await button('收藏 课堂笔记').waitFor();
     assert.equal(await button('编辑课程 临时课程').count(), 0);
+    await checkLibraryLayout(page);
     await page.goto(url + '?empty');
     await page.locator('.app-body').waitFor();
     await page.locator('.statusbar').getByText('0 门课程 · 0 份资料').waitFor();
+    await assertSingleChoiceArrow(page);
     await capture('empty');
     await button('打开资料库文件夹').click();
     await page
