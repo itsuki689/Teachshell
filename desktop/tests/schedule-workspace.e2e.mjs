@@ -3,6 +3,7 @@ import {
   jumpScheduleDate,
   selectedScheduleDate,
   selectedScheduleMonth,
+  planDateTime,
 } from './schedule-ui.mjs';
 /** Browser plugin not available: actual Electron calendar UI with disposable data. */
 import { _electron } from 'playwright';
@@ -350,10 +351,7 @@ try {
       const editor = page.getByRole('dialog', { name: '新建计划', exact: true });
       assert.equal(await editor.getByLabel('课程', { exact: true }).inputValue(), courseID);
       await editor.getByLabel('安排执行时间', { exact: true }).check();
-      assert.match(
-        await editor.getByLabel('开始时间', { exact: false }).inputValue(),
-        /^2027-02-27/,
-      );
+      assert.match(await planDateTime(editor, '开始').inputValue(), /^2027-02-27/);
       await editor.getByLabel('计划名称', { exact: true }).fill('统一工作区新计划');
       await editor.getByRole('button', { name: '保存', exact: true }).click();
       await b('编辑计划 统一工作区新计划').waitFor();

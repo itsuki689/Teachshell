@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Repository } from '../electron/services/storage/repository.ts';
 import { dateMs } from '../shared/model.ts';
-import { jumpScheduleDate } from './schedule-ui.mjs';
+import { jumpScheduleDate, planDateTime } from './schedule-ui.mjs';
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-feedback-')));
 const evidence = process.env.TEACHSHELF_SCREENSHOT_DIR ?? os.tmpdir();
@@ -421,10 +421,7 @@ try {
       await button('create').click();
       await page.getByRole('menuitem', { name: '新建计划…', exact: true }).click();
       const editor = page.getByRole('dialog', { name: '新建计划', exact: true });
-      assert.equal(
-        await editor.getByLabel('开始时间', { exact: false }).inputValue(),
-        '2031-04-17T09:00',
-      );
+      assert.equal(await planDateTime(editor, '开始').inputValue(), '2031-04-17T09:00');
       await editor.getByLabel('计划名称', { exact: true }).fill('沿用所选日期的计划');
       await editor.getByRole('button', { name: '保存', exact: true }).click();
       await editor.waitFor({ state: 'hidden' });

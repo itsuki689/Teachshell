@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { computed, reactive, ref, toRaw } from 'vue';
-import { dateMs, MAX_DEADLINE_REMINDER_MINUTES, SWIFT_EPOCH_MS } from '../../shared/model';
+import { dateMs, MAX_DEADLINE_REMINDER_MINUTES } from '../../shared/model';
 import type { StudyTask, SwiftDate } from '../../shared/model';
 import { addPlanDays, planSnapshot, readPlan, swiftSeconds } from '../../shared/plans';
-import { newPlanRange, type PlanPreset } from '../../shared/plan-editor';
+import {
+  newPlanRange,
+  planEditorSeconds as seconds,
+  type PlanPreset,
+} from '../../shared/plan-editor';
 import type { PlanEditScope, PlanOccurrence, PlanRepeatRule } from '../../shared/plans';
 import { readReminderSettings } from '../../shared/reminders';
 import { shanghaiDayKey } from '../../shared/timetable';
 import PlanColorControl from './PlanColorControl.vue';
+import PlanDateTime from './plans/PlanDateTime.vue';
 import { normalizeHex } from '../../shared/appearance';
 import Modal from './Modal.vue';
 import { useLibrary } from '../stores/library';
@@ -95,14 +100,12 @@ function effective() {
 }
 const form = reactive(makeForm(effective()));
 let lastValidStart = form.startsAt;
-function changeStart(event: Event) {
-  const next = (event.target as HTMLInputElement).value;
+function changeStart(next: string) {
   form.startsAt = next;
   try {
     const offset = seconds(next) - seconds(lastValidStart);
-    const end = seconds(form.endsAt);
-    form.endsAt = local(end + offset);
     lastValidStart = next;
+    form.endsAt = local(seconds(form.endsAt) + offset);
   } catch {
     // A partially entered date is still editable; don't shift from an invalid value.
   }
@@ -111,11 +114,6 @@ const inheritedColor = computed(
   () =>
     store.state.courses.find((c) => c.id === form.courseID)?.colorHex ?? store.state.accentColor,
 );
-function seconds(value: string) {
-  const ms = Date.parse(value.length === 10 ? value + 'T00:00:00+08:00' : value + ':00+08:00');
-  if (!Number.isFinite(ms)) throw new Error('请输入有效的北京时间');
-  return (ms - SWIFT_EPOCH_MS) / 1000;
-}
 const reminderSettings = computed(() => readReminderSettings(store.state.reminders));
 const reminderHint = computed(() => {
   if (form.deadlineMode === 'off') return '只关闭截止提醒，开始提醒不受影响。';
@@ -143,7 +141,7 @@ function values() {
     courseID: form.courseID || null,
     materialIDs: [...form.materialIDs],
     startsAt: seconds(form.hasExecutionTime ? form.startsAt : lastValidStart),
-    endsAt: form.hasEnd && (form.hasExecutionTime || form.endsAt) ? seconds(form.endsAt) : null,
+    endsAt: form.hasEnd && form.hasExecutionTime ? seconds(form.endsAt) : null,
     hasExecutionTime: form.hasExecutionTime,
     deadline: form.hasDeadline ? seconds(form.deadline) : null,
     deadlineReminder:
@@ -347,26 +345,25 @@ async function save() {
           ><input type="checkbox" v-model="form.hasExecutionTime" />安排执行时间</label
         ><label class="check-label"><input type="checkbox" v-model="form.isAllDay" />全天</label>
       </div>
-      <label v-if="form.hasExecutionTime"
-        >开始时间<input
-          type="datetime-local"
-          :value="form.startsAt"
-          @input="changeStart"
-          required
-        /><small class="field-note">所有计划时间按北京时间保存和展示。</small></label
-      ><label v-if="form.hasExecutionTime" class="check-label"
-        ><input type="checkbox" v-model="form.hasEnd" />设置结束时间</label
-      ><label v-if="form.hasExecutionTime && form.hasEnd"
-        >结束时间<input type="datetime-local" v-model="form.endsAt" required /></label
-      ><label class="check-label"
+      <template v-if="form.hasExecutionTime">
+        <PlanDateTime label="开始" :model-value="form.startsAt" @update:model-value="changeStart" />
+        <label class="check-label"
+          ><input type="checkbox" v-model="form.hasEnd" />设置结束时间</label
+        >
+        <PlanDateTime v-if="form.hasEnd" label="结束" v-model="form.endsAt" />
+      </template>
+      <label class="check-label"
         ><input type="checkbox" v-model="form.hasDeadline" />设置截止时间</label
       >
       <div v-if="form.hasDeadline" class="form-row">
-        <label>截止时间<input type="datetime-local" v-model="form.deadline" required /></label
-        ><label class="check-label"
+        <PlanDateTime label="截止" v-model="form.deadline" />
+        <label class="check-label"
           ><input type="checkbox" v-model="form.deadlineIsAllDay" />截止日全天</label
         >
       </div>
+      <small v-if="form.hasExecutionTime || form.hasDeadline" class="field-note">
+        计划时间采用北京时间（24 小时制）。例如，输入 1330 表示 13:30。
+      </small>
       <template v-if="form.hasDeadline">
         <div class="form-row">
           <label

@@ -1,10 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { newPlanRange } from '../shared/plan-editor.ts';
+import { newPlanRange, planClock, planEditorSeconds } from '../shared/plan-editor.ts';
 import { swiftSeconds } from '../shared/plans.ts';
 
 const time = (value: string) => swiftSeconds(value + ':00+08:00');
 const range = (start: string, end: string) => ({ startsAt: time(start), endsAt: time(end) });
+
+test('plan time fields accept 24-hour Chinese input and reject partial or out-of-range values', () => {
+  assert.equal(planClock('9:30'), '09:30');
+  assert.equal(planClock('09：45'), '09:45');
+  assert.equal(planClock('1330'), '13:30');
+  assert.equal(planEditorSeconds('2027-01-01T2359'), time('2027-01-01T23:59'));
+  assert.equal(planEditorSeconds('2027-01-01'), time('2027-01-01T00:00'));
+  for (const clock of ['', '12:', '12:6', '23:60', '24:00', '9 AM', '09:55T']) {
+    assert.throws(() => planEditorSeconds('2027-01-01T' + clock));
+  }
+});
 
 test('new plans start strictly at the next whole Shanghai hour and last an hour', () => {
   const morning = time('2026-12-31T09:13');

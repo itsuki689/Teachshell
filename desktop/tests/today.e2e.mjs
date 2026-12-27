@@ -6,6 +6,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { _electron } from 'playwright';
 import electron from 'electron';
+import { planDateTime } from './schedule-ui.mjs';
 import { Repository } from '../electron/services/storage/repository.ts';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -62,11 +63,8 @@ try {
   await view.locator('.spotlight').getByText('课堂练习', { exact: true }).waitFor();
   await button('新建计划').click();
   const newPlan = page.getByRole('dialog', { name: '新建计划', exact: true });
-  assert.equal(await newPlan.getByLabel(/开始时间/).inputValue(), '2026-11-16T10:00');
-  assert.equal(
-    await newPlan.getByLabel('结束时间', { exact: true }).inputValue(),
-    '2026-11-16T11:00',
-  );
+  assert.equal(await planDateTime(newPlan, '开始').inputValue(), '2026-11-16T10:00');
+  assert.equal(await planDateTime(newPlan, '结束').inputValue(), '2026-11-16T11:00');
   await button('取消', newPlan).click();
   await newPlan.waitFor({ state: 'detached' });
   assert.match(await view.locator('.spotlight').innerText(), /进行中/);

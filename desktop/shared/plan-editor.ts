@@ -4,6 +4,19 @@ import { shanghaiDay, shanghaiDayKey } from './timetable.ts';
 
 export type PlanPreset = 'timed' | 'unscheduled' | 'linked' | 'empty' | 'allDay';
 
+/** Keep partial input editable, normalizing only complete, valid 24-hour times. */
+export function planClock(value: string) {
+  const match = /^([01]?\d|2[0-3])[:：]?([0-5]\d)$/.exec(value);
+  return match ? match[1].padStart(2, '0') + ':' + match[2] : undefined;
+}
+
+export function planEditorSeconds(value: string) {
+  const [date, time, extra] = value.split('T');
+  const clock = time === undefined ? '00:00' : planClock(time);
+  if (!date || !clock || extra !== undefined) throw new Error('请输入有效的北京时间');
+  return swiftSeconds(date + 'T' + clock + ':00+08:00');
+}
+
 /** Editor defaults are in Shanghai time, independent of the computer's time zone. */
 export function newPlanRange(
   input: {

@@ -10,7 +10,12 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { jumpScheduleDate, selectedScheduleMonth, selectTimetableJSON } from './schedule-ui.mjs';
+import {
+  jumpScheduleDate,
+  selectedScheduleMonth,
+  selectTimetableJSON,
+  planDateTime,
+} from './schedule-ui.mjs';
 async function closePlanList() {
   const list = page.getByRole('dialog', { name: '计划列表', exact: true });
   if (await list.isVisible()) {
@@ -394,9 +399,9 @@ try {
       await editor.getByLabel('计划名称', { exact: true }).fill('每周复习UI');
       await editor.getByLabel('安排执行时间', { exact: true }).check();
       await editor.getByLabel('需要标记完成', { exact: true }).check();
-      await editor.getByLabel('开始时间', { exact: false }).fill('2026-10-26T19:00');
+      await planDateTime(editor, '开始').fill('2026-10-26T19:00');
       await editor.getByLabel('设置结束时间', { exact: true }).check();
-      await editor.getByLabel('结束时间', { exact: true }).fill('2026-10-26T20:00');
+      await planDateTime(editor, '结束').fill('2026-10-26T20:00');
       await editor.getByLabel('重复安排', { exact: true }).check();
       await editor.getByLabel('重复频率', { exact: true }).selectOption('weekly');
       await editor.getByLabel('重复间隔', { exact: true }).fill('1');
@@ -418,8 +423,8 @@ try {
         'thisOccurrence',
       );
       await occurrenceEditor.getByLabel('计划名称', { exact: true }).fill('仅本次复习UI');
-      await occurrenceEditor.getByLabel('开始时间', { exact: false }).fill('2026-10-26T20:00');
-      await occurrenceEditor.getByLabel('结束时间', { exact: true }).fill('2026-10-26T21:00');
+      await planDateTime(occurrenceEditor, '开始').fill('2026-10-26T20:00');
+      await planDateTime(occurrenceEditor, '结束').fill('2026-10-26T21:00');
       await occurrenceEditor.getByRole('button', { name: '保存', exact: true }).click();
       await occurrenceEditor.waitFor({ state: 'hidden' });
       await until((s) =>
@@ -495,10 +500,7 @@ try {
         await edit.getByLabel('修改范围', { exact: true }).inputValue(),
         'thisOccurrence',
       );
-      assert.equal(
-        await edit.getByLabel('开始时间', { exact: false }).inputValue(),
-        '2026-11-02T19:00',
-      );
+      assert.equal(await planDateTime(edit, '开始').inputValue(), '2026-11-02T19:00');
       await edit.getByRole('button', { name: '取消', exact: true }).click();
       await page.getByRole('button', { name: '上个月', exact: true }).click();
       assert.equal(await selectedScheduleMonth(page), '2026-10');
@@ -506,10 +508,10 @@ try {
       const create = page.getByRole('dialog', { name: '新建计划' });
       await create.getByLabel('计划名称', { exact: true }).fill('仅截止进入月历UI');
       await create.getByLabel('安排执行时间', { exact: true }).check();
-      await create.getByLabel('开始时间', { exact: false }).fill('2026-11-03T14:00');
+      await planDateTime(create, '开始').fill('2026-11-03T14:00');
       await create.getByLabel('执行安排显示在月历', { exact: true }).uncheck();
       await create.getByLabel('设置截止时间', { exact: true }).check();
-      await create.getByLabel('截止时间', { exact: true }).fill('2026-11-04T18:00');
+      await planDateTime(create, '截止').fill('2026-11-04T18:00');
       await create.getByRole('button', { name: '保存', exact: true }).click();
       await create.waitFor({ state: 'hidden' });
       await until((s) =>

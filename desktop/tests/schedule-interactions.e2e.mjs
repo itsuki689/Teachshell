@@ -1,4 +1,9 @@
-import { selectScheduleMode, jumpScheduleDate, selectedScheduleDate } from './schedule-ui.mjs';
+import {
+  selectScheduleMode,
+  jumpScheduleDate,
+  selectedScheduleDate,
+  planDateTime,
+} from './schedule-ui.mjs';
 /** Browser plugin unavailable: real sandboxed Electron UI, disposable Swift-compatible library. */
 import { _electron } from 'playwright';
 import electron from 'electron';
@@ -387,7 +392,7 @@ try {
       await page.mouse.up();
       const edit = dialog('新建计划');
       await edit.waitFor();
-      assert.match(await edit.getByLabel(/开始时间/).inputValue(), /^2026-10-30/);
+      assert.match(await planDateTime(edit, '开始').inputValue(), /^2026-10-30/);
       await edit.getByLabel('计划名称', { exact: true }).fill('拖建空档');
       await edit.getByRole('button', { name: '保存', exact: true }).click();
       await page.locator('.timeline-event').filter({ hasText: '拖建空档' }).waitFor();

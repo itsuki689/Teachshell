@@ -1,4 +1,9 @@
-import { selectScheduleMode, jumpScheduleDate, selectedScheduleDate } from './schedule-ui.mjs';
+import {
+  selectScheduleMode,
+  jumpScheduleDate,
+  selectedScheduleDate,
+  planDateTime,
+} from './schedule-ui.mjs';
 /** No Browser plugin is available; real packaged Electron/Playwright, temporary data only. */
 import { _electron } from 'playwright';
 import electron from 'electron';
@@ -238,15 +243,28 @@ try {
       await page.locator('[data-toolbar-action="create"]').click();
       await page.getByRole('menuitem', { name: '新建计划…', exact: true }).click();
       const editor = page.getByRole('dialog', { name: '新建计划', exact: true });
-      const start = editor.getByLabel('开始时间', { exact: false });
-      const end = editor.getByLabel('结束时间', { exact: true });
+      const start = planDateTime(editor, '开始');
+      const end = planDateTime(editor, '结束');
       assert.match(await start.inputValue(), /T09:00$/);
       await editor.getByLabel('计划名称', { exact: true }).fill('跨日保留时长');
+      assert.equal(await start.time.getAttribute('type'), 'text');
+      await start.time.fill('1330');
+      await start.time.press('Tab');
+      assert.equal(await start.time.inputValue(), '13:30');
+      assert.equal(await end.time.inputValue(), '14:30');
+      await start.time.fill('24:00');
+      assert.ok(await editor.getByRole('button', { name: '保存', exact: true }).isDisabled());
       await start.fill('2026-12-31T23:30');
       assert.equal(await end.inputValue(), '2027-01-01T00:30');
       await end.fill('2027-01-01T01:00');
       await start.fill('2026-10-01T08:15');
       assert.equal(await end.inputValue(), '2026-10-01T09:45');
+      await end.time.fill('12:');
+      const execution = editor.getByLabel('安排执行时间', { exact: true });
+      await execution.uncheck();
+      assert.ok(await editor.getByRole('button', { name: '保存', exact: true }).isEnabled());
+      await execution.check();
+      assert.equal(await end.time.inputValue(), '12:');
       await end.fill('2026-10-01T08:00');
       assert.equal(
         await editor.getByRole('button', { name: '保存', exact: true }).isDisabled(),

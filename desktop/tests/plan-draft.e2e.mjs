@@ -8,7 +8,7 @@ import { _electron } from 'playwright';
 import electron from 'electron';
 import { Repository } from '../electron/services/storage/repository.ts';
 import { accentPresets } from '../shared/appearance.ts';
-import { jumpScheduleDate } from './schedule-ui.mjs';
+import { jumpScheduleDate, planDateTime } from './schedule-ui.mjs';
 
 const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'teachshell-plan-draft-')));
@@ -108,7 +108,7 @@ try {
 
   await button('新建计划').click();
   await title.fill('不应消失');
-  const end = create.getByLabel('结束时间', { exact: true });
+  const end = planDateTime(create, '结束').time;
   await end.fill('');
   assert.ok(await button('保存', create).isDisabled());
   await title.press('Escape');
@@ -143,7 +143,7 @@ try {
   const edit = dialog('编辑计划');
   const scope = edit.getByLabel('修改范围', { exact: true });
   const name = edit.getByLabel('计划名称', { exact: true });
-  const start = edit.getByLabel(/开始时间/);
+  const start = planDateTime(edit, '开始');
   assert.equal(await scope.inputValue(), 'thisOccurrence');
   await name.fill('仅本次草稿');
   await scope.selectOption('all');
@@ -156,11 +156,11 @@ try {
   assert.equal(await scope.inputValue(), 'all');
   assert.equal(await start.inputValue(), '2026-11-16T09:00');
   assert.equal(await name.inputValue(), '每周复习');
-  await start.fill('');
+  await start.time.fill('');
   await scope.selectOption('thisAndFuture');
   await button('取消', discard).click();
   assert.equal(await scope.inputValue(), 'all');
-  assert.equal(await start.inputValue(), '');
+  assert.equal(await start.time.inputValue(), '');
   await scope.selectOption('thisAndFuture');
   await button('丢弃修改', discard).click();
   assert.equal(await scope.inputValue(), 'thisAndFuture');

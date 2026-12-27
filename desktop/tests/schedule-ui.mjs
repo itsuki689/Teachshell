@@ -1,4 +1,20 @@
 /** Public calendar controls shared by UI regressions. */
+export function planDateTime(editor, prefix) {
+  const date = editor.getByLabel(prefix + '日期', { exact: true });
+  const time = editor.getByLabel(prefix + '时间', { exact: true });
+  return {
+    date,
+    time,
+    async fill(value) {
+      const [day, clock] = value.split('T');
+      await date.fill(day);
+      await time.fill(clock);
+    },
+    async inputValue() {
+      return (await date.inputValue()) + 'T' + (await time.inputValue());
+    },
+  };
+}
 export async function selectTimetableJSON(app, file, response = 1) {
   await app.evaluate(
     ({ dialog }, { file, response }) => {

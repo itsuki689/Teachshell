@@ -1,4 +1,4 @@
-import { jumpScheduleDate, selectedScheduleDate } from './schedule-ui.mjs';
+import { jumpScheduleDate, selectedScheduleDate, planDateTime } from './schedule-ui.mjs';
 /** Real Electron UI, disposable library; never reads or edits the user's native library. */
 import { _electron } from 'playwright';
 import { Repository } from '../electron/services/storage/repository.ts';
@@ -110,7 +110,7 @@ try {
       const dialog = page.getByRole('dialog', { name: '新建计划', exact: true });
       await dialog.getByLabel('安排执行时间', { exact: true }).check();
       await dialog.getByLabel('计划名称', { exact: true }).fill('离线周计划');
-      assert.match(await dialog.getByLabel(/开始时间/).inputValue(), /^2026-10-27T09:00/);
+      assert.match(await planDateTime(dialog, '开始').inputValue(), /^2026-10-27T09:00/);
       await dialog.getByRole('button', { name: '保存', exact: true }).click();
       const event = page.locator('.timeline-event').filter({ hasText: '离线周计划' });
       await event.waitFor();
