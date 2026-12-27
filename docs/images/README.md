@@ -1,5 +1,9 @@
 # Product screenshots
 
+## Workspace navigation
+
+[Navigation and material filters](navigation-filters.png) shows the current sidebar, toolbar bell and material filters. The [browser test](../../desktop/tests/browser-navigation.mjs) captures the Vue interface at 1260 × 800 with a temporary sample library, a fixed clock and the sidebar at its widest setting. Run `npm run test:browser` from `desktop/` to reproduce it.
+
 ## Calendar and library
 
 Captured on 2026-12-07 from the Teachshell 0.3.24 development build on macOS, using the real Electron UI and a disposable fictional library. The sample includes eight courses, nested lecture folders, study tasks, deadlines and campus activities. No account or user library data is included.

@@ -232,7 +232,7 @@ node --experimental-strip-types scripts/package-plugin.mjs pack \
 
 在 `desktop/` 执行 `npm test`、`npm run build`。`tests/plugins.test.ts` 覆盖声明/授权、首次默认值、升级不扩权、旧凭证、超时与清理、私有存储及写盘失败。`tests/plugins.e2e.mjs` 使用真实主窗口、preload 和 IPC，覆盖目录搜索和返回、撤权、旧预览、迟到解析、重启、切库与资料保留；可用 `TEACHSHELF_EXECUTABLE` 指向安装版执行。`tests/website-plugin-access.e2e.mjs` 在独立 Electron 宿主验证导航、读取及登录清理边界。
 
-`tests/plugin-examples.e2e.mjs` 用临时密钥打包 SDK 附带的示例，验证学校插件在两种存储授权下的行为，以及从资料和计划右键菜单执行清单操作。它还验证两个权限可独立授予、操作中途撤权或编辑数据时结果失效，以及输出大小限制。该套件安装仓库中的预签名快捷入口，检查包内脚本与示例源码逐字节一致、四格导航、目录与详情切换、独立图标设置、撤权和停用。Windows 检出时由 [`.gitattributes`](../../desktop/.gitattributes) 固定这份脚本的 LF 换行。
+`tests/plugin-examples.e2e.mjs` 用临时密钥打包 SDK 附带的示例，验证学校插件在两种存储授权下的行为，以及从资料和计划右键菜单执行清单操作。它还验证两个权限可独立授予、操作中途撤权或编辑数据时结果失效，以及输出大小限制。该套件安装仓库中的预签名快捷入口，检查包内脚本与示例源码逐字节一致、四个工作区入口与独立的 AI 助手、课程列表下方的插件设置入口、目录与详情切换、独立图标设置、撤权和停用。Windows 检出时由 [`.gitattributes`](../../desktop/.gitattributes) 固定这份脚本的 LF 换行。
 
 `tests/plugin-workbench-contract.test.ts` 使用旧版工具签出的固定包验证兼容性。`tests/plugin-workbench.e2e.mjs` 在真实窗口中组合闪卡与工作台示例，覆盖原生键盘焦点、制卡、确认与取消计划、确认期间修改资料库或隐藏窗口、重启、切库和恢复默认界面。
 
