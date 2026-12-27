@@ -172,10 +172,16 @@ const datePickerOpen = ref(false),
   border-radius: 5px;
   display: block;
   width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
   text-align: left;
   border: 0;
+  color: var(--text);
   background: transparent;
   font-size: 12px;
+}
+.create-menu button:hover {
+  background: var(--surface-hover);
 }
 .schedule-workspace .schedule-datebar {
   background: var(--bg);
@@ -213,7 +219,7 @@ const datePickerOpen = ref(false),
   position: static;
   background: transparent;
 }
-.schedule-workspace .schedule-datebar .schedule-create button {
+.schedule-workspace .schedule-datebar :is(.schedule-create, .create-options) > button {
   width: auto;
   min-height: 28px;
   padding: 4px 8px;
@@ -231,10 +237,6 @@ const datePickerOpen = ref(false),
   bottom: auto;
   right: auto;
   width: 180px;
-}
-.schedule-datebar .create-menu button {
-  width: 100%;
-  justify-content: flex-start;
 }
 @media (max-width: 1150px) {
   .schedule-create .create-label {
