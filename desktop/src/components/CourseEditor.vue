@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { reactive } from 'vue';
+import { computed, reactive, ref } from 'vue';
+import type { Snapshot } from '../../shared/api';
 import type { Course } from '../../shared/model';
 import { useLibrary } from '../stores/library';
 import { useUnsavedCloseGuard } from '../composables/useUnsavedCloseGuard';
@@ -15,49 +16,67 @@ const form = reactive({
   colorHex: props.course?.colorHex ?? '#39786B',
 });
 const initial = JSON.stringify(form);
-useUnsavedCloseGuard(() => JSON.stringify(form) !== initial);
-async function save() {
-  const value = await store.change(
-    () =>
-      props.course ? api.updateCourse(props.course.id, { ...form }) : api.createCourse({ ...form }),
-    '课程已保存',
+const dirty = computed(() => JSON.stringify(form) !== initial);
+const saving = ref(false);
+useUnsavedCloseGuard(() => dirty.value || saving.value);
+async function mayDiscard() {
+  if (saving.value || store.confirmRequest) return false;
+  return (
+    !dirty.value ||
+    (await store.confirm('丢弃未保存的课程修改？', '选择取消可继续编辑。', '丢弃修改'))
   );
-  if (value) {
+}
+async function close() {
+  if (await mayDiscard()) emit('close');
+}
+async function persist(write: () => Promise<Snapshot>, message: string) {
+  if (saving.value || store.confirmRequest) return;
+  saving.value = true;
+  try {
+    const value = await store.change(write, message);
+    if (!value) return;
     if (!props.course) {
       const c = value.state.courses.at(-1);
       if (c) await store.navigate('course:' + c.id);
     }
     emit('close');
+  } finally {
+    saving.value = false;
   }
 }
+function save() {
+  return persist(
+    () =>
+      props.course ? api.updateCourse(props.course.id, { ...form }) : api.createCourse({ ...form }),
+    '课程已保存',
+  );
+}
 async function archive() {
-  if (!props.course) return;
-  const value = await store.change(
-    () => api.updateCourse(props.course!.id, { isArchived: !props.course!.isArchived }),
+  const course = props.course;
+  if (!course || !(await mayDiscard())) return;
+  await persist(
+    () => api.updateCourse(course.id, { isArchived: !course.isArchived }),
     '课程归档状态已更新',
   );
-  if (value) emit('close');
 }
 async function remove() {
-  if (!props.course) return;
+  const course = props.course;
+  if (!course || saving.value || store.confirmRequest) return;
   if (
     !(await store.confirm(
       '删除课程？',
-      '课程资料会保留并移至未分类，关联计划也会保留。此操作会解除文件夹分组及教学网站连接。',
+      (dirty.value ? '未保存的修改将丢弃。' : '') +
+        '课程资料会保留并移至未分类，关联计划也会保留。此操作会解除文件夹分组及教学网站连接。',
       '删除课程',
     ))
   )
     return;
-  const value = await store.change(
-    () => api.deleteCourse(props.course!.id),
-    '课程已删除，资料已保留',
-  );
-  if (value) emit('close');
+  await persist(() => api.deleteCourse(course.id), '课程已删除，资料已保留');
 }
 </script>
 <template>
-  <Modal :width="460" :title="course ? '编辑课程' : '新建课程'" @close="emit('close')"
-    ><form class="form-stack" @submit.prevent="save">
+  <Modal :width="460" :title="course ? '编辑课程' : '新建课程'" @close="close"
+    ><form class="form-stack" :inert="saving" @submit.prevent="save">
       <label
         >课程名称<input
           v-model="form.name"
@@ -81,7 +100,7 @@ async function remove() {
           ><button type="button" @click="archive">
             {{ course.isArchived ? '恢复课程' : '归档课程' }}
           </button></template
-        ><span class="spacer" /><button type="button" @click="emit('close')">取消</button
+        ><span class="spacer" /><button type="button" @click="close">取消</button
         ><button class="primary" :disabled="!form.name.trim() || !!store.busy">保存</button>
       </div>
     </form></Modal

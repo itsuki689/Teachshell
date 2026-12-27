@@ -1,4 +1,4 @@
-/** Exercise the full plan editor and stacked discard dialog in a temporary library. */
+/** Exercise course and plan editors and their stacked discard dialogs in a temporary library. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -15,6 +15,7 @@ let app;
 try {
   const repo = await Repository.open(path.join(root, 'library'), { create: true });
   try {
+    await repo.createCourse({ name: '高等数学' });
     await repo.savePlan({
       title: '每周复习',
       startsAt: '2026-11-16T09:00:00+08:00',
@@ -43,6 +44,40 @@ try {
   const discard = dialog('丢弃未保存的计划修改？');
   const revision = () => page.evaluate(async () => (await window.teachshelf.snapshot()).revision);
   const before = await revision();
+  const courseDiscard = dialog('丢弃未保存的课程修改？');
+  for (const editing of [false, true]) {
+    const editor = dialog(editing ? '编辑课程' : '新建课程');
+    await button(editing ? '编辑课程 高等数学' : '新建课程', page.locator('.sidebar')).click();
+    const field = editor.getByLabel('课程名称', { exact: true });
+    assert.ok(await field.evaluate((el) => el === document.activeElement));
+    const original = await field.inputValue();
+    await field.fill('尚未保存');
+    await page.keyboard.press('Escape');
+    assert.ok(await button('取消', courseDiscard).evaluate((el) => el === document.activeElement));
+    await page.keyboard.press('Enter');
+    await courseDiscard.waitFor({ state: 'detached' });
+    assert.ok(await field.evaluate((el) => el === document.activeElement));
+    assert.equal(await field.inputValue(), '尚未保存');
+    await button('关闭', editor).click();
+    await button('取消', courseDiscard).click();
+    await page.mouse.click(8, 250);
+    await courseDiscard.waitFor();
+    await page.keyboard.press('Escape');
+    await courseDiscard.waitFor({ state: 'detached' });
+    assert.equal(await field.inputValue(), '尚未保存');
+    if (editing) {
+      await button('归档课程', editor).click();
+      await button('取消', courseDiscard).click();
+      await field.fill(original);
+      await button('取消', editor).click();
+    } else {
+      await button('取消', editor).click();
+      await button('丢弃修改', courseDiscard).click();
+    }
+    await editor.waitFor({ state: 'detached' });
+    assert.equal(await revision(), before);
+  }
+  console.log('PASS Course dismissal preserves drafts until explicitly discarded or reverted');
   await button('计划', page.locator('.sidebar')).click();
   await button('计划日程视图').click();
   await jumpScheduleDate(page, '2026-11-23');
