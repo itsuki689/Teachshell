@@ -53,12 +53,7 @@ const { copyFiles, exportZip, exportCopies, beginMove, copyingFiles, drop, remov
     >
       {{ store.course ? '课程资料' : '资料' }}
     </button>
-    <div
-      class="library-filter-controls"
-      :class="{ 'controls-hidden': editingMaterials }"
-      :inert="editingMaterials"
-      :aria-hidden="editingMaterials"
-    >
+    <div v-show="!editingMaterials" class="library-filter-controls">
       <div class="filter-bar">
         <label class="search-field">
           <Search :size="16" /><input
@@ -163,27 +158,19 @@ const { copyFiles, exportZip, exportCopies, beginMove, copyingFiles, drop, remov
         </button>
       </div>
     </div>
-    <div
-      class="selection-bar"
-      :class="{ 'controls-hidden': !editingMaterials }"
-      :inert="!editingMaterials"
-      :aria-hidden="!editingMaterials"
-    >
+    <div v-if="editingMaterials" class="selection-bar">
       <span>已选择 {{ store.selected.length }} 份</span
-      ><button class="text-button" @click="selectAll(true)">全选</button
-      ><button @click="beginMove"><MoveRight :size="14" />移动到…</button
+      ><button class="text-button" @click="selectAll(true)">全选</button>
+      <span class="spacer" />
+      <button @click="beginMove"><MoveRight :size="14" />移动到…</button
       ><button :disabled="copyingFiles || !!store.busy" @click="copyFiles">
         <Copy :size="14" />复制文件</button
       ><button :disabled="!!store.busy" @click="exportZip">
         <Download :size="14" />导出为 ZIP…</button
       ><button :disabled="!!store.busy" @click="exportCopies">
         <Download :size="14" />导出副本…</button
-      ><button @click="remove"><Trash2 :size="14" />移除记录</button><span class="spacer" /><button
-        class="text-button"
-        @click="clearSelected"
-      >
-        取消选择
-      </button>
+      ><button @click="remove"><Trash2 :size="14" />移除记录</button>
+      <button class="text-button" @click="clearSelected">取消选择</button>
     </div>
     <button
       class="icon-button edit-materials"
@@ -199,17 +186,15 @@ const { copyFiles, exportZip, exportCopies, beginMove, copyingFiles, drop, remov
 
 <style scoped>
 .library-command-bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 34px;
   align-items: center;
-  flex-wrap: wrap;
   column-gap: 12px;
-  row-gap: 10px;
   padding: 0 24px 14px;
   min-height: 50px;
   flex-shrink: 0;
 }
 .library-section-title {
-  margin-right: auto;
   color: var(--text);
   font-size: 12px;
   font-weight: 600;
@@ -264,68 +249,24 @@ const { copyFiles, exportZip, exportCopies, beginMove, copyingFiles, drop, remov
   color: white;
   box-shadow: none;
 }
-@media (max-width: 1200px) {
-  .library-command-bar {
-    gap: 9px;
-  }
-  .library-section-title {
-    width: 100%;
-  }
-  .library-command-bar .filter-bar {
-    flex: 1;
-  }
-  .library-command-bar .search-field {
-    flex: 1;
-  }
-  .library-command-bar .toolbar-controls {
-    gap: 5px;
-  }
-}
-
-.selection-bar {
-  flex-wrap: wrap;
-}
-.library-command-bar {
-  display: grid;
-  grid-template-columns: minmax(64px, 1fr) minmax(0, auto) 34px;
-  flex-wrap: nowrap;
-  position: relative;
-  min-height: 50px;
-}
-.library-section-title {
-  grid-column: 1;
-  grid-row: 1;
-  width: auto;
-}
-.library-filter-controls,
-.library-command-bar .selection-bar {
-  grid-column: 2 / 3;
-  grid-row: 1 / 2;
+/* Filters hug the edit toggle. Batch actions can use the entire middle
+   column and increase the row height when the window is zoomed in. */
+.library-filter-controls {
+  justify-self: end;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
-  opacity: 1;
-  transition: opacity 180ms ease-in-out;
-}
-.library-command-bar .controls-hidden {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    opacity 180ms ease-in-out,
-    visibility 0s linear 180ms;
 }
 .library-command-bar .selection-bar {
-  position: absolute;
-  inset: 0;
+  container-type: inline-size;
+  gap: 8px;
   padding: 0;
   min-height: 32px;
   border: 0;
   background: none;
-  flex-wrap: nowrap;
-  max-width: 100%;
+  flex-wrap: wrap;
   min-width: 0;
-  overflow-x: auto;
   font-size: 11px;
 }
 .library-command-bar .selection-bar > span {
@@ -377,20 +318,26 @@ const { copyFiles, exportZip, exportCopies, beginMove, copyingFiles, drop, remov
   .library-command-bar {
     column-gap: 6px;
   }
-  .library-command-bar .library-section-title {
-    width: auto;
+  .library-command-bar .filter-bar {
+    flex: 1;
   }
   .library-command-bar .search-field {
+    flex: 1;
     width: 110px;
   }
-  .library-filter-controls {
+  .library-filter-controls,
+  .library-command-bar .toolbar-controls,
+  .library-command-bar .selection-bar {
     gap: 5px;
   }
+  .library-command-bar .selection-bar button {
+    gap: 4px;
+    padding-inline: 5px;
+  }
 }
-@media (prefers-reduced-motion: reduce) {
-  .library-filter-controls,
-  .selection-bar {
-    transition: none;
+@container (max-width: 620px) {
+  .selection-bar button :deep(svg) {
+    display: none;
   }
 }
 </style>

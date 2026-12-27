@@ -100,6 +100,25 @@ try {
           await page.getByRole('button', { name: '完成资料编辑', exact: true }).boundingBox(),
           edit,
         );
+        await page.getByRole('button', { name: '全选', exact: true }).click();
+        const bar = page.locator('.selection-bar');
+        await bar.getByText('已选择 3 份', { exact: true }).waitFor();
+        assert.ok(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth));
+        for (const action of await bar.getByRole('button').all()) {
+          const box = await action.boundingBox();
+          assert.ok(box.x >= 0 && box.x + box.width <= edit.x, await action.innerText());
+          assert.ok(
+            await action.evaluate((el) => {
+              const rect = el.getBoundingClientRect();
+              return el.contains(
+                document.elementFromPoint(rect.right - 3, rect.y + rect.height / 2),
+              );
+            }),
+            await action.innerText(),
+          );
+        }
+        await bar.getByRole('button', { name: '取消选择', exact: true }).click();
+        await bar.getByText('已选择 0 份', { exact: true }).waitFor();
         await page.getByRole('button', { name: '完成资料编辑', exact: true }).click();
       }
       await app.evaluate(({ BrowserWindow }) =>
