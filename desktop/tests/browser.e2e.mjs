@@ -35,8 +35,14 @@ try {
   const dialog = (name) => page.getByRole('dialog', { name, exact: true });
   const nav = (name) => button(name, page.locator('.sidebar')).click();
   const status = (text) => page.locator('.statusbar').getByText(text, { exact: true });
-  const capture = (name) =>
-    page.screenshot({ path: path.join(screenshots, name + '.png'), animations: 'disabled' });
+  async function capture(name) {
+    // Vue keeps the initial transparent frame until a paint, even with reduced motion.
+    if (name !== 'failure')
+      await page.waitForFunction(
+        () => !document.querySelector('.modal-enter-active, .modal-leave-active'),
+      );
+    await page.screenshot({ path: path.join(screenshots, name + '.png'), animations: 'disabled' });
+  }
   const focused = (field) => field.evaluate((el) => el === document.activeElement);
   async function contrast(target) {
     await page.mouse.move(1, 1);
