@@ -13,6 +13,7 @@ import type { TimetableOccurrence } from '../../shared/timetable';
 import { scheduleClock, type ScheduleEvent } from '../../shared/schedule';
 import type { MinuteRange } from '../../shared/schedule-drag';
 import type { PlanOccurrence } from '../../shared/plans';
+import type { PlanPreset } from '../../shared/plan-editor';
 import { useLibrary } from '../stores/library';
 import { useWorkspaceUI } from '../stores/workspace-ui';
 import { useScheduleCursor } from '../composables/useScheduleCursor';
@@ -51,7 +52,6 @@ if (store.planOrigin?.kind === 'week') {
   calendar.selectedEventID.value = store.planOrigin.eventID;
   store.planOrigin = undefined;
 }
-type PlanPreset = 'timed' | 'unscheduled' | 'linked' | 'empty' | 'allDay';
 const creatingPlan = ref<{
   preset: PlanPreset;
   day: string;

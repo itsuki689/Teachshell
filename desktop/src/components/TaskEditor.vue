@@ -1,13 +1,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref, toRaw } from 'vue';
-import {
-  dateMs,
-  MAX_DEADLINE_REMINDER_MINUTES,
-  SWIFT_EPOCH_MS,
-  swiftNow,
-} from '../../shared/model';
+import { dateMs, MAX_DEADLINE_REMINDER_MINUTES, SWIFT_EPOCH_MS } from '../../shared/model';
 import type { StudyTask, SwiftDate } from '../../shared/model';
-import { addPlanDays, planSnapshot, readPlan } from '../../shared/plans';
+import { addPlanDays, planSnapshot, readPlan, swiftSeconds } from '../../shared/plans';
+import { newPlanRange, type PlanPreset } from '../../shared/plan-editor';
 import type { PlanEditScope, PlanOccurrence, PlanRepeatRule } from '../../shared/plans';
 import { readReminderSettings } from '../../shared/reminders';
 import { shanghaiDayKey } from '../../shared/timetable';
@@ -24,7 +20,7 @@ const props = defineProps<{
     initialCourseID?: string;
     initialMaterialIDs?: string[];
     creatingAssignment?: boolean;
-    initialPreset?: 'timed' | 'unscheduled' | 'linked' | 'empty' | 'allDay';
+    initialPreset?: PlanPreset;
     initialStart?: string;
     initialEnd?: string;
   }>(),
@@ -53,6 +49,7 @@ function makeForm(task?: StudyTask) {
   const source = task ? readPlan(toRaw(task)) : undefined,
     rule = source?.repeatRule,
     reminder = source?.deadlineReminder;
+  const { startsAt, endsAt } = source ?? newPlanRange(props);
   return {
     title: source?.title ?? (props.initialPreset === 'empty' ? '空' : ''),
     content: source?.content ?? '',
@@ -61,34 +58,8 @@ function makeForm(task?: StudyTask) {
       (props.initialPreset === 'empty' ? '空' : props.initialPreset === 'linked' ? '作业' : '任务'),
     courseID: source?.courseID ?? props.initialCourseID ?? store.courseID ?? '',
     materialIDs: [...(source?.materialIDs ?? props.initialMaterialIDs ?? [])],
-    startsAt: local(
-      source?.startsAt ??
-        props.initialStart ??
-        (props.initialDate
-          ? props.initialDate +
-            (props.initialPreset === 'allDay' || props.initialPreset === 'timed'
-              ? 'T00:00:00+08:00'
-              : props.initialPreset === 'empty'
-                ? 'T12:00:00+08:00'
-                : 'T09:00:00+08:00')
-          : undefined),
-    ),
-    endsAt: local(
-      source?.endsAt ??
-        props.initialEnd ??
-        (source
-          ? (dateMs(source.startsAt) - SWIFT_EPOCH_MS) / 1000 + 3600
-          : props.initialDate
-            ? props.initialPreset === 'allDay'
-              ? addPlanDays(props.initialDate + 'T00:00:00+08:00', 1)
-              : props.initialDate +
-                (props.initialPreset === 'empty'
-                  ? 'T13:00:00+08:00'
-                  : props.initialPreset === 'timed'
-                    ? 'T01:00:00+08:00'
-                    : 'T10:00:00+08:00')
-            : swiftNow() + 3600),
-    ),
+    startsAt: local(startsAt),
+    endsAt: local(endsAt ?? swiftSeconds(startsAt) + 3600),
     hasEnd: source
       ? source.endsAt != null
       : !['unscheduled', 'linked'].includes(props.initialPreset ?? ''),
@@ -112,7 +83,7 @@ function makeForm(task?: StudyTask) {
     frequency: rule?.frequency ?? 'weekly',
     interval: rule?.interval ?? 1,
     repeatHasEnd: rule?.until != null,
-    repeatEnd: shanghaiDayKey(rule?.until ?? addPlanDays(source?.startsAt ?? swiftNow(), 90)),
+    repeatEnd: shanghaiDayKey(rule?.until ?? addPlanDays(startsAt, 90)),
   };
 }
 function effective() {

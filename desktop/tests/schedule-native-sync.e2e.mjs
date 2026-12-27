@@ -240,7 +240,7 @@ try {
       const editor = page.getByRole('dialog', { name: '新建计划', exact: true });
       const start = editor.getByLabel('开始时间', { exact: false });
       const end = editor.getByLabel('结束时间', { exact: true });
-      assert.match(await start.inputValue(), /T00:00$/);
+      assert.match(await start.inputValue(), /T09:00$/);
       await editor.getByLabel('计划名称', { exact: true }).fill('跨日保留时长');
       await start.fill('2026-12-31T23:30');
       assert.equal(await end.inputValue(), '2027-01-01T00:30');

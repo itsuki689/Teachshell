@@ -60,6 +60,15 @@ try {
   const today = button('今日概览', page.locator('.sidebar'));
   await today.click();
   await view.locator('.spotlight').getByText('课堂练习', { exact: true }).waitFor();
+  await button('新建计划').click();
+  const newPlan = page.getByRole('dialog', { name: '新建计划', exact: true });
+  assert.equal(await newPlan.getByLabel(/开始时间/).inputValue(), '2026-11-16T10:00');
+  assert.equal(
+    await newPlan.getByLabel('结束时间', { exact: true }).inputValue(),
+    '2026-11-16T11:00',
+  );
+  await button('取消', newPlan).click();
+  await newPlan.waitFor({ state: 'detached' });
   assert.match(await view.locator('.spotlight').innerText(), /进行中/);
   assert.match(await view.locator('.progress').innerText(), /已完成 0 \/ 1/);
   assert.match(await view.locator('.overdue').innerText(), /补交报告/);
