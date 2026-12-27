@@ -96,7 +96,12 @@ export const useLibrary = defineStore('library', () => {
       );
     return true;
   }
+  let navigationSequence = 0;
   function applyLocation(value: WorkspaceLocation) {
+    if (!sameLocation(location(), value)) {
+      navigationSequence++;
+      status.value = '本地资料库已就绪';
+    }
     route.value = value.route;
     folderID.value = value.folderID;
     homeworkCourse.value = value.homeworkCourse;
@@ -237,12 +242,13 @@ export const useLibrary = defineStore('library', () => {
     const context = workspaceID.value;
     const current = () =>
       isCurrent() && (!workspaceScoped || !context || context === workspaceID.value);
+    const startedOn = navigationSequence;
     const id = Symbol();
     activity.set(id, progress);
     try {
       const value = await fn();
       if (!current()) return undefined;
-      status.value = label;
+      if (!workspaceScoped || startedOn === navigationSequence) status.value = label;
       return value;
     } catch (e) {
       if (!current()) return undefined;

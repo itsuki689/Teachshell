@@ -278,3 +278,20 @@ test('pending work replaces stale feedback, including overlapping reads and writ
   await importing;
   assert.equal(store.statusText, '导入完成');
 });
+
+test('leaving a page clears its feedback even when an earlier read completes later', async () => {
+  setActivePinia(createPinia());
+  const store = useLibrary();
+  await store.navigate('homework');
+  const pending = deferred<string>();
+  store.status = '作业目录已读取';
+  const request = store.read(() => pending.promise, '作业目录已读取');
+  await store.navigate('reminders');
+  assert.equal(store.status, '本地资料库已就绪');
+  pending.resolve('loaded');
+  assert.equal(await request, 'loaded');
+  assert.equal(store.statusText, '本地资料库已就绪');
+  store.status = '提醒规则已保存';
+  await store.goBack();
+  assert.equal(store.statusText, '本地资料库已就绪');
+});
